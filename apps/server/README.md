@@ -1441,6 +1441,15 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
   the icons app builders such as Rork show. Also seen: Godot's exporter leaves a dangling `mipmap/themed_icon` entry when
   no monochrome icon is set (aapt2 warns; nothing points at it), so a monochrome layer for Android 13+ themed icons
   could come with it.
+- **Play's two yellow warnings on every TypePlay AAB** (seen on the first Internal testing upload, 11-22, HQ job
+  `typeplay-play-internal-20261122`): "There is no deobfuscation file associated with this App Bundle." and "This App
+  Bundle contains native code, and you've not uploaded debug symbols." Neither blocks a release, and Godot's AABs have
+  no R8 code and always native libraries, so every user's upload shows both. Today: the export's Play checklist should
+  say so in one line ("two yellow warnings are normal; publish anyway"), so a user isn't scared off; later: ship a
+  native-symbols zip beside the AAB if Godot's Android template ships its symbols (unverified; not built).
+  Also seen: Play's create-app form asks for the package name, so the checklist should show it with a copy button; a
+  new Internal track says "will not be available to any users" until a tester list exists, so the checklist's first
+  step is "add your own Google account as a tester".
 - Backups of the API server's `data/` (Hetzner backups, or a nightly copy to R2).
 - Paddle: a daily reconciliation job (the verify pull and `admin sync` meanwhile); packs by
   `POST /subscriptions/{id}/charge`. (The billing endpoints and screens are built: payments part 3, 10-18.)
