@@ -798,6 +798,48 @@ export interface RunNotice {
   at: string;
 }
 
+// ---- The Tune panel (2026-11-22; PLAN.md "Better than the competitors" #6) --------------------------
+// The game agent keeps a game's tunable numbers in its folder's tuning.json (packages/agent/tools/tuning.mjs holds the
+// rules; the game reads them through lib/tuning.gd). The site shows each as a slider beside the game: numbers being
+// tried reload the game frame with them (play.html `tune`), with no AI and no save; keeping them is a new version made
+// with no AI and no credits (the web build exported again, the Android builds and the download carry them).
+
+/** One of a game's tunable numbers. */
+export interface Tunable {
+  /** The name the game reads ("gravity"); the key in values. */
+  name: string;
+  /** The player's words ("Jump power"), at most 24 letters. */
+  label: string;
+  /** A short word after the number ("×", "s", "lives"); "" when none. */
+  unit: string;
+  min: number;
+  max: number;
+  step: number;
+  /** The AI's number; Reset goes back to it. */
+  default: number;
+  /** The number the game plays with now: the player's kept one, else the default. */
+  value: number;
+}
+
+export interface TuningView {
+  /** The version these numbers are from (the current one); null before the first build. */
+  version: number | null;
+  /** In the file's order; [] when the game has none yet (older games get them with their next AI change). */
+  tunables: Tunable[];
+}
+
+/** PUT /projects/:id/tuning: the numbers to keep, by name (any of the game's; the rest keep theirs). The server clamps
+ * each to its min..max and step. A number equal to its default is a reset. */
+export interface TuneRequest {
+  values: Record<string, number>;
+}
+
+export interface TuneResult {
+  /** The game with its new version playing (unchanged when no number changed). */
+  project: Project;
+  tuning: TuningView;
+}
+
 // ---- Requests ------------------------------------------------------------------------------
 
 /** POST /projects: make a new game from a sentence and start building it at once. */
@@ -1170,6 +1212,15 @@ export interface FeedbackBody {
 // GET    /projects, /projects/:id, events  ProjectSummary gains `pitch` (the AI's, after each build) and `ownerPitch`
 // PATCH  /projects/:id                     { ownerPitch: string | null }: the owner's own line (1-150 letters, no links;
 //                                          400 with the reason), null back to the AI's; owner only (403 owner_only)
+//
+// Added 2026-11-22 (the Tune panel; the block "The Tune panel" above):
+// GET    /projects/:id/tuning              -> TuningView   (the owner and members; 404 for anyone else; tunables [] when the
+//                                                          game has no valid tuning.json)
+// PUT    /projects/:id/tuning              -> TuneResult   (TuneRequest; no AI, no credits, no message: a new version labelled
+//                                                          "Tuned: Gravity 1800 (was 2600)", its web build exported again; no
+//                                                          change: no version; 400 bad_request (a name the game lacks, not a
+//                                                          number), 404, 409 busy while a build, restore, Android build or
+//                                                          another save of this game goes on)
 
 export type ApiErrorCode =
   | "unauthorized" // no or bad token
