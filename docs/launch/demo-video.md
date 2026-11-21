@@ -327,8 +327,8 @@ This is the range to expect, not what you say. You say what your take showed.
 | A bigger game on Best | 15 to 26 min; 51 to 69 credits | "Big games", Opus on the same two prompts |
 | One change on Fast | 1.1 to 2.6 min; 0.1 to 0.5 credit (usually 0.3) | RESULTS, edits |
 | Eight changes in a row | 0.063 dollars in all, about 1 credit | RESULTS, 10-12 |
-| Android: the APK | "Usually under a minute" on the page; 5 to 8 s in the WSL test | android.ts, PLAN.md |
-| Android: the AAB | The page says 2 to 4 minutes; 36 to 44 s in the WSL test | Same. Measure it on the live server first |
+| Android: the APK | "Usually under a minute" on the page. **Live server 12 s** for the export (Rooftop Ninja, 11-21: the runner's steps in a throwaway container from the live image, 4 vCPU), plus a few seconds of signing; 30 s end to end through the API on Luka's PC (26 s export, 4 s signing; 109 s with the PC at full load); 5 to 8 s in the WSL test (the blank game) | android.ts, PLAN.md; `apps/server/test/android-real.mjs` |
+| Android: the AAB | The page says 2 to 4 minutes. 200 s end to end on Luka's PC (191 s export with Gradle, 9 s signing; 277 s at full load, 11-21); 36 to 44 s in the WSL test (the blank game). Not measured on the live server yet | Same. Measure it on the live server before you say a number |
 | Free plan | 20 credits a month, up to 5 a day, Fast only, no export | site.ts |
 | Medium | 20 dollars a month, 100 credits; Android builds cost no credits; 1 credit is 20 cents | pricing.md |
 

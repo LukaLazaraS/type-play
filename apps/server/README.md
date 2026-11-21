@@ -108,6 +108,7 @@ npm run test:proxy -w @typeplay/server        # the key proxy's metering against
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
+npm run test:android:real -w @typeplay/server # the real Godot export, Gradle and signer on this PC: a real APK and AAB of one of our games (needs scripts/android-setup-win.mjs; "Android export")
 ```
 
 ## Account, game management, share pages (added 2026-10-18)
@@ -1191,7 +1192,8 @@ The spec is `docs/android-export-design.md` (the facts `docs/research/android-ex
    preset the agent may have written and appends the server's own, turns on ETC2/ASTC import, sets the orientation if
    missing, writes `export/.gdignore`, makes the launcher icons with `runner/android-icons.gd` from the picture the API
    passed (the user's PNG, else the game folder's `export/screenshot-start.png`, else the published poster; the
-   placeholder set from `deploy/api/android/icons` when none or when Godot can't read it), for AAB copies the Gradle seed
+   placeholder set from `deploy/api/android/icons` when none or when Godot can't read it), hides Godot's boot logo when the
+   game names no boot picture of its own (`boot_splash/show_image=false`: the app opens on its icon, then the game; 11-21), for AAB copies the Gradle seed
    into the job's home), `godot --import`, **the close check** (`packages/agent/tools/exit-check.mjs`, below),
    `godot [--install-android-build-template] --export-release Android`
    (**unsigned**: `package/signed=false`; AAB through Gradle offline from the copied seed), then the file is copied to the
@@ -1273,7 +1275,8 @@ until the API's next start seals them again under the new one); live, `SIGNER_SO
 (1), `ANDROID_BUILD_TIMEOUT_MIN` (14), `ANDROID_STORE` (`folder` | `r2`), `R2_EXPORTS_BUCKET` (`typeplay-exports`),
 `API_PUBLIC_URL` (`https://api.typeplay.app`, for the phone links), `ANDROID_TOOLCHAIN` (the fingerprint every build row
 records; unset, the api reads the image's `/opt/android/TOOLCHAIN`, e.g. `godot4.7.2+agp8.6.1+gradle8.11.1+bt36.1.0+sdk36+jdk17.0.20.1+bundletool1.18.3`,
-**to confirm on the first deploy**; on this PC the rows say `godot4.7.2+local`). On this PC without a signer
+**to confirm on the first deploy**; on this PC the rows say `godot4.7.2+local`, or with the Windows toolchain below
+`godot4.7.2+win+jdk17.0.20.1+bt36.1.0+bundletool1.18.3`). On this PC without a signer
 socket the same tools run in-process and need `JAVA_HOME`, `ANDROID_HOME` (with `build-tools/`), `BUNDLETOOL_JAR` (and
 optionally `ANDROID_BUILD_TOOLS`, `GRADLE_SEED`, `ANDROID_ICONS`); without them `features.android` is false. `ANDROID_FAKE=1`
 (refused in production) stubs the job and the signer for the site's development and the e2e. Production refuses
@@ -1308,6 +1311,26 @@ network namespace with only loopback, then `scripts/android-sign-check.mjs` sign
 keygen 0.7 s, sign + inspect 0.9 / 5.8 s, all 8 checks green for both formats, the tamper refusal proven. Found on the
 way: Gradle's single-use daemon needs a loopback interface (a namespace with no `lo` fails: the containers have it);
 `aapt2` prints `minSdkVersion:` for this template; no "Unable to strip" warning appeared without the NDK.
+
+**The real export on Windows** (2026-11-21, HQ job `typeplay-android-golive-20261121`): `scripts/android-setup-win.mjs
+setup` puts the toolchain in `%LOCALAPPDATA%\TypePlay\android` (Temurin JDK 17.0.20.1, the SDK's command-line tools and
+licences copied from Android Studio's SDK, build-tools 36.1.0, platforms android-36, bundletool 1.18.3 checked by hash, the
+Android templates, a Gradle seed); `warm` fills the seed with internet once and then proves it offline. `env` prints the
+variables; `toolchainEnv()` gives them to scripts. Two Windows traps the job now handles (`job.ts` `startLocal`): Godot
+reads its editor settings (the JDK and SDK paths) and templates from `%APPDATA%\Godot`, so each job's Godot gets an APPDATA
+of its own, with the templates hard-linked in; and Git's GNU tar takes `C:\…` for a remote host, so tar extracts in its
+own working folder from `-f -`. **`npm run test:android:real`** (`test/android-real.mjs`, needs the toolchain and `npm
+run build`): its own API and database, a Medium user, one of our games laid in by the fake agent's `FROM:<output folder>`
+word (Rooftop Ninja, `packages/agent/output/fix-show-runner`, by default; no AI called), setup, a real APK and AAB with
+every check, downloaded with the logs and `summary.json` into `data/android-real/<time>/`. **Measured 11-21**: APK 30 s
+(26 s export, 4 s signing), AAB 200 s (191 s, 9 s), 26.7 MB; 109 s and 277 s with the PC at full load (Gradle on Windows
+is several times slower than in WSL). The live image exports the same game's APK in 12 s (prepare 0.7, import 4.1, close
+check 0.7, export 6.7; a throwaway container with the runner's caps, no network). **On the emulator** (the BHG AVDs,
+`-read-only -no-snapshot -no-snapshot-save`, and `-gpu host`: SwiftShader's 261 fragment uniform vectors break Godot's
+canvas shader, a grey screen), the arm64 APK runs on x86_64 Android 16 through its ARM translation; `adb install` and
+bundletool `build-apks` + `install-apks` (the upload key from the key zip) both install, Back ends the game
+("OnGodotTerminating"), and `am stack remove <task>` stands in for a swipe-away. The AVDs are Google APIs images (no Play
+Store), so Play Protect's wording needs a real phone (parked #14).
 
 **Differences from the spec, and what is left**: Temurin JDK 17 tarball instead of Debian's package (self-contained,
 copies between stages, the same bits as the WSL test); the migration is `20261021000000_android` (after the billing
@@ -1411,6 +1434,13 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
   the event bus to Postgres or Redis (the ledger itself is already safe across processes: the user-row lock; the queue's
   rows are in Postgres already, and its claims are conditional deletes); the Android
   queue's in-memory parts too (the running set, the phone-link tokens, the key-download counter).
+- **A better default Android icon** (seen on the emulator 11-22, HQ job `typeplay-android-golive-20261121`): the
+  default is the game's start screen shrunk into the launcher's circle, so a landscape title is cut ("ROOFTOP NI…") and
+  its small text can't be read at icon size. The user's own uploaded PNG already replaces it. A square icon the game
+  agent draws for the game (its title's first letters and the game's main shape, in the game's colours) would read like
+  the icons app builders such as Rork show. Also seen: Godot's exporter leaves a dangling `mipmap/themed_icon` entry when
+  no monochrome icon is set (aapt2 warns; nothing points at it), so a monochrome layer for Android 13+ themed icons
+  could come with it.
 - Backups of the API server's `data/` (Hetzner backups, or a nightly copy to R2).
 - Paddle: a daily reconciliation job (the verify pull and `admin sync` meanwhile); packs by
   `POST /subscriptions/{id}/charge`. (The billing endpoints and screens are built: payments part 3, 10-18.)

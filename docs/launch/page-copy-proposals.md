@@ -249,6 +249,20 @@ C2 to C4 and A4, not alone.
 
 **When:** With Android: after the go-live items in parked #14 (the key made, the phone test, one real APK and AAB on the live server).
 
+**Ready to apply (HQ, 2026-11-21).** The whole change, in [site.ts](../../apps/web/src/content/site.ts):
+
+```ts
+// Web and Android exist today. The others say "coming" until they do (Luka, 2026-10-14):
+// no dates we can't be sure of.
+  { name: "Android", status: "now" },
+```
+
+It replaces the comment's first line ("Only the web build exists today. The others say…") and `{ name: "Android", status: "coming" }`.
+Nothing else reads the status. Then `node deploy/deploy.mjs site` after the localhost check. Where parked #14 stands: the key
+was made 10-25. A real APK and AAB of Rooftop Ninja were built, installed on the Android 16 emulator, played and closed cleanly
+on 11-21, and the live image exports the APK in 12 s. Still open: the key in Luka's password manager, the APK on his own phone
+(Play Protect's wording), and one APK and AAB through the live site.
+
 ### C2. Home: "One game. Every screen."
 
 **Page:** Home, the ship widget ([page.tsx](../../apps/web/src/app/page.tsx)).
