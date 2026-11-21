@@ -47,10 +47,19 @@ const ok = (cond, what) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const secs = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 100) / 10;
 
-async function api(method, path, body) {
-  const res = await fetch(API + path, { method, headers: { Authorization: `Bearer ${USER}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+/** A kept-alive socket the API closed as it was reused (its 5 s keep-alive running out on a PC busy with Gradle, seen
+ * 2026-11-21) resets before the request reaches the API: asked again once on a fresh socket. */
+const resetBeforeSent = (e) => ["ECONNRESET", "UND_ERR_SOCKET", "EPIPE"].includes(e?.cause?.code);
+async function api(method, path, body, again = true) {
+  try {
+    const res = await fetch(API + path, { method, headers: { Authorization: `Bearer ${USER}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  } catch (e) {
+    if (!again || !resetBeforeSent(e)) throw e;
+    console.log(`    (${method} ${path}: ${e.cause.code}; asked again)`);
+    return api(method, path, body, false);
+  }
 }
 const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
 

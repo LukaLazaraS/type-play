@@ -7,7 +7,7 @@
 // What it does, in order: deletes an `android/` folder the commit carried (a planted buildSrc/ would
 // run inside Gradle); strips every Android preset the agent may have written and appends the
 // server's own; turns on ETC2/ASTC import (a command-line Android export needs it on a Linux host)
-// and sets the handheld orientation when the project has none; writes export/.gdignore; makes the
+// sets the handheld orientation when the project has none and hides Godot's boot logo; writes export/.gdignore; makes the
 // launcher icons from the picture the API passed (android-icons.gd), or copies the placeholder
 // set; for AAB copies the Gradle seed to the job's Gradle home. Prints `@@icon poster|own|placeholder`.
 import { spawnSync } from 'node:child_process';
@@ -141,7 +141,7 @@ export function withAndroidPreset(cfg, o) {
   return out.join('\n');
 }
 
-/** project.godot with ETC2/ASTC import on and an orientation when there is none; idempotent. */
+/** project.godot with ETC2/ASTC import on, an orientation when there is none and no Godot logo at start; idempotent. */
 export function patchProjectGodot(text, orientation) {
   let t = String(text).replace(/\r\n/g, '\n');
   const hasSection = (name) => new RegExp(`^\\[${name}\\]\\s*$`, 'm').test(t);
@@ -152,6 +152,12 @@ export function patchProjectGodot(text, orientation) {
   if (!/^textures\/vram_compression\/import_etc2_astc\s*=/m.test(t)) addToSection('rendering', 'textures/vram_compression/import_etc2_astc=true');
   else t = t.replace(/^textures\/vram_compression\/import_etc2_astc\s*=.*$/m, 'textures/vram_compression/import_etc2_astc=true');
   if (!/^window\/handheld\/orientation\s*=/m.test(t)) addToSection('display', `window/handheld/orientation=${orientation === 'landscape' ? 0 : 1}`);
+  // The player's app opens on its own icon (Android's splash) and then the game, never on Godot's logo (Godot's default
+  // boot splash, seen on the 2026-11-21 emulator test); a splash picture the game set itself stays.
+  if (!/^boot_splash\/image\s*=\s*"[^"]+"/m.test(t)) {
+    if (/^boot_splash\/show_image\s*=/m.test(t)) t = t.replace(/^boot_splash\/show_image\s*=.*$/m, 'boot_splash/show_image=false');
+    else addToSection('application', 'boot_splash/show_image=false');
+  }
   return t.replace(/\n{3,}/g, '\n\n');
 }
 

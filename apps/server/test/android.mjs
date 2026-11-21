@@ -91,6 +91,12 @@ const p2 = patchProjectGodot(noDisplay, "landscape");
 ok(/\[display\]\n\nwindow\/handheld\/orientation=0/.test(p2) && /\[rendering\]\n\ntextures\/vram_compression\/import_etc2_astc=true/.test(p2), "missing sections are added; landscape = 0");
 ok(/window\/handheld\/orientation=1/.test(patchProjectGodot(noDisplay, "portrait")), "portrait = 1");
 ok(patchProjectGodot("[rendering]\n\ntextures/vram_compression/import_etc2_astc=false\n", "portrait").includes("import_etc2_astc=true"), "a false value is turned on");
+ok(/^\[application\]\n\nboot_splash\/show_image=false$/m.test(patched) && (patched.match(/boot_splash\/show_image/g) ?? []).length === 1, "no Godot logo at start: boot_splash/show_image=false under [application], once");
+ok(/\[application\]\n\nboot_splash\/show_image=false\n/.test(p2), "…added to an [application] section that has other keys");
+ok(/boot_splash\/show_image=false/.test(patchProjectGodot("[application]\n\nboot_splash/show_image=true\n", "portrait")) && !/show_image=true/.test(patchProjectGodot("[application]\n\nboot_splash/show_image=true\n", "portrait")), "…a true value is turned off");
+const ownSplash = "[application]\n\nboot_splash/image=\"res://splash.png\"\nboot_splash/show_image=true\n";
+ok(patchProjectGodot(ownSplash, "portrait").includes("boot_splash/show_image=true"), "a splash picture the game set itself stays shown");
+ok(/\[application\]\n\nboot_splash\/show_image=false/.test(patchProjectGodot("config_version=5\n", "portrait")), "no [application] section: one is added");
 
 console.log("keystore crypto");
 const master = parseMasterKey(randomBytes(32).toString("hex"));
