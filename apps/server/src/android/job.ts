@@ -3,7 +3,7 @@
 // docs/android-export-design.md §14.9), or a stub with ANDROID_FAKE=1. Output: the unsigned file
 // in the game folder's export/android/, which the service reads (files.ts) and removes.
 import { spawn, type ChildProcess } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, createWriteStream, existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { config, ROOT } from "../env.js";
 import { readLines } from "../runs/lines.js";
@@ -57,16 +57,39 @@ function startLocal(j: AndroidJob, onLine: (l: string) => void, onStderr: (t: st
     writeFileSync(icon, j.icon.png);
   }
   const a = config.android;
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     JAVA_HOME: a.javaHome,
     ANDROID_HOME: a.androidHome,
     GRADLE_USER_HOME: join(scratch, "gradle-home"),
     GRADLE_OPTS: "-Dorg.gradle.daemon=false",
   };
+  // Windows keeps Godot's editor settings (the JDK and SDK paths an export uses) and its export templates in
+  // %APPDATA%\Godot. The job's Godot gets an APPDATA of its own, as the live runner gives it a throwaway home: settings
+  // made fresh from JAVA_HOME and ANDROID_HOME (the editor's own, whose android_sdk_path wins over the env and whose Java
+  // path is empty, are never read or written), and the Android templates hard-linked in (removing the scratch removes
+  // the links, never the files they point at; a copy where a link can't be made).
+  if (process.platform === "win32") {
+    const appdata = join(scratch, "appdata");
+    const version = `${config.godotVersion}.stable`;
+    const into = join(appdata, "Godot", "export_templates", version);
+    mkdirSync(into, { recursive: true });
+    for (const f of ["android_release.apk", "android_source.zip", "version.txt"]) {
+      const from = join(a.templates, version, f);
+      if (!existsSync(from)) continue;
+      try {
+        linkSync(from, join(into, f));
+      } catch {
+        copyFileSync(from, join(into, f));
+      }
+    }
+    env.APPDATA = appdata;
+  }
   const godotArgs = (...x: string[]) => [`--headless`, `--path`, game, ...x];
-  const steps: { cmd: string; args: string[]; cwd: string; pipeTo?: { cmd: string; args: string[] } }[] = [
-    { cmd: "git", args: ["-c", "safe.directory=*", "-C", j.dir, "archive", "--format=tar", j.commit], cwd: j.dir, pipeTo: { cmd: "tar", args: ["-x", "-C", game] } },
+  // tar extracts in its own working folder: a path argument breaks on Windows when the PATH finds Git's GNU tar first
+  // ("C:..." read as a remote host), and both tars read the archive from stdin with -f -.
+  const steps: { cmd: string; args: string[]; cwd: string; pipeTo?: { cmd: string; args: string[]; cwd: string } }[] = [
+    { cmd: "git", args: ["-c", "safe.directory=*", "-C", j.dir, "archive", "--format=tar", j.commit], cwd: j.dir, pipeTo: { cmd: "tar", args: ["-x", "-f", "-"], cwd: game } },
     {
       cmd: process.execPath,
       args: [PREPARE, "--game", game, "--format", j.format, "--package", j.packageName, "--version-code", String(j.versionCode), "--version-name", j.versionName,
@@ -87,7 +110,7 @@ function startLocal(j: AndroidJob, onLine: (l: string) => void, onStderr: (t: st
       current = child;
       let sink: ChildProcess | null = null;
       if (s.pipeTo) {
-        sink = spawn(s.pipeTo.cmd, s.pipeTo.args, { cwd: s.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+        sink = spawn(s.pipeTo.cmd, s.pipeTo.args, { cwd: s.pipeTo.cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
         child.stdout!.pipe(sink.stdin!);
         sink.stderr!.on("data", (d: Buffer) => onStderr(String(d)));
       } else readLines(child.stdout!, onLine);
@@ -112,7 +135,6 @@ function startLocal(j: AndroidJob, onLine: (l: string) => void, onStderr: (t: st
       if (!existsSync(file)) return { code: 1, error: "no file written" };
       const dest = join(j.dir, "export", "android");
       mkdirSync(dest, { recursive: true });
-      const { copyFileSync } = await import("node:fs");
       copyFileSync(file, join(dest, `unsigned-${j.buildId}.${j.format}`));
       return { code: 0 };
     } finally {

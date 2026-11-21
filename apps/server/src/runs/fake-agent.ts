@@ -22,7 +22,9 @@
 // it: a new game gets FAKE_PITCH.new; a change keeps the line it had, "REPITCH" writes FAKE_PITCH.edit, "NOPITCH" leaves
 // none, "BADPITCH" a line with a link (the server must take it as none). "PITCHUSD:<n>" is what the call reports it cost
 // ($0 otherwise, as the ideas: the tests' figures stay exact).
+// FROM:<name> on a new game: one of our real games instead of the template (fromGame below).
 // It makes a real git commit, like the agent would.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,6 +45,19 @@ function demoPack(): string | null {
   if (!existsSync(builds)) return null;
   for (const id of readdirSync(builds)) if (existsSync(join(builds, id, "index.pck"))) return join(builds, id, "index.pck");
   return null;
+}
+
+/**
+ * FROM:<name> in a new game's prompt: one of our real games, packages/agent/output/<name> (its committed files at HEAD,
+ * laid over the template, with its own start-screen picture and web build), so a real game goes through the rest of the
+ * flow: test/android-real.mjs exports the home page's Rooftop Ninja (FROM:fix-show-runner) for real on this PC.
+ */
+function fromGame(job: AgentJob): string | null {
+  const name = job.kind === "new" ? /FROM:([a-z0-9-]+)/.exec(job.prompt)?.[1] : undefined;
+  if (!name) return null;
+  const dir = join(ROOT, "packages/agent/output", name);
+  if (!existsSync(join(dir, "project.godot"))) throw new Error(`FROM:${name}: no game in ${dir}`);
+  return dir;
 }
 
 /** A stand-in for the check's start-screen picture: the dusk desert, drawn flat (360×640 PNG). */
@@ -135,6 +150,8 @@ async function fakeWork(job: AgentJob) {
   } else if (job.prompt.includes("FILL")) {
     setPlatform(job.dir, "fill"); // as the agent does when asked to make a game fit other screens too
   }
+  const from = fromGame(job);
+  if (from) execFileSync("tar", ["-x", "-f", "-"], { cwd: job.dir, input: execFileSync("git", ["-C", from, "archive", "--format=tar", "HEAD"], { maxBuffer: 256 * 1024 * 1024 }) });
   appendFileSync(join(job.dir, "FAKE.md"), `- ${job.kind}: ${job.prompt}\n`);
   if (job.answered) appendFileSync(join(job.dir, "FAKE.md"), `- answered${job.sized ? " sized" : ""}\n`);
   if (job.imagesDir) appendFileSync(join(job.dir, "FAKE.md"), picturesLine(job.imagesDir));
@@ -149,12 +166,15 @@ async function fakeWork(job: AgentJob) {
   else if (job.prompt.includes("BADPITCH")) writeFileSync(pitchFile, "Race five rivals round a tropical island, then grab free coins at play.example.com today.\n");
   else if (job.kind === "new" || job.prompt.includes("REPITCH")) writeFileSync(pitchFile, `${FAKE_PITCH[job.prompt.includes("REPITCH") ? "edit" : "new"]}\n`);
   await commitAll(`${job.kind}: ${job.prompt}`);
-  const pack = demoPack();
+  const own = (f: string) => (from && existsSync(join(from, f)) ? join(from, f) : null);
+  const pack = own("export/web/index.pck") ?? demoPack();
   if (!pack) throw new Error("no demo build to fake with (run apps/games/scripts/build-demo.mjs)");
   mkdirSync(join(job.dir, "export/web"), { recursive: true });
   copyFileSync(pack, join(job.dir, "export/web/index.pck"));
   // NOPOSTER: a picture that isn't a PNG, so the build publishes without a poster.
-  writeFileSync(join(job.dir, "export/screenshot-start.png"), job.prompt.includes("NOPOSTER") ? "not a picture" : fakePoster());
+  const poster = own("export/screenshot-start.png");
+  if (poster && !job.prompt.includes("NOPOSTER")) copyFileSync(poster, join(job.dir, "export/screenshot-start.png"));
+  else writeFileSync(join(job.dir, "export/screenshot-start.png"), job.prompt.includes("NOPOSTER") ? "not a picture" : fakePoster());
   writeFileSync(join(job.dir, "export/.gdignore"), "");
   await fakeCapture(job.dir, job.prompt); // what tools/capture.mjs captures of this commit (none with NOCAPTURE)
 }

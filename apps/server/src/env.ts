@@ -141,6 +141,9 @@ export const config = {
     bundletoolJar: env.BUNDLETOOL_JAR || "",
     gradleSeed: env.GRADLE_SEED || "",
     icons: resolve(env.ANDROID_ICONS || join(ROOT, "deploy/api/android/icons")),
+    /** This PC only: the Godot export templates the job's own APPDATA gets (scripts/android-setup-win.mjs copies the
+     * Android ones to %LOCALAPPDATA%\TypePlay\android\templates); unset, the editor's own %APPDATA%\Godot\export_templates. */
+    templates: resolve(env.GODOT_TEMPLATES || join(process.env.APPDATA || ROOT, "Godot", "export_templates")),
   },
   /**
    * Notifications by Web Push (src/notify/push.service.ts, 2026-10-29): the VAPID key pair every push is signed with (RFC
