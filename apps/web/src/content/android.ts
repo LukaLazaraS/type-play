@@ -35,7 +35,8 @@ export function defaultPackageName(gameName: string, projectId: string): string 
 
 export const android = {
   pill: "Android",
-  title: "Android.",
+  /** A soft hyphen at its syllable: 200% text on a 280px phone breaks it "An-droid.", never "Android / ." (2026-11-21). */
+  title: "An\u00ADdroid.",
   /** Under the title: what this page is for, in one line. */
   lead: "Your game as an app: on your own phone today, on Google Play when you're ready.",
 
@@ -234,7 +235,7 @@ export const android = {
           "Ads: No.",
           "App access: everything is open, no sign-in.",
           "Target audience: 13 and over, unless the game is truly made for children (then the Families rules apply).",
-          "Content rating: the IARC questionnaire, honest answers about the game.",
+          "Content rating: answer the IARC questionnaire honestly, for the game as it is.",
           "Data safety: collects nothing. True for a plain TypePlay game: it asks for no permissions, not even the internet.",
           "Financial features, Health, Government app, Advertising ID: none, no.",
         ],

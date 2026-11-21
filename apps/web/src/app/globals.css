@@ -403,6 +403,13 @@ a {
      inside instead of pushing the page past the screen; a word that fits is never touched (2026-11-21). */
   overflow-wrap: break-word;
 }
+/* A title's word kept whole while it fits a line, and broken at its own soft hyphen only when it doesn't (200% text on a
+   280px phone: "Your" / "ac-" / "count.", never "account" / "."): an inline block is one piece to the line around it, so
+   neither filling nor balancing the title's lines splits it where it would fit (2026-11-21). */
+.title__word {
+  display: inline-block;
+  max-width: 100%;
+}
 .figures {
   font-family: var(--font-figures);
   font-size: 11px;

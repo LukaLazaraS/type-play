@@ -23,6 +23,14 @@ import { deviceState, markAsked, pushSupport, turnOff, turnOn, type PushSupport 
 import { signOut, useSession } from "@/lib/session";
 import { Address } from "@/components/ui/Address";
 
+/** "account." whole while it fits its line, else at its syllable: 200% text on a 280px phone breaks it "ac-count.", never
+ * "account / ." (globals.css `.title__word`, 2026-11-21). */
+const ACCOUNT_TITLE = (
+  <>
+    Your <span className="title__word">{"ac\u00ADcount."}</span>
+  </>
+);
+
 /** One line on what the plan gives, from the pricing page's own numbers (content/site.ts). */
 function planLine(plan: PlanId) {
   const p = plans.find((x) => x.name === planName[plan]);
@@ -71,7 +79,7 @@ export function AccountClient() {
   if (session.status === "loading") return <main className="acct" data-app aria-busy="true" />;
   if (session.status === "out") {
     return (
-      <PageWidget title="Your account." lead="Sign in to see your plan, your credits and where they went.">
+      <PageWidget title={ACCOUNT_TITLE} lead="Sign in to see your plan, your credits and where they went.">
         <SignIn next="/account" />
       </PageWidget>
     );
@@ -80,7 +88,7 @@ export function AccountClient() {
   const me = session.me;
   return (
     <main className="acct" data-app>
-      <h1 className="title mine__title acct__title">Your account.</h1>
+      <h1 className="title mine__title acct__title">{ACCOUNT_TITLE}</h1>
       <div className="acct__grid">
         <Card className="acct__me" aria-label="Signed in as">
           <span className="acct__avatar">

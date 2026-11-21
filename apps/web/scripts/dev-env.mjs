@@ -117,7 +117,8 @@ export const wideParts = (page) =>
  * and whether the browser may show a hyphen there (a soft hyphen in the word, or `hyphens: auto`). A hyphen, dash or
  * slash is a place to break, so "power-up" is two words, and so are an address's places (ui/Address.tsx): after "@" and
  * "_", before a dot that starts a word ("hello@" / "typeplay.app" is not a broken word; "1.2K" stays one word). A word
- * wider than the page's column it is in is named "(longer than its line)": breaking it is right, the others are faults. Visible text only; screen-reader-only words, Next's dev overlay and logs (`pre`: machine text, which by convention breaks
+ * wider than the page's column it is in is named "(longer than its line)": breaking it is right, the others are faults;
+ * one whose last line is punctuation alone ("Android" / ".") is named "(lone punctuation)", a fault however long it is. Visible text only; screen-reader-only words, Next's dev overlay and logs (`pre`: machine text, which by convention breaks
  * anywhere) don't count. */
 export const brokenWords = (page) =>
   page.evaluate(() => {
@@ -146,7 +147,19 @@ export const brokenWords = (page) =>
         const cs = getComputedStyle(el);
         const hyphen = m[0].includes("\u00AD") || cs.hyphens === "auto";
         const where = el.closest("h1, h2, h3, button, a, label, p, li, td, th, dd, dt, span, div") ?? el;
-        found.push(`"${m[0].replace(/\u00AD/g, "")}" in ${where.tagName.toLowerCase()}${where.classList.length ? "." + [...where.classList].join(".") : ""}${hyphen ? " (hyphen)" : ""}${longer ? " (longer than its line)" : ""}`);
+        // Its last line only punctuation ("Android" / "."): a fault even when the word is longer than its line, since a
+        // soft hyphen at a syllable breaks it where it reads ("An-droid."; content/gallery.ts genreBreakable).
+        let tail = "";
+        for (let i = m[0].length - 1; i > 0; i--) {
+          const c = document.createRange();
+          c.setStart(n, m.index + i);
+          c.setEnd(n, m.index + i + 1);
+          const r = [...c.getClientRects()].find((x) => x.width > 0);
+          if (r && Math.round(r.top) < Math.max(...tops) - 3) break;
+          tail = m[0][i] + tail;
+        }
+        const lone = /^[.,:;!?\u2026)\]"'\u2019\u201D]+$/.test(tail.replace(/\u00AD/g, ""));
+        found.push(`"${m[0].replace(/\u00AD/g, "")}" in ${where.tagName.toLowerCase()}${where.classList.length ? "." + [...where.classList].join(".") : ""}${hyphen ? " (hyphen)" : ""}${lone ? " (lone punctuation)" : longer ? " (longer than its line)" : ""}`);
       }
     }
     return found;

@@ -2643,7 +2643,9 @@ body:has(.ws) .ground-band {
   .make {
     margin-top: 12px;
     gap: 22px;
-    padding: 24px 20px;
+    /* 20px at normal text, down to 12px at 200% (0.5em less per 16px of text): a title's last word and its full stop
+       fit a 280px phone together ("Your games." left the dot alone, 2026-11-21); normal text keeps its 20px. */
+    padding: 24px clamp(12px, calc(28px - 0.5em), 20px);
     border-radius: 32px;
   }
   .make__send {
