@@ -274,7 +274,7 @@ const service = new AndroidService(
   { androidBuild: { findFirst: async () => dbRow, findUnique: async () => dbRow } },
   {},
   {},
-  { owned: async () => ({ id: "p1", name: "A cat that jumps over boxes" }) },
+  { game: async () => ({ project: { id: "p1", name: "A cat that jumps over boxes" } }) }, // AccessService.game (pair developing, 11-04)
 );
 const owner = { id: "u1", plan: "medium" };
 const tokenOf = (l) => l.url.split("/").pop();
@@ -346,7 +346,7 @@ console.log("a Stop against the queue: a row is claimed or stopped in one step, 
     androidApp: { findUnique: async () => ({ packageName: "app.typeplay.cat_p1", key: { certSha256: "ab".repeat(32), blob: Buffer.alloc(0) }, project: { orientation: "portrait" } }) },
     version: { findUnique: async () => ({ buildId: "p1-v1" }) },
   };
-  const stopper = new AndroidService(prismaStub, {}, { emit: (_id, e) => emitted.push(e) }, { owned: async () => ({ id: "p1" }) });
+  const stopper = new AndroidService(prismaStub, {}, { emit: (_id, e) => emitted.push(e) }, { game: async () => ({ project: { id: "p1" } }) });
   const idle = { projectId: "p1", handle: null, cancelled: false, timedOut: false, finished: Promise.resolve() };
   stopper.running.set("p1-a4", idle);
   const stopped = await stopper.cancelBuild({ id: "u1" }, "p1", "p1-a4");
