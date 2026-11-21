@@ -30,6 +30,8 @@ Use these as defaults, then make the game the player's own: theme, hero, enemies
   px far at full run): place platforms from those numbers, never by eye. The hero must not stick
   to walls (no friction against walls while in the air) or fall through thin platforms at speed.
   Enemies turn at ledges and walls instead of walking off. A level's first screen has no enemy.
+- **Tunables** ("×" scales the number above): "Run speed" ×1 (0.7-1.4, step 0.05), "Gravity" ×1 (0.6-1.1, 0.05), "Jump
+  power" ×1 (1-1.4, 0.05), "Enemy speed" ×1 (0.5-1.5, 0.1), "Lives" 3 (1-9, 1): every gap stays jumpable at both ends.
 - **Test**: `test/core_test.tscn`: start, run right, a jump clears the first gap, stomping an
   enemy removes it, touching its side costs a life, reaching the goal finishes the level. Plus
   one test that walks every level's gaps with the jump numbers (each reachable).

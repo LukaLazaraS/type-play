@@ -30,6 +30,9 @@ Use these as defaults, then make the game the player's own: theme, pieces, one t
   minimum moves and show a star rating against it. Never ship an unsolvable level.
 - **Win / lose**: a clear win screen (moves, stars, "Next level"), level select or "continue"
   saved with `ConfigFile`; timed modes show the time bar and add time on matches.
+- **Tunables** ("×" scales the number above): "Animation speed" ×1 (0.5-2, step 0.1), and what sets how hard it is:
+  "Moves per level" ×1 (0.5-2, 0.1) or "Time limit" 60 s (20-180, 5), "Points per piece" 10 (5-50, 5), "Combo bonus" ×1
+  (0-3, 0.25), "Hints" 3 (0-9, 1) where there are hints.
 - **Test**: `test/core_test.tscn`: the board loads valid (match-3: no starting matches, a move
   exists; levels: the solver solves level 1), a valid move changes the board as the rules
   say, an invalid move is rejected, and winning/losing shows the right screen.

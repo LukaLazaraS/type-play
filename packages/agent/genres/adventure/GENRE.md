@@ -28,6 +28,9 @@ Use these as defaults, then make the game the player's own: theme, hero, places,
   pause the game and take the confirming tap only once (no skipping two lines). Area exits put
   the hero just inside the new area, not on the exit again. Save the progress (area, items,
   quests, stats) so a reload continues.
+- **Tunables** ("×" scales the number above): "Walk speed" ×1 (0.6-1.6, step 0.05), "Hearts" (the start number, 1-10,
+  step 1), "Enemy speed" ×1 (0.5-1.5, 0.1), "Enemy health" ×1 (0.5-2, 0.1), "Gold found" ×1 (0.5-3, 0.25), "Safe time
+  after a hit" 1 s (0.3-3, 0.1).
 - **Test**: `test/core_test.tscn`: start, walk to the first character, talking shows the quest,
   picking up the quest item and bringing it back finishes the quest and gives the reward, a
   locked way opens with its item, an exit loads the next area, losing all health shows game over.

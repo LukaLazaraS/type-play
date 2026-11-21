@@ -41,6 +41,8 @@ Use these as defaults, then make the game the player's own: theme, cars, track, 
   ◀ ▶ buttons, the same rules. Kenney Racing Kit (`search "race car"`, `pack racing-kit`):
   road pieces are 1 m tiles (large corners 2 m): lay them on a grid, scale the track ~8× so the
   road is 4 cars wide; add stands, flags and trees from the same pack.
+- **Tunables** ("×" scales the number above): "Top speed" ×1 (0.7-1.5, step 0.05), "Acceleration" ×1 (0.5-2, 0.1),
+  "Steering" ×1 (0.6-1.5, 0.05), "Grip" ×1 (0.5-2, 0.1), "Rival speed" ×1 (0.8-1.2, 0.02), "Laps" 3 (1-9, 1).
 - **Test**: `test/core_test`: nothing moves during the countdown; then the car drives forward
   and steering turns it; it is slower off the road; a lap counts only after the halfway
   checkpoint; the AI cars stay on the road and gain progress over ~600 frames; finishing the

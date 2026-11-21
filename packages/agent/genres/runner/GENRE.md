@@ -28,6 +28,8 @@ Use these as defaults, then make the game the player's own: theme, art, characte
   "NEW BEST!" on the game-over screen.
 - **HUD**: score top-right, best top-left, anchored to the corners, both updated from one
   function; the game-over overlay repeats score and best.
+- **Tunables** ("×" scales the number above): "Run speed" ×1 (0.6-1.6, step 0.05), "Speed-up" ×1 (0-2, 0.1), "Gravity"
+  ×1 (0.75-1.3, 0.05), "Jump power" ×1 (0.9-1.4, 0.05), "Obstacle gap" ×1 (1-2, 0.1): every obstacle jumpable at both ends.
 - **Test**: `test/core_test.tscn`: start, the player clears the first obstacle with a timed
   jump, crashing shows game over, a tap restarts. Plus one test per extra move or pickup.
   `test/stress_test` ("Fast games"): top speed, the densest spawning (pairs, coin arcs), the

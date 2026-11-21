@@ -126,6 +126,26 @@ Players see the game on phones, often outdoors: a washed-out (chalky, near-white
 - The check fails a screen that is mostly pure white, near white or pale, bright and flat, or nearly black, 3 s into
   play and at the busiest moment: fix the colours (and in 3D the light), never the screenshots.
 
+## Tunable numbers (required: the player's sliders)
+
+The player changes the game's main numbers with sliders in the app, with no AI. Keep 4-8 of them in `tuning.json` in
+the project folder: the ones a player would most want to change (speeds, gravity, jump, spawn rate, enemy speed or
+health, lives, timers, how fast it gets harder), never colours or layout.
+
+    { "gravity": { "label": "Gravity", "default": 1, "min": 0.6, "max": 1.5, "step": 0.05, "unit": "×" },
+      "lives":   { "label": "Lives", "default": 3, "min": 1, "max": 9, "step": 1, "unit": "lives" } }
+
+- `label`: plain words, at most 24 letters. `unit` where it reads better: "×" for feel numbers (a multiplier of your
+  own number: `2600.0 * Tuning.value("gravity")`), "s", "lives". The game stays playable at `min` and at `max`; the
+  step gives 10-100 stops.
+- Read each one where it is used: `const Tuning = preload("res://lib/tuning.gd")`, then `Tuning.value("gravity")` (a
+  float) or `Tuning.whole("lives")` (a count), in a `var` or the code itself (never a `const`), and keep no copy of
+  the number elsewhere. The check fails a name the code never reads or the file lacks, and plays the game with every
+  number at its min and at its max.
+- NOTES.md names them. A `value` in an entry is the player's own number: keep it; when the player asks to change that
+  number, set `default` to the new one (widen `min`/`max` if needed) and remove `value`. "Add a slider for X" in the
+  chat is a new entry (to the player it is a slider, never a file).
+
 ## Check your work (required)
 
 Run `node "{CHECK}"` from the project folder after building and after every fix. Don't read

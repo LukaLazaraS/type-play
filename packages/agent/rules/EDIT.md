@@ -15,6 +15,9 @@ change touches and the scripts it has to work with.
   +25-40%**, so the player can ask again. Change it only for the thing they named: grep for who
   else uses that number (rivals, enemies, other levels, a test) and give those their own value.
   Say how much in your last message ("about 30% faster").
+- **A game without `tuning.json` gets one in this change** ("Tunable numbers"): its 4-8 main numbers, read through
+  `Tuning` where the code has them, with small edits; the defaults keep the game as it plays now. A number the player
+  asks to change that is in `tuning.json` changes there. Keep the file valid.
 - **An asset named with a handle in brackets** (the game page's list of assets writes `Change the sound “Jump” (jump)
   louder`, `Change the picture “Tower base saw 2” (tb_saw_2) so it glows`): the handle is the look's key in `Looks.add`, the sound's
   name in the code, or the file's path in the game. Change that one thing in place, as asked.

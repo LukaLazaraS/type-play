@@ -28,6 +28,9 @@ Use these as defaults, then make the game the player's own: theme, look, one twi
 - **Grows without slowing**: a stack's blocks far below the screen are freed (or merged into one
   picture), a snake is one node that draws its body (redrawn once per tick), bricks and falling
   things are sprites of baked looks, multi-balls have a cap.
+- **Tunables** ("×" scales the number above): "Start speed" ×1 (0.5-1.5, step 0.05), "Speed-up" ×1 (0-2, 0.1), "Top
+  speed" ×1 (0.6-1.5, 0.05), the mechanic's own feel ×1 (0.6-1.5, 0.05: ball speed, flap power, gravity, tick), "Lives"
+  3 (1-9, 1) where there are lives, "Round time" 60 s (20-180, 5) where it is timed.
 - **Test**: `test/core_test.tscn`: start, one scoring action scores, one miss ends the round
   (or costs a life), a tap restarts with the score at 0 and the best kept. `test/stress_test`
   ("Fast games"): top speed and the biggest state the game reaches (a stack hundreds high, the

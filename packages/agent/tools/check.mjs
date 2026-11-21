@@ -7,6 +7,8 @@
 //    Games made since 10-25 (a PLATFORM file, run.mjs) get a phone with a touch screen held the game's way up,
 //    then a computer (fill games: an upright phone, a tablet, a phone held sideways, then a computer). Older
 //    games: portrait ones a phone-shaped page, landscape ones a wide one, no touch screen.
+// Also the player's sliders (rules/BASE.md "Tunable numbers", tools/tuning-check.mjs): tuning.json is there and valid,
+// the game reads every name in it and none it lacks, and plays without errors with every number at its min and its max.
 // Prints every error found and the screenshot paths. Exit code 1 if there were errors.
 // Every error is also appended to agent/learn/errors.jsonl, so repeated mistakes can be
 // turned into rules (rules/GOTCHAS.md).
@@ -18,6 +20,7 @@ import { serve, openPage, sleep } from './web.mjs';
 import { analyse as colourOf } from './colours.mjs';
 import { limitThisProcess } from './cpu.mjs';
 import { cleanExit, crashAtClose, lambdaProblems } from './exit-check.mjs';
+import { tuningProbe, tuningProblems } from './tuning-check.mjs';
 
 limitThisProcess(); // Godot and the hidden browser: 4 cores stay free on a PC (on the server its container caps them), low priority (tools/cpu.mjs)
 
@@ -76,6 +79,10 @@ if (fast) {
 }
 // A lambda kept where it outlives its script crashes every close on a phone (Godot 4.7; rules/GOTCHAS.md): every game.
 errors.push(...lambdaProblems(project));
+// The player's sliders (rules/BASE.md "Tunable numbers"): every game, so one made before them gets tuning.json in its
+// next AI change.
+const tuning = tuningProblems(project);
+errors.push(...tuning.problems);
 
 // Keeps Godot error lines plus the "at:" line that follows each one.
 function collectErrors(stage, output) {
@@ -127,6 +134,14 @@ for (const t of tests) {
   if (long && !(out.match(/^\s*PERF: /m))) errors.push(`[test ${t}] never called measure(): the stress test must end with await measure("…") before finish() ("Fast games")`);
   if (!passed && !failed.length && !(long && perf.length)) errors.push(`[test ${t}] printed no PASS:/FAIL: lines`);
   testSummary.push(`${t}: ${passed} passed, ${failed.length} failed`);
+}
+
+// Every slider at its end: the game played a few seconds with every number at its min, then at its max (~1-3 s a run).
+let tuningLine = '';
+if (tuning.tunables.length && !tuning.problems.length) {
+  const probe = tuningProbe(GODOT, project, tuning.tunables, errors);
+  errors.push(...probe.problems);
+  tuningLine = `${tuning.tunables.map((t) => t.name).join(', ')}; ${probe.problems.length ? 'errors' : 'no errors'} with every number at its min, then at its max`;
 }
 
 // The busiest moment's budget (rules/FAST.md). Measured headless (no drawing on screen): the game's own code per
@@ -444,6 +459,7 @@ else if (fill) console.log(`screen: fills every screen (stretch aspect expand, b
 else console.log(`screen: one shape, ${portrait ? 'portrait' : 'landscape'} ${viewW}×${viewH}, scaled to fit any screen with bars (stretch aspect keep)`);
 if (frameRates.length) console.log(`frames a second while playing (hidden browser, software rendering; 0 is normal on a still screen): ${frameRates.map((f) => f ?? 'froze').join(', then ')}`);
 if (testSummary.length) console.log(`tests: ${testSummary.join('; ')}`);
+if (tuningLine) console.log(`tuning: ${tuningLine}`);
 for (const l of perfLines) console.log(`speed at the ${l}`);
 if (freezeLine) console.log(`start freezes: ${freezeLine}`);
 if (colourLines.length) console.log(`colours (0-255): ${colourLines.join('; ')}`);

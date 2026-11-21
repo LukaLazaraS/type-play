@@ -28,6 +28,9 @@ Use these as defaults, then make the game the player's own: theme, ship or hero,
   one node (or as sprites of one baked look), with a cap on how many fly at once; enemies are
   sprites of baked looks; bullets × enemies are checked in a grid of cells, not every pair. Waves must leave a path to dodge through. No unfair spawns on top of the player:
   enemies enter from off-screen. After a hit: 1.5 s of blinking safety.
+- **Tunables** ("×" scales the number above): "Ship speed" ×1 (0.6-1.5, step 0.05), "Fire rate" 8 /s (3-16, 1),
+  "Enemy bullet speed" ×1 (0.5-1.5, 0.05), "Enemies per wave" ×1 (0.5-2, 0.1), "Enemy health" ×1 (0.5-3, 0.1), "Lives"
+  3 (1-9, 1).
 - **Test**: `test/core_test.tscn`: start, a bullet hits and destroys the first enemy, an enemy
   bullet costs a life, a power-up changes the shot, losing all lives shows game over, a tap
   restarts. `test/stress_test` ("Fast games"): the last wave (or the boss) with the most

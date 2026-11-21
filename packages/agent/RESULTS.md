@@ -968,3 +968,28 @@ first check found a missing preload, fixed), polish $0.029. Its 51.8 min is not 
 one at a time on this PC and waited for the tests. With the 11-04 builds (3.1 and 7.6 credits) it set the Fast new-game
 estimate to 4.5 (3-8) (`apps/server/src/credits/credits.ts`, `docs/pricing.md` "Measured 2026-11-19 in beta 1").
 
+## 2026-11-22: tunable numbers (the Tune panel's sliders)
+
+The agent keeps a game's 4-8 main numbers in `tuning.json` and reads them through `lib/tuning.gd` (rules/BASE.md "Tunable
+numbers", one "Tunables" line per genre skill; rules/EDIT.md: a game without the file gets one in its next change). The
+check fails a missing or invalid file, a name the code never reads or the file lacks, and plays the game with every
+number at its min, then at its max (tools/tuning-check.mjs: 1.0-1.7 s on the games below). The same prompt as the
+baseline, "An endless runner where a fox jumps over logs and collects berries", Haiku medium, runner, 2 steps, Luka's Max:
+
+| Run (output/) | Charged | Min | Turns (core + polish) | Core / polish $ | Check |
+|---|---|---|---|---|---|
+| tune-before-1122 (the rules before) | $0.314 | 32.2 | 34 + 25 | 0.269 / 0.045 | OK |
+| tune-after-1122 (with the sliders) | $0.341 (+9%, inside one build's spread) | 27.4 | 29 + 30 | 0.308 / 0.033 | OK, 5 numbers, no errors at either end |
+
+**An older game's change** ("Make the berries sparkle more" on tune-before-1122, `--model auto`): Haiku, one attempt,
+**$0.021**, 11.0 min, 24 turns, CHECK OK: it added the file (5 numbers) and read them in main, obstacles and player, inside
+the recent Haiku changes' $0.003-0.03 (11-20: $0.009, $0.028). The change and the after build ran at the same time (the
+check's browser runs one at a time), so both minutes include waits. Both files have the runner line's numbers: Run speed,
+Speed-up, Gravity, Jump power, Obstacle gap, all "×", default 1 (jump 0.9-1.4 in one, 1-1.4 in the other). The web pack
+carries `tuning.json` as text.
+
+**The sliders change the game** (headless, `-- --tuning=…` as the preview passes it; 2 s of play after the start, one tap
+jump): tune-after-1122 at the defaults 455.7 px/s, 897 px run, a 184 px jump; Run speed 1.6× + Jump power 1.4×: 707.7
+px/s, 1,410 px, 365 px; Run speed 0.6× + Gravity 1.3×: 287.7 px/s, 556 px, 140 px. The edited game: the same speeds, a
+tap's short hop 56 / 105.5 / 44.8 px.
+

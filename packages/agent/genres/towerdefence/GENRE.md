@@ -43,6 +43,9 @@ Use these as defaults, then make the game the player's own: theme, towers, enemi
 - **Juice**: tower pop-in + dust; upgrade squash + gold ring; kill burst in the enemy's colour
   + floating "+7" (from small pools: a few particle nodes and labels, reused); leak: shake + red
   flash. Shots are pooled too.
+- **Tunables** ("×" scales the number above): "Start gold" ×1 (0.5-3, step 0.1), "Lives" (the start number, step 1),
+  "Enemy health" ×1 (0.5-2, 0.05), "Enemy speed" ×1 (0.5-1.5, 0.05), "Gold per kill" ×1 (0.5-3, 0.1), "Time between
+  waves" 8 s (3-20, 1).
 - **Tests** (the check's tap + Space never builds a tower, so only these prove the game):
   `test/core_test`: through the hooks, building on grass costs gold and on the road fails,
   upgrade and sell work, tapping a tile then a card builds; then a full wave: send it, enemies
