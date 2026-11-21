@@ -45,14 +45,24 @@ const ok = (cond, what) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function api(token, method, path, body) {
-  const res = await fetch(API + path, {
-    method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+/** A kept-alive socket the API closed while it sat idle (its 5 s keep-alive running out, e.g. during the few seconds
+ * `admin plan` takes on a busy PC; seen 2026-11-22 beside `npm run check`) resets before the request reaches the API:
+ * asked again once on a fresh socket, as test/android-real.mjs does. */
+const resetBeforeSent = (e) => ["ECONNRESET", "UND_ERR_SOCKET", "EPIPE"].includes(e?.cause?.code);
+async function api(token, method, path, body, again = true) {
+  try {
+    const res = await fetch(API + path, {
+      method,
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  } catch (e) {
+    if (!again || !resetBeforeSent(e)) throw e;
+    console.log(`    (${method} ${path}: ${e.cause.code}; asked again)`);
+    return api(token, method, path, body, false);
+  }
 }
 async function raw(token, path) {
   const res = await fetch(path.startsWith("http") ? path : API + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
