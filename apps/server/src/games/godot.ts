@@ -1,6 +1,6 @@
 // Reading a game's project.godot, and re-exporting its web build.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Orientation, Platform } from "@typeplay/shared";
 import { config } from "../env.js";
@@ -62,6 +62,10 @@ export function exportWeb(dir: string): ExportHandle {
     const job = startRunnerJob({ kind: "export", project: basename(dir) }, () => {});
     return { done: job.exit.then(fresh), kill: () => job.kill() };
   }
+  // Godot refuses to export into a folder that isn't there (a game whose export/ never existed or was cleared): made first,
+  // with its .gdignore, as the runner's export job makes them.
+  mkdirSync(join(dir, "export/web"), { recursive: true });
+  if (!existsSync(join(dir, "export/.gdignore"))) writeFileSync(join(dir, "export/.gdignore"), "");
   let child: ChildProcess | null = null;
   let killed = false;
   const godot = (args: string[], timeoutMs: number) =>

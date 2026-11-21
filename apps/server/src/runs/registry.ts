@@ -71,7 +71,7 @@ export interface QueuedEntry {
  * run: a build starting now (it holds a builder); queue: a build on its way into the line (no builder); export: an
  * Android build (android/android.service.ts) holds the project for its whole run.
  */
-type Purpose = "run" | "queue" | "restore" | "delete" | "export";
+type Purpose = "run" | "queue" | "restore" | "delete" | "export" | "tune";
 /** What a starting build will be, for the rough waits of the builds behind it; `senderId`: who asked for it. */
 type Reservation = { purpose: Purpose; userId: string | null; senderId?: string; kind?: RunKind; model?: ModelChoice; effort?: Effort };
 
@@ -121,6 +121,9 @@ export class RunRegistry {
 
   /** 409 busy when the project has something going or waiting (the Android wording while it exports). */
   private assertIdle(projectId: string) {
+    if (this.reserved.get(projectId)?.purpose === "tune") {
+      throw new ApiException(409, "busy", "This game's numbers are being saved right now. Try again in a moment.");
+    }
     if (this.reserved.get(projectId)?.purpose === "export") {
       throw new ApiException(409, "busy", "This game is being built for Android right now (a few minutes). Chat again when it's done.");
     }
@@ -160,8 +163,9 @@ export class RunRegistry {
     return { now, release: () => this.release(projectId, mine) };
   }
 
-  /** Claims the project for a restore, its deletion or an Android build; throws 409 busy. Call the returned release when done. */
-  reserve(projectId: string, purpose: "restore" | "delete" | "export"): () => void {
+  /** Claims the project for a restore, its deletion, an Android build or a save of its numbers (the Tune panel); throws
+   * 409 busy. Call the returned release when done. */
+  reserve(projectId: string, purpose: "restore" | "delete" | "export" | "tune"): () => void {
     this.assertIdle(projectId);
     const mine: Reservation = { purpose, userId: null };
     this.reserved.set(projectId, mine);
@@ -197,6 +201,12 @@ export class RunRegistry {
     const r = this.reserved.get(projectId);
     const starting = r && (r.purpose === "run" || r.purpose === "queue") ? (r.senderId ?? r.userId) : null;
     return this.active.get(projectId)?.senderId ?? this.queued.get(projectId)?.senderId ?? starting ?? null;
+  }
+
+  /** A save of the game's numbers is going (the Tune panel): its folder is changing, though status() says idle (the game
+   * page shows no build for it, as for a restore). */
+  tuning(projectId: string): boolean {
+    return this.reserved.get(projectId)?.purpose === "tune";
   }
 
   /** Whether the project could start a build now (nothing else holds it). */

@@ -66,6 +66,17 @@ else the referrer). The game page uses it to keep a game in play running when a 
 bar). It lives in play.html, so one `node deploy/deploy.mjs games` gives it to every build, old ones too; a page served the
 old loader never hears it and loads each new version at once, as before.
 
+**The Tune panel's numbers being tried** (2026-11-22): `play.html?g=<id>&tune=<encodeURIComponent(JSON)>`, e.g.
+`tune=%7B%22gravity%22%3A1800%7D`. The site reloads the game frame with the numbers a player is trying on its sliders, with no
+save and no AI; the engine and the pack come from the browser's cache, so it is a restart, not a download. Honoured only
+when the embedding page is the site (the same `site` check as `input`: https://typeplay.app, or a local site while this
+loader runs locally); anywhere else (a share link, the page on its own) the param is ignored. Kept: at most 12 entries,
+each a name by tuning.json's rule (`^[a-z][a-z0-9_]{0,31}$`) with a finite number, at most 2,048 letters in all; the
+rest is dropped. They reach the game as a Godot user argument after `--`: `--main-pack <pack> -- --tuning=<JSON>`, read by
+the game's `lib/tuning.gd` (`OS.get_cmdline_user_args()`), which clamps each to its min..max. A build without
+`lib/tuning.gd` ignores it. Keeping the numbers is the API's (`PUT /projects/:id/tuning`, a new version and build id).
+`scripts/serve.mjs` needs nothing for it: it serves play.html whatever the query.
+
 Live hosting (since 2026-10-15): Cloudflare R2 bucket `typeplay-games` with the custom domain typeplay.dev;
 `node scripts/publish.mjs` (or `node deploy/deploy.mjs games` at the root) uploads changed files. The API uploads
 `builds/<id>/` after each build the same way (`apps/server/src/games/publish.ts`, `GAMES_PUBLISH=r2` on its server).

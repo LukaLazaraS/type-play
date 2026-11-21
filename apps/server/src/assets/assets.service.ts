@@ -64,6 +64,21 @@ export class AssetsService {
     }
   }
 
+  /**
+   * A version made by the Tune panel (projects/tuning.service.ts): only tuning.json and NOTES.md changed, so its assets
+   * are the version before's, capture and all (the build's capture is of that commit: a fresh list would lose the art
+   * and sounds the game makes in code). That list, under the new build id; none: made as afterBuild makes one. Never throws.
+   */
+  async afterTune(projectId: string, buildId: string, commit: string, before: string | null): Promise<void> {
+    const list = before ? readList(projectId, before) : null;
+    if (!list) return this.afterBuild(projectId, buildId, commit);
+    try {
+      writeList(projectId, { ...list, buildId, made: new Date().toISOString() });
+    } catch (e) {
+      this.log.error(`${buildId}: the asset list failed: ${(e as Error).stack ?? e}`);
+    }
+  }
+
   /** The game (anyone in it: its owner and its members) and its version with this build, or 404. */
   private async version(user: User, projectId: string, buildId: string) {
     const { project } = await this.access.game(user.id, projectId, "view");

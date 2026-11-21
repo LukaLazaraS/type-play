@@ -23,6 +23,8 @@
 // none, "BADPITCH" a line with a link (the server must take it as none). "PITCHUSD:<n>" is what the call reports it cost
 // ($0 otherwise, as the ideas: the tests' figures stay exact).
 // FROM:<name> on a new game: one of our real games instead of the template (fromGame below).
+// TUNE on a new game (the Tune panel, 2026-11-22): a tuning.json and a main scene that prints and draws its numbers
+// (fakeTunables below), so a save's real web export and an Android build of it show the numbers they carry.
 // It makes a real git commit, like the agent would.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -160,6 +162,7 @@ async function fakeWork(job: AgentJob) {
   if (job.kind === "new" && job.genre) writeFileSync(join(job.dir, "GENRE"), `${job.genre}\n`);
   if (job.kind === "new" && job.tags?.length) writeFileSync(join(job.dir, "TAGS"), `${job.tags.join(" ")}\n`);
   fakeAssetFiles(job.dir, job.prompt); // ASSETS, ASSETS3D: files for the Assets tab (fake-assets.ts)
+  if (job.kind === "new" && job.prompt.includes("TUNE")) fakeTunables(job.dir);
   // The public line, as run.mjs leaves it in the build's commit.
   const pitchFile = join(job.dir, "PITCH");
   if (job.prompt.includes("NOPITCH")) rmSync(pitchFile, { force: true });
@@ -177,6 +180,40 @@ async function fakeWork(job: AgentJob) {
   else writeFileSync(join(job.dir, "export/screenshot-start.png"), job.prompt.includes("NOPOSTER") ? "not a picture" : fakePoster());
   writeFileSync(join(job.dir, "export/.gdignore"), "");
   await fakeCapture(job.dir, job.prompt); // what tools/capture.mjs captures of this commit (none with NOCAPTURE)
+}
+
+/** TUNE's numbers (the Tune panel's tests): three, as the rules teach the agent to write them. */
+export const FAKE_TUNING = {
+  gravity: { label: "Gravity", default: 2600, min: 1200, max: 4000, step: 100 },
+  jump: { label: "Jump power", default: 1, min: 0.5, max: 2, step: 0.1, unit: "×" },
+  lives: { label: "Lives", default: 3, min: 1, max: 9, step: 1, unit: "lives" },
+};
+
+/**
+ * TUNE on a new game (the Tune panel, 2026-11-22): a tuning.json and a main scene that reads it through lib/tuning.gd (the
+ * template's), printing and drawing "TUNED gravity=<n> jump=<n> lives=<n>", so a test sees which numbers a real export
+ * (the save's web export, an Android build, a preview's `tune`) plays with. The build itself still publishes the demo pack.
+ */
+function fakeTunables(dir: string) {
+  writeFileSync(join(dir, "tuning.json"), JSON.stringify(FAKE_TUNING, null, 2) + "\n");
+  writeFileSync(
+    join(dir, "main.gd"),
+    [
+      "extends Node2D",
+      "# A test game (the fake agent's TUNE): its numbers from tuning.json through lib/tuning.gd, printed and drawn.",
+      'const Tuning = preload("res://lib/tuning.gd")',
+      "",
+      "func _ready() -> void:",
+      '\tvar line := "TUNED gravity=%s jump=%s lives=%d" % [Tuning.value("gravity"), Tuning.value("jump"), Tuning.whole("lives")]',
+      "\tprint(line)",
+      "\tvar label := Label.new()",
+      "\tlabel.text = line",
+      "\tlabel.position = Vector2(40, 600)",
+      '\tlabel.add_theme_font_size_override("font_size", 40)',
+      "\tadd_child(label)",
+      "",
+    ].join("\n"),
+  );
 }
 
 /** A failing change leaves the folder as a real failed run would: a commit of a half-done change and

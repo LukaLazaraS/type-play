@@ -1,13 +1,14 @@
 // The project routes of the contract (packages/shared/src/index.ts). Who may use each is access.service's to say.
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
-import type { Project, ProjectSummary, RunEvent } from "@typeplay/shared";
+import type { Project, ProjectSummary, RunEvent, TuneResult, TuningView } from "@typeplay/shared";
 import { AccessService } from "../access/access.service.js";
 import { CurrentUser } from "../auth/auth.guard.js";
 import { EventBus } from "../events/event-bus.js";
 import type { User } from "../generated/prisma/client.js";
 import { RunRegistry } from "../runs/registry.js";
 import { ProjectsService } from "./projects.service.js";
+import { TuningService } from "./tuning.service.js";
 import { ProjectViews } from "./views.js";
 
 @Controller("projects")
@@ -18,6 +19,7 @@ export class ProjectsController {
     private readonly events: EventBus,
     private readonly registry: RunRegistry,
     private readonly access: AccessService,
+    private readonly tuning: TuningService,
   ) {}
 
   @Get()
@@ -73,6 +75,19 @@ export class ProjectsController {
       "Cache-Control": "no-store",
     });
     res.end(data);
+  }
+
+  /** The Tune panel: the game's tunable numbers (anyone in the game). */
+  @Get(":id/tuning")
+  getTuning(@CurrentUser() user: User, @Param("id") id: string): Promise<TuningView> {
+    return this.tuning.view(user, id);
+  }
+
+  /** The Tune panel: keep the player's numbers as a new version, with no AI and no credits. */
+  @Put(":id/tuning")
+  @HttpCode(200)
+  putTuning(@CurrentUser() user: User, @Param("id") id: string, @Body() body: unknown): Promise<TuneResult> {
+    return this.tuning.save(user, id, body);
   }
 
   @Post(":id/cancel")

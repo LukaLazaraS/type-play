@@ -411,7 +411,7 @@ export class ProjectsService {
   /** The Godot project at its current version, as a .zip (anyone who builds it: the owner and its members). */
   async download(user: User, id: string): Promise<{ file: string; data: Buffer }> {
     const { project } = await this.access.game(user.id, id, "edit");
-    if (this.registry.status(id) === "running") {
+    if (this.registry.status(id) === "running" || this.registry.tuning(id)) {
       throw new ApiException(409, "busy", "This game is being changed right now. Download it when the build is done.");
     }
     if (project.currentVersion == null) throw notFound("There is nothing to download yet: the game hasn't been built.");

@@ -1340,7 +1340,7 @@ async function inviteChecks(db) {
     // so a route is public only with @Public() (checked after).
     const contractRoutes = new Set();
     for (const line of readFileSync(join(root, "packages/shared/src/index.ts"), "utf8").split("\n")) {
-      if (line.startsWith("//")) for (const m of line.matchAll(/\b(GET|POST|PATCH|DELETE)\s+(\/[^\s,?]*)/g)) contractRoutes.add(`${m[1]} ${m[2]}`);
+      if (line.startsWith("//")) for (const m of line.matchAll(/\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s,?]*)/g)) contractRoutes.add(`${m[1]} ${m[2]}`);
     }
     const isPublicRoute = (r) => /^(GET|POST) \/(public|webhooks|android\/dl)\//.test(r);
     // POST /beta/code is the way in for an email that isn't invited (codeChecks below), and /beta/waitlist the way to be

@@ -1215,7 +1215,9 @@ export interface FeedbackBody {
 //
 // Added 2026-11-22 (the Tune panel; the block "The Tune panel" above):
 // GET    /projects/:id/tuning              -> TuningView   (the owner and members; 404 for anyone else; tunables [] when the
-//                                                          game has no valid tuning.json)
+//                                                          game has no valid tuning.json; while a build or a save changes its
+//                                                          files: the numbers last read of the current version, or 409 busy
+//                                                          when none were read yet)
 // PUT    /projects/:id/tuning              -> TuneResult   (TuneRequest; no AI, no credits, no message: a new version labelled
 //                                                          "Tuned: Gravity 1800 (was 2600)", its web build exported again; no
 //                                                          change: no version; 400 bad_request (a name the game lacks, not a

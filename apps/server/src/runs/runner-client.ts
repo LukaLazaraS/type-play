@@ -1,5 +1,6 @@
 // Talks to the runner (apps/server/runner/runner.mjs) over its Unix socket. On the live server
-// everything that executes inside a game folder goes there: game agent runs, Godot exports and git.
+// everything that executes inside a game folder goes there: game agent runs, Godot exports, git and the Tune panel's
+// save (tools/tuning.mjs).
 // The runner runs it as a throwaway user in a container that has no secrets and no internet.
 // Protocol: POST /jobs with {kind, project, args, env}; the answer streams NDJSON lines:
 // {"o": stdout line} {"e": stderr text} … then {"x": exit code, "s": signal} (or {"err": text}).
@@ -8,7 +9,7 @@ import { request, type ClientRequest } from "node:http";
 import { config } from "../env.js";
 import { readLines } from "./lines.js";
 
-export type RunnerKind = "agent" | "export" | "android" | "git" | "remove";
+export type RunnerKind = "agent" | "export" | "android" | "git" | "remove" | "tune";
 
 export interface RunnerJob {
   kind: RunnerKind;

@@ -6,12 +6,12 @@
 // The poster is the check's picture of the start screen (export/screenshot-start.png): the share
 // page's link preview and the frame's picture before Play. game.json's `badge` turns on the Free
 // plan's "Made with TypePlay" mark in apps/games/play.html.
-import { lstatSync, mkdirSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Orientation } from "@typeplay/shared";
 import { config } from "../env.js";
 import { readGameFile, readWebPack } from "./files.js";
-import { r2Delete, r2Put } from "./r2.js";
+import { r2Delete, r2Get, r2Put } from "./r2.js";
 
 export interface BuildToPublish {
   buildId: string;
@@ -24,6 +24,9 @@ export interface BuildToPublish {
   badge: boolean;
   /** Publish export/screenshot-start.png as poster.png (off when that picture is from a step that was rolled back). */
   poster?: boolean;
+  /** A poster to publish instead of the folder's picture (a tune, the Tune panel: the version before's own, as the folder's
+   * may be of another version after a restore); null: none. */
+  posterPng?: Buffer | null;
 }
 
 const BUILD_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
@@ -33,11 +36,27 @@ const IMMUTABLE = "public, max-age=31536000, s-maxage=86400, immutable";
 const BUILD_FILES = ["index.pck", "game.json", "poster.png"];
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+const isPng = (png: Buffer) => png.length > PNG.length && png.subarray(0, PNG.length).equals(PNG);
+
 /** The start-screen picture, if the check made one and it really is a PNG (the agent writes that folder). */
 function posterOf(dir: string): Buffer | null {
   try {
     const png = readGameFile(dir, "export/screenshot-start.png", 8 << 20);
-    return png.length > PNG.length && png.subarray(0, PNG.length).equals(PNG) ? png : null;
+    return isPng(png) ? png : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A published build's poster.png (the games origin's folder, or the bucket); null when it has none. */
+export async function publishedPoster(buildId: string): Promise<Buffer | null> {
+  if (!BUILD_ID.test(buildId)) return null;
+  try {
+    if (config.gamesPublish === "r2") {
+      const res = await r2Get(`builds/${buildId}/poster.png`);
+      return res ? Buffer.from(await res.arrayBuffer()) : null;
+    }
+    return readFileSync(join(config.gamesBuildsDir, buildId, "poster.png"));
   } catch {
     return null;
   }
@@ -47,7 +66,8 @@ function posterOf(dir: string): Buffer | null {
 export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean }> {
   if (!BUILD_ID.test(b.buildId)) throw new Error(`bad build id: ${b.buildId}`);
   const pack = readWebPack(b.dir);
-  const poster = b.poster === false ? null : posterOf(b.dir);
+  const given = b.posterPng && b.posterPng.length <= 8 << 20 && isPng(b.posterPng) ? b.posterPng : null;
+  const poster = b.posterPng !== undefined ? given : b.poster === false ? null : posterOf(b.dir);
   const meta = {
     name: b.name,
     engine: config.godotVersion,

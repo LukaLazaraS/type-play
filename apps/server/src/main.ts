@@ -73,7 +73,8 @@ const push = app.get(PushService);
 });
 app.enableCors({
   origin: config.corsOrigins,
-  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  // PUT: the Tune panel's save (PUT /projects/:id/tuning, 2026-11-22).
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   // Last-Event-ID: the account's stream picks up where it left off (GET /me/events, notifications).
   allowedHeaders: ["Authorization", "Content-Type", "Last-Event-ID"],
   // Downloads (a game as .zip, the account data as .json) name their file here.

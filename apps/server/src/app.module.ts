@@ -35,6 +35,7 @@ import { PushService } from "./notify/push.service.js";
 import { PrismaService } from "./prisma.js";
 import { ProjectsController } from "./projects/projects.controller.js";
 import { ProjectsService } from "./projects/projects.service.js";
+import { TuningService } from "./projects/tuning.service.js";
 import { ProjectViews } from "./projects/views.js";
 import { PublicController } from "./public.controller.js";
 import { KeyProxy } from "./runs/key-proxy.js";
@@ -83,6 +84,7 @@ import { RunsService } from "./runs/runs.service.js";
     BuildQueue,
     AndroidService,
     ProjectsService,
+    TuningService,
     MembersService,
     AccountService,
     FeedbackService,

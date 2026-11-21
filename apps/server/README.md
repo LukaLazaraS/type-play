@@ -84,7 +84,8 @@ build publishes without a poster; `FILL` on a change makes the game fill every s
 the agent does when asked to make a game fit other screens too); a first build sets them for the request's platform, and
 writes `GENRE` for a picked genre and `TAGS` for tags, as run.mjs does; a build that works brings nine fixed next-step ideas; with `FAKE_METER=1`, `METER:<n>` makes one Haiku call through the key proxy at the
 start, whose (mock) answer reports `<n>` output tokens; with Ask me first, `VAGUE` asks before the build (`LONGQ` the worst
-case) and `ASKUSD:<n>` is that call's cost ("Questions before a build" below). Real git commits, real builds, real ledger
+case) and `ASKUSD:<n>` is that call's cost ("Questions before a build" below); `TUNE` on a new game writes a `tuning.json`
+and a main scene that prints and draws its numbers ("The Tune panel" below). Real git commits, real builds, real ledger
 entries.
 
 Each database test run gets a database of its own, `typeplay_autotest_<script>_<id>` (`test/test-db.mjs` starts this
@@ -311,6 +312,40 @@ description, link preview and `VideoGame` description (`apps/web/README.md` "Sha
   a PITCH with a link is none; a restore), `test/members-e2e.mjs` (the member's 403 and what the member sees),
   `packages/agent/tests/pitch.mjs` (the call's rules without a model), `packages/agent/tests/pitch-eval.mjs` (the real
   call on real NOTES.md files, the private case too).
+
+## The Tune panel (2026-11-22)
+
+A game's tunable numbers (speed, gravity, lives…) live in its folder's `tuning.json`, which the game agent writes and the
+game reads through `lib/tuning.gd`; `packages/agent/tools/tuning.mjs` holds the file's rules. The site shows them as
+sliders. Trying numbers costs nothing here: the site reloads the game frame with `play.html?…&tune=` (`apps/games/README.md`).
+Keeping them is a new version made with **no AI, no credits, no ledger row and no chat message**.
+
+- `GET /projects/:id/tuning` → `TuningView` (anyone in the game; 404 for anyone else). `tunables: []` when the game has no
+  valid `tuning.json` (older games get one with their next AI change); `version: null` before the first build. While a
+  build or a save changes the folder it answers from the numbers it last read of the current version, or 409 `busy`.
+- `PUT /projects/:id/tuning` `{ values: { name: number } }` → `TuneResult` (owner and members; 404 for anyone else). The
+  body is checked before anything runs: an object of at most 12 names by the file's rule with finite numbers (400
+  `bad_request` otherwise, and for a name the game lacks). Numbers are clamped to min..max and snapped to the step. No
+  number changed: 200, no version. A build, restore, Android build, a build waiting in line or another save of the game:
+  409 `busy` (registry purpose `tune`; the game's status stays `idle`, as for a restore, and the download waits for it).
+- **A save** (`src/projects/tuning.service.ts`): the project is marked `dirty`, then `tools/tuning.mjs apply --values
+  <json>` runs in the game folder (on this PC as a child process; on the live server as the runner's **`tune` job**, as the
+  job's own user, since the folder and its `.git` are the agent's; args exactly `--values <json>`, at most 2 KB, 12 names,
+  finite numbers, written out again before they reach the command line). It writes `tuning.json` and the NOTES.md block and
+  commits "Tuned: Gravity 1800 (was 2600)". Then `exportWeb` (the runner's `export` job live), `publishBuild` as
+  `<id>-v<n>` (the Free mark by the owner's plan now; the version before's poster), one transaction for the `Version`
+  (label from the CLI) and `currentVersion` (dirty cleared), the version before's Assets list under the new build id,
+  `trimExport`. Any failure: the half-published build taken down, the folder back at the current version, 500
+  `server_error` "Your numbers couldn't be kept this time, so the game is unchanged." A server stopped mid-save leaves the
+  game dirty: the next run, download or save settles the folder first. No event goes to other tabs (as for a restore).
+- The Android builds and the download build from the version's commit, so they carry the kept numbers; Restore of an
+  earlier version brings its `tuning.json` back.
+- Measured on this PC (`npm run test:tuning:e2e`, the fake agent's TUNE game, 11-22): a save takes ~20-28 s, nearly all of
+  it Godot: the import step and the export are one editor start each (~10-15 s apiece on this PC at below-normal priority,
+  even for a tiny game with its import cache warm). The numbers being tried play at once in the frame meanwhile.
+- Tests: `node packages/agent/tools/cpu.mjs npm run test:tuning:e2e -w @typeplay/server` (`-- --android` adds a real APK
+  of the tuned game, unzipped for its `tuning.json`); the runner's `tune` job as root on Linux: `test/runner-tune.mjs`
+  (WSL, its header says how).
 
 ## The closed beta and feedback (beta 1, added 2026-10-19)
 

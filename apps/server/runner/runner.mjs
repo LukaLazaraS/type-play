@@ -6,6 +6,9 @@
 //   android Godot Android export of one commit, unsigned, in a scratch copy of the game (one at a
 //           time; android-prepare.mjs; docs/android-export-design.md §3). No key ever comes here.
 //   git     git in the game folder (its config and hooks are the agent's to write)
+//   tune    the Tune panel's save: packages/agent/tools/tuning.mjs apply --values <json> in the game folder (writes
+//           tuning.json and NOTES.md, commits "Tuned: …"; its git is the agent's .git, so as the job's user). The API
+//           runs an `export` job after it.
 //   remove  delete the game folder
 // An agent job may name the pictures the player's message carries (by attachment id): they are copied from the API's
 // own folder into the job's home, like the prompt file (2026-11-04).
@@ -40,7 +43,7 @@ const AGENT = env.AGENT_SCRIPT || '/app/packages/agent/run.mjs';
 const GODOT = env.GODOT_EXE || '/opt/godot/godot';
 const TEMPLATES = env.GODOT_TEMPLATES || '/opt/godot/export_templates';
 const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm'];
-const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000 };
+const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000 };
 /** Android jobs at once (a Gradle JVM each; the API counts one as two run slots): MAX_ANDROID_JOBS. */
 const MAX_ANDROID = Number(env.MAX_ANDROID_JOBS || 1);
 /** The Android toolchain the job sees (deploy/api/Dockerfile); the API passes nothing of it. */
@@ -53,6 +56,12 @@ const ANDROID = {
 const PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'android-prepare.mjs');
 /** The close check every store build passes first (packages/agent/tools/exit-check.mjs). */
 const EXIT_CHECK = join(dirname(AGENT), 'tools', 'exit-check.mjs');
+/** The Tune panel's save (a `tune` job): the one place tuning.json's rules live. */
+const TUNING = join(dirname(AGENT), 'tools', 'tuning.mjs');
+/** A tune job's numbers, as tools/tuning.mjs takes them: at most 12, each name lower_case (a letter first, ≤ 32). */
+const TUNE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+const TUNE_MAX = 12;
+const TUNE_MAX_JSON = 2048;
 /** A job body may carry at most one small file (the Android icon), written into the job's home. */
 const MAX_BODY = 2 << 20;
 const MAX_FILE = 1 << 20;
@@ -364,7 +373,34 @@ function plan(job, dir, uid, home) {
     chownTree(dir, uid, uid);
     return [{ cmd: 'git', args: ['-c', 'user.name=game-agent', '-c', 'user.email=agent@local', '-c', 'safe.directory=*', ...args], cwd: dir }];
   }
+  if (job.kind === 'tune') {
+    const values = tuneArgs(args);
+    if (!git || !existsSync(join(dir, 'project.godot'))) throw new JobError('no game in this project');
+    chownTree(dir, uid, uid);
+    return [{ cmd: process.execPath, args: [TUNING, 'apply', '--values', values], cwd: dir }];
+  }
   throw new JobError(`unknown job kind ${job.kind}`);
+}
+
+/**
+ * A tune job's only flag, `--values <json>`: one JSON object of name → number, at most 12 names by tuning.json's rule and
+ * finite numbers only, at most 2 KB. Written out again from what was parsed, so nothing but names and numbers reaches the
+ * command line.
+ */
+function tuneArgs(args) {
+  if (args.length !== 2 || args[0] !== '--values' || args[1].length > TUNE_MAX_JSON) throw new JobError('bad tune args');
+  let values;
+  try { values = JSON.parse(args[1]); } catch { throw new JobError('bad tune values'); }
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new JobError('bad tune values');
+  const names = Object.keys(values);
+  if (names.length > TUNE_MAX) throw new JobError('too many tune values');
+  const clean = {};
+  for (const name of names) {
+    const x = values[name];
+    if (!TUNE_NAME.test(name) || typeof x !== 'number' || !Number.isFinite(x)) throw new JobError('bad tune values');
+    clean[name] = x;
+  }
+  return JSON.stringify(clean);
 }
 
 /**

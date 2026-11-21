@@ -99,6 +99,10 @@
   //              only to the site (see watchInput).
   // ?mark=quiet the mark starts small, without its few seconds of "Made with" (the app's next version of a game the
   //              player is already playing). It never hides the mark.
+  // ?tune=<JSON> the numbers the site's Tune panel is trying ({"gravity":1800}), no save and no AI: only when the site
+  //              embeds this page (`site` below), at most 12 names like tuning.json's (lower_case, a letter first) with
+  //              finite numbers, the rest dropped; they reach the game after "--" as --tuning=<JSON>, where lib/tuning.gd
+  //              reads them (each clamped to its min..max). Anywhere else the param is ignored.
   // game.json "badge": true (a Free plan build): "Made with TypePlay" while it loads, then a small mark on the game.
   const params = new URLSearchParams(location.search);
   const id = (params.get("g") || "").replace(/[^a-z0-9-]/g, "");
@@ -142,6 +146,21 @@
     try { o = (location.ancestorOrigins && location.ancestorOrigins[0]) || new URL(document.referrer).origin; } catch (e) {}
     const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
     return o === "https://typeplay.app" || (local && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)) ? o : "";
+  })();
+  // The Tune panel's numbers being tried (?tune=), checked: names and finite numbers only, as one JSON object for the game.
+  const tune = (() => {
+    const raw = params.get("tune") || "";
+    if (!site || !raw || raw.length > 2048) return "";
+    let v = null;
+    try { v = JSON.parse(raw); } catch (e) { return ""; }
+    if (!v || typeof v !== "object" || Array.isArray(v)) return "";
+    const out = {};
+    let n = 0;
+    for (const [name, x] of Object.entries(v)) {
+      if (n === 12) break;
+      if (/^[a-z][a-z0-9_]{0,31}$/.test(name) && typeof x === "number" && Number.isFinite(x)) { out[name] = x; n++; }
+    }
+    return n ? JSON.stringify(out) : "";
   })();
   const watchInput = () => {
     if (!site) return;
@@ -228,7 +247,8 @@
     fill.style.width = "";
     fill.parentElement.classList.add("busy");
     await new Promise((painted) => requestAnimationFrame(() => setTimeout(painted, 0)));
-    await engine.start({ args: ["--main-pack", pack] });
+    // Godot hands what follows "--" to the game (OS.get_cmdline_user_args()): the numbers being tried.
+    await engine.start({ args: ["--main-pack", pack, ...(tune ? ["--", "--tuning=" + tune] : [])] });
     // The game's first frames compile the rest: the loader stays until the first one is on screen.
     await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
     try { localStorage.setItem("tp-graphics", "1"); } catch (e) {}
