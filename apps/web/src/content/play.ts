@@ -64,6 +64,8 @@ export const play = {
     allDone: "Everything is ready. Come back for each update.",
     attention: (n: number) => (n === 1 ? "1 step needs a look." : `${n} steps need a look.`),
     open: "Open the guide",
+    /** On the Android setup screen, before anything is saved. */
+    before: "Your Play account needs no setup here: start it now, as Google takes a few days to check it.",
     start: "Start",
   },
 
@@ -136,7 +138,7 @@ export const play = {
     rule: {
       title: "12 testers for 14 days",
       text: `Before a new personal account can put a game on Google Play for everyone, it runs a closed test: at least ${TESTERS_MIN} people opted in for ${TEST_DAYS} days in a row. Someone who leaves early doesn't count, and internal testing doesn't count.`,
-      engaged: "Google also checks that your testers really played. Without that, it asks for 14 more days.",
+      engaged: "Developers report that Google also checks that testers really played, and asks for more testing when they didn't.",
       todo: [
         "Ask friends, family, classmates and the people who follow you. Each needs a Google account and an Android phone.",
         "Ask 15 to 18 of them, so a few dropping out doesn't stop the clock.",
@@ -190,7 +192,18 @@ export const play = {
   },
 
   pictures: {
-    icon: { title: "Icon", size: "512 × 512 PNG, the same picture as your app's icon.", none: "No icon yet: the game needs a start screen, or upload one on the Android page." },
+    icon: {
+      title: "Icon",
+      size: "512 × 512 PNG, the same picture as your app's icon.",
+      none: "No icon yet: the game needs a start screen, or upload a square icon of your own.",
+      /** The icon is cut from the start screen (no PNG uploaded): at Play's small sizes its words and buttons read as a screenshot. */
+      cut: "Cut from your start screen, so words on it may be cut off. Play shows the icon very small: upload a square icon of your own.",
+      own: "Your own icon.",
+      upload: "Upload a square icon",
+      replace: "Upload another",
+      rules: "A square PNG, 512 × 512 or bigger, under 1 MB. It becomes your app's icon too, from its next build.",
+      saving: "Saving the icon…",
+    },
     feature: { title: "Feature graphic", size: "1024 × 500, shown at the top of your listing." },
     shots: {
       title: "Screenshots",
@@ -199,8 +212,10 @@ export const play = {
       picked: (n: number) => `${n} of ${SHOTS_MAX} picked`,
       tooFew: `Pick at least ${SHOTS_MIN}.`,
       tooMany: `Play takes ${SHOTS_MAX} at most.`,
-      reset: "Use them all, in order",
-      tile: (n: number, order: number | null) => (order === null ? `Screenshot ${n}: left out` : `Screenshot ${n}: picked, number ${order}`),
+      reset: "Use the suggested pick",
+      /** The set's start screen, left out of the suggested pick while 2 or more play screenshots are left. */
+      startOut: "The start screen is left out of the suggested pick, as its title says little about how the game plays. You can still pick it.",
+      tile: (n: number, order: number | null, start = false) => `Screenshot ${n}${start ? ", the start screen" : ""}: ${order === null ? "left out" : `picked, number ${order}`}`,
       big: "Games with 3 or more screenshots at this size can show in Play's large spots.",
     },
     makeTitle: "Feature graphic and screenshots",
@@ -218,7 +233,7 @@ export const play = {
     all: "Download all",
     allWhat: "The icon, the feature graphic and the screenshots you picked, with the texts and the privacy policy, in one .zip. Never your key.",
     gettingAll: "Getting the .zip…",
-    words: "Play refuses pictures with words like Best, #1, New or Download now. These have none.",
+    words: "Play refuses pictures with claims written on them, like Best, #1, New, Sale or Play now. Your game's own score, such as Best 54, is part of the game, not a claim. If a screenshot shows a claim, pick other ones.",
     loading: "Loading…",
   },
 
@@ -295,7 +310,8 @@ export const play = {
     progress: (done: number, all: number) => `${done} of ${all} ticked`,
     paste: "Paste",
     copyWhat: (what: string) => `the ${what}`,
-    file: "Upload",
+    /** The listing part's button: the pictures in one .zip, to upload from. */
+    filesZip: "Download the files to upload",
     steps: {
       create: {
         title: "Create the app",
@@ -303,7 +319,7 @@ export const play = {
         text: "Type the package name first: Play asks for it now, and it can never change. Then the name, English as the language, Game, and Free. A free app can't become paid later. Tick the declarations and Play App Signing's terms.",
       },
       privacy: { title: "Privacy policy", where: "App content > Privacy policy", text: "Paste your privacy policy's address." },
-      access: { title: "App access", where: "App content > App access", text: "Pick \"All functionality is available without special access\": your game needs no sign-in." },
+      access: { title: "Sign-in details", where: "App content > Sign-in details (called App access before)", text: "Pick \"All functionality is available without special access\": your game needs no sign-in." },
       ads: { title: "Ads", where: "App content > Ads", text: "Pick \"No, my app does not contain ads\"." },
       rating: { title: "Content rating", where: "App content > Content rating > Start questionnaire", text: "Type your email, pick Game, and answer with the answers from step 6. Save, then submit." },
       audience: { title: "Target audience and content", where: "App content > Target audience and content", text: "Pick 13-15, 16-17 and 18 and over. Pick younger ages only if the game is truly made for children." },
@@ -343,7 +359,17 @@ export const play = {
     },
     noPrivacyUrl: "No address yet: step 5 has the policy and how to put it online.",
     noEmail: "No email yet: type it in step 5.",
-    files: { aab: "the app file (AAB)", icon: "the icon", feature: "the feature graphic", shots: (n: number) => (n === 1 ? "the screenshot" : `the ${n} screenshots`) },
+    files: {
+      aab: "Download the app file (AAB)",
+      icon: "the icon",
+      feature: "the feature graphic",
+      shots: (n: number) => (n === 1 ? "the screenshot" : `the ${n} screenshots`),
+      /** "The icon, the feature graphic and the 2 screenshots, in one .zip." */
+      inZip: (parts: string[]) => {
+        const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? "");
+        return `${list.charAt(0).toUpperCase()}${list.slice(1)}, in one .zip.`;
+      },
+    },
     noAab: "Build it in step 3 first.",
     noPictures: "Make them in step 4 first.",
     kit: {
@@ -383,8 +409,6 @@ export const play = {
   privacyPage: {
     title: (app: string) => `Privacy policy for ${app}`,
     updated: (date: string) => `Updated ${date}`,
-    who: (developer: string, packageName: string) => `This policy is for the Android app with the package name ${packageName}, made by ${developer}.`,
-    contact: "Questions:",
     made: "This page is hosted by TypePlay for the app's developer, who wrote and answers for it.",
     unavailable: "This page can't load right now. Please try again in a minute.",
     notFound: "Privacy policy not found",

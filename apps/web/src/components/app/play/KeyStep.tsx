@@ -50,7 +50,9 @@ export function KeyStep({ project, state, onSetUp, onKeyDownloaded }: { project:
           </dd>
         </div>
       </dl>
-      <TextLink href={`/games/${project.id}/android`}>{t.change}</TextLink>
+      <TextLink href={`/games/${project.id}/android`} standalone>
+        {t.change}
+      </TextLink>
 
       <section className="playwiz__part" aria-labelledby="play-key">
         <h3 id="play-key" className="playwiz__h3">

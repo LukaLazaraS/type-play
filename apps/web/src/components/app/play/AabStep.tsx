@@ -18,12 +18,16 @@ import { clock, sizeWord } from "@/lib/format";
 const ACTIVE: AndroidBuild["status"][] = ["queued", "running", "signing"];
 const daysLeft = (iso: string, now: number) => Math.round((Date.parse(iso) - now) / 86_400_000);
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** A build as it stands now: a done one past its 30 days is expired, even before the API's hourly sweep (or while
+ * this page stays open past the moment). */
+export const aabStatus = (b: AndroidBuild, now: number): AndroidBuild["status"] => (b.status === "done" && b.expiresAt && Date.parse(b.expiresAt) <= now ? "expired" : b.status);
 
 /** Step 3: the AAB of the version playing now: build it (live, over the game's event stream), download it, its checks. */
 export function AabStep({ project, state, now, onBuild }: { project: Project; state: PlayState; now: number; onBuild: (b: AndroidBuild) => void }) {
   const t = play.aab;
   const aab = state.aab;
-  const active = !!aab && ACTIVE.includes(aab.status);
+  const status = aab ? aabStatus(aab, now) : null;
+  const active = !!status && ACTIVE.includes(status);
   const tick = useNow(active);
   const [busy, setBusy] = useState<"build" | "stop" | "download" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export function AabStep({ project, state, now, onBuild }: { project: Project; st
   );
 
   let body;
-  if (!aab || aab.status === "cancelled") {
+  if (!aab || status === "cancelled") {
     const older = state.olderAab;
     body = (
       <>
@@ -79,7 +83,7 @@ export function AabStep({ project, state, now, onBuild }: { project: Project; st
         </Button>
       </Panel>
     );
-  } else if (aab.status === "done") {
+  } else if (status === "done") {
     const meta = [`version ${aab.versionN}`, `build ${aab.versionCode} (${aab.versionName})`, aab.bytes != null ? sizeWord(aab.bytes) : null, aab.expiresAt ? android.builds.expires(daysLeft(aab.expiresAt, now)) : null].filter(Boolean).join(" · ");
     body = (
       <>
@@ -98,7 +102,7 @@ export function AabStep({ project, state, now, onBuild }: { project: Project; st
         <p className="field-hint">{t.update}</p>
       </>
     );
-  } else if (aab.status === "failed") {
+  } else if (status === "failed") {
     body = (
       <>
         <ErrorLine>{aab.failMessage ?? t.failed}</ErrorLine>

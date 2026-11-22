@@ -4372,17 +4372,28 @@ body:has(main.play-gone) > .ground-band {
   width: min(760px, 100%);
   gap: 18px;
 }
-/* The hub: the build and the app's facts in the narrow column, the builds beside them, the checklist under both. */
+/* Before setup: the setup card, then the Google Play guide's card under it, as wide. */
+.droid__first {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(760px, 100%);
+}
+.droid__first > .droid__setup {
+  width: 100%;
+}
+/* The hub: the build, the Google Play guide (right under Build: tester r1 m7) and the app's facts in the narrow column,
+   the builds beside them. */
 .droid__grid {
   display: grid;
   grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: auto auto auto auto 1fr;
   grid-template-areas:
     "build builds"
+    "play builds"
     "app builds"
     "key builds"
-    ". builds"
-    "play play";
+    ". builds";
   gap: 18px;
   align-items: start;
 }
@@ -4789,7 +4800,7 @@ body:has(main.play-gone) > .ground-band {
   .droid__grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
-    grid-template-areas: "build" "builds" "app" "key" "play";
+    grid-template-areas: "build" "play" "builds" "app" "key";
   }
 }
 @media (max-width: 640px) {
@@ -5230,6 +5241,14 @@ body:has(main.play-gone) > .ground-band {
   align-items: flex-start;
   gap: 6px;
   width: 128px;
+}
+/* The owner's own icon, under the store icon: the rules, Upload, and what went wrong. */
+.playwiz__iconup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
 }
 .playwiz__feature {
   display: flex;

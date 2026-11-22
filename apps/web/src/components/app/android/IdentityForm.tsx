@@ -11,6 +11,7 @@ import { FileButton } from "@/components/ui/FileButton";
 import { TextButton } from "@/components/ui/TextButton";
 import { android, APP_NAME_MAX, defaultPackageName, packageNameProblem } from "@/content/android";
 import { posterUrl } from "@/lib/urls";
+import { readIcon } from "./readIcon";
 
 /**
  * What the form hands back: the names, and the icon when it changed (a PNG as base64 with a preview
@@ -19,9 +20,6 @@ import { posterUrl } from "@/lib/urls";
 export type Identity = { appName: string; packageName: string; iconPng?: string | null; iconPreview?: string; confirmPackageChange?: boolean };
 type Icon = { kind: "keep" } | { kind: "poster" } | { kind: "own"; base64: string; preview: string };
 
-const MAX_BYTES = 1_048_576;
-const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
 /** The game's name as the app's: cut to 30 at a word, not mid-word ("Make an endless runner where a"). */
 function startName(name: string): string {
   const chars = [...name.replace(/\s+/g, " ").trim()];
@@ -29,21 +27,6 @@ function startName(name: string): string {
   const cut = chars.slice(0, APP_NAME_MAX).join("");
   const word = cut.lastIndexOf(" ");
   return (word > APP_NAME_MAX / 2 ? cut.slice(0, word) : cut).trim();
-}
-
-/** Reads the file once: a square PNG of 512 or more under 1 MB, given back as base64 with a preview address. */
-async function readIcon(file: File): Promise<{ base64: string; preview: string } | string> {
-  const t = android.identity.icon;
-  if (file.size > MAX_BYTES) return t.tooBig;
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length < 24 || PNG_MAGIC.some((b, i) => bytes[i] !== b)) return t.notPng;
-  const view = new DataView(bytes.buffer, bytes.byteOffset);
-  const w = view.getUint32(16);
-  const h = view.getUint32(20);
-  if (w !== h || w < 512) return t.notSquare;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return { base64: btoa(binary), preview: URL.createObjectURL(file) };
 }
 
 /**

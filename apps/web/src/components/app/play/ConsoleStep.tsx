@@ -14,6 +14,7 @@ import { Panel } from "@/components/ui/Panel";
 import { genreName } from "@/content/gallery";
 import { CONSOLE_ORDER, play, TEST_DAYS, TESTERS_MIN } from "@/content/play";
 import { api, saveFile } from "@/lib/api";
+import { aabStatus } from "./AabStep";
 import type { Save } from "./usePlaySave";
 
 const DAY = 86_400_000;
@@ -70,7 +71,7 @@ export function ConsoleStep({ project, state, save, now, picked }: { project: Pr
 
   const tick = (id: PlayConsoleStepId, on: boolean) => save({ consoleDone: on ? [...p.consoleDone.filter((x) => x !== id), id] : p.consoleDone.filter((x) => x !== id) });
 
-  const aabDownload = state.aab?.status === "done" ? <ActionButton look="text" label={`${t.file} ${t.files.aab}`} run={async () => saveFile(await api.android.download(project.id, state.aab!.id, "game.aab"))} /> : <span className="field-hint">{t.noAab}</span>;
+  const aabDownload = state.aab && aabStatus(state.aab, now) === "done" ? <ActionButton look="text" label={t.files.aab} run={async () => saveFile(await api.android.download(project.id, state.aab!.id, "game.aab"))} /> : <span className="field-hint">{t.noAab}</span>;
   const extra: Partial<Record<PlayConsoleStepId, ReactNode>> = {
     create: (
       <>
@@ -93,10 +94,8 @@ export function ConsoleStep({ project, state, save, now, picked }: { project: Pr
         <Paste label={v.full} value={full} shown={<span className="playwiz__clip">{full}</span>} what={what(v.full)} />
         {state.assets.icon ? (
           <p className="playwiz__files">
-            <ActionButton look="text" label={`${t.file}: ${play.pictures.all}`} run={async () => saveFile(await api.play.zip(project.id))} />
-            <span className="field-hint">
-              {[t.files.icon, state.assets.feature ? t.files.feature : null, picked ? t.files.shots(picked) : null].filter(Boolean).join(", ")}
-            </span>
+            <ActionButton look="text" label={t.filesZip} run={async () => saveFile(await api.play.zip(project.id))} />
+            <span className="field-hint">{t.files.inZip([t.files.icon, state.assets.feature ? t.files.feature : null, picked ? t.files.shots(picked) : null].filter((x): x is string => !!x))}</span>
           </p>
         ) : (
           <span className="field-hint">{t.noPictures}</span>

@@ -115,19 +115,32 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
       </div>
 
       <div className="ident__field playwiz__wide">
-        <TextField
+        {/* Lines enough for all 80 letters on a 320px phone (tester r1 m8: one line showed about 35); still one line of
+            text for Play, so Enter and pasted line breaks become spaces. */}
+        <TextArea
           id="play-short"
           label={t.short.label}
           hint={t.short.hint}
           value={short.text}
           maxLength={SHORT_MAX}
+          rows={2}
+          grow={400}
+          line={false}
           autoComplete="off"
+          enterKeyHint="done"
           count={{ from: 0, max: SHORT_MAX, full: t.short.full }}
           onFocus={short.focus}
           onBlur={() => short.blur()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            // The phone keyboard's "done" key closes the keyboard, as it says; a computer's Enter just adds nothing.
+            if (matchMedia("(pointer: coarse)").matches) e.currentTarget.blur();
+          }}
           onChange={(e) => {
-            short.set(e.target.value);
-            change({ short: e.target.value }, true);
+            const v = e.target.value.replace(/[\r\n]+/g, " ");
+            short.set(v);
+            change({ short: v }, true);
           }}
         />
         {toDraft("short", short, d.short)}
@@ -239,7 +252,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
             <li key={line}>{line}</li>
           ))}
         </ol>
-        <TextLink href={t.privacy.sitesHref} newTab>
+        <TextLink href={t.privacy.sitesHref} newTab standalone>
           {t.privacy.sitesLink}
         </TextLink>
 
@@ -286,7 +299,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
                   </span>
                   <span className="playwiz__paste-actions">
                     <CopyButton value={page.url} what={t.privacy.hosted.copyWhat} />
-                    <TextLink href={page.url} newTab>
+                    <TextLink href={page.url} newTab standalone>
                       {t.privacy.hosted.open}
                     </TextLink>
                   </span>

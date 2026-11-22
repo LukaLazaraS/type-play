@@ -468,6 +468,18 @@ a {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A link on a line of its own (ui/TextLink.tsx `standalone`): in a column it keeps its own width, and a finger gets 44px
+   whatever the line's height, nothing moving (the padding taken back by the margin, as .textbutton's). */
+.link--standalone {
+  align-self: flex-start;
+}
+@media (pointer: coarse) {
+  .link--standalone {
+    display: inline-block;
+    padding-block: max(8px, calc((44px - 1lh) / 2));
+    margin-block: min(-8px, calc((1lh - 44px) / 2));
+  }
+}
 q {
   quotes: "\201C" "\201D";
 }

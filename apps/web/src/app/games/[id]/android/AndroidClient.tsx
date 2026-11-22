@@ -7,6 +7,7 @@ import { ArrowLeft } from "@phosphor-icons/react";
 import type { AndroidState, Project, RunEvent } from "@typeplay/shared";
 import { Hub } from "@/components/app/android/Hub";
 import { Setup } from "@/components/app/android/Setup";
+import { PlayEntry } from "@/components/app/play/PlayEntry";
 import { LiveStatus } from "@/components/app/LiveStatus";
 import { SignIn } from "@/components/app/SignIn";
 import { useNow } from "@/components/app/useNow";
@@ -211,16 +212,20 @@ export function AndroidClient() {
       {state.app ? (
         <Hub project={project} state={{ ...state, app: state.app }} now={now} iconPreview={iconPreview} onState={setState} />
       ) : (
-        <Setup
-          project={project}
-          onDone={(s, n, preview) => {
-            setState(s);
-            setNotice(n ?? android.setup.done);
-            setIconPreview(preview);
-            // The hub mounts under the notice: the keyboard lands on the first thing to do.
-            requestAnimationFrame(() => document.getElementById("droid-build")?.focus());
-          }}
-        />
+        <div className="droid__first">
+          <Setup
+            project={project}
+            onDone={(s, n, preview) => {
+              setState(s);
+              setNotice(n ?? android.setup.done);
+              setIconPreview(preview);
+              // The hub mounts under the notice: the keyboard lands on the first thing to do.
+              requestAnimationFrame(() => document.getElementById("droid-build")?.focus());
+            }}
+          />
+          {/* The Google Play guide is reachable before setup too (its account step needs none). */}
+          <PlayEntry projectId={project.id} stamp="" before />
+        </div>
       )}
     </main>
   );

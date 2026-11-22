@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Fragment, type ReactNode } from "react";
 import { Address, withAddresses } from "@/components/ui/Address";
 import { TextLink } from "@/components/ui/TextLink";
 import { play } from "@/content/play";
@@ -39,28 +40,43 @@ export default async function HostedPrivacy({ params }: Props) {
     );
   }
   const t = play.privacyPage;
+  // The policy says everything once, as the owner pastes it elsewhere (tester r1 m3: the page's own title, date, "This
+  // policy is for…" and contact line repeated it): its first paragraph is the page's title, its "Last updated" line the
+  // date under it, and the email in it a link.
+  const paragraphs = page.text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const titled = paragraphs[0] === t.title(page.appName);
+  const body = titled ? paragraphs.slice(1) : paragraphs;
+  const dated = /^Last updated:/.test(body[0] ?? "");
   const updated = Number.isFinite(Date.parse(page.updatedAt)) ? day.format(new Date(page.updatedAt)) : null;
   return (
     <main>
       <article className="widget sheet">
         <h1 className="title">{t.title(page.appName)}</h1>
-        {updated && <div className="updated">{t.updated(updated)}</div>}
-        <p className="intro">{withAddresses(t.who(page.developer, page.packageName))}</p>
-        {page.text
-          .split(/\n{2,}/)
-          .map((p) => p.trim())
-          .filter(Boolean)
-          .map((p, i) => (
-            <p key={i}>{withAddresses(p)}</p>
-          ))}
-        <p>
-          {t.contact}{" "}
-          <TextLink href={`mailto:${page.email}`}>
-            <Address value={page.email} />
-          </TextLink>
-        </p>
+        {dated ? <div className="updated">{body[0]}</div> : updated && <div className="updated">{t.updated(updated)}</div>}
+        {(dated ? body.slice(1) : body).map((p, i) => (
+          <p key={i}>{withEmail(p, page.email)}</p>
+        ))}
         <p className="updated">{t.made}</p>
       </article>
     </main>
   );
+}
+
+/** A paragraph with the owner's email as a mailto link (whole while it fits, then broken at its places); the other
+ * addresses as Address. */
+function withEmail(text: string, email: string): ReactNode {
+  if (!email || !text.includes(email)) return withAddresses(text);
+  return text.split(email).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && (
+        <TextLink href={`mailto:${email}`}>
+          <Address value={email} />
+        </TextLink>
+      )}
+      {withAddresses(part)}
+    </Fragment>
+  ));
 }

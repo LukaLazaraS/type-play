@@ -6,6 +6,7 @@ import { ActionButton } from "@/components/ui/ActionButton";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ErrorLine } from "@/components/ui/ErrorLine";
+import { FileButton } from "@/components/ui/FileButton";
 import { Panel } from "@/components/ui/Panel";
 import { PickTile } from "@/components/ui/PickTile";
 import { Picture } from "@/components/ui/Picture";
@@ -13,6 +14,7 @@ import { Pulse } from "@/components/ui/Pulse";
 import { TextButton } from "@/components/ui/TextButton";
 import { play, SHOTS_MAX, SHOTS_MIN } from "@/content/play";
 import { api, saveFile } from "@/lib/api";
+import { readIcon } from "@/components/app/android/readIcon";
 import { usePlayPicture } from "./usePlayPicture";
 import type { Save } from "./usePlaySave";
 
@@ -21,12 +23,14 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const shotNumber = (name: string) => Number(/(\d+)/.exec(name)?.[1] ?? 0);
 
 /** The screenshots picked, in order, as the API counts them: the saved pick while every name in it is still in the set
- * (and it has 2 or more), else the set's first 8 in its order. */
+ * (and it has 2 or more), else the set's first 8 in its order, without the start screen when 2 play ones are left. */
 export function pickedShots(state: PlayState): string[] {
   const names = state.assets.shots.map((s) => s.name);
   const saved = state.progress.shots;
   if (saved && saved.length >= SHOTS_MIN && saved.every((n) => names.includes(n))) return saved;
-  return names.slice(0, SHOTS_MAX);
+  // The API's default leaves the start screen out while 2 or more play screenshots are left (logic.ts defaultShots).
+  const play = state.assets.shots.filter((s) => !s.start).map((s) => s.name);
+  return (play.length >= SHOTS_MIN ? play : names).slice(0, SHOTS_MAX);
 }
 
 /** Step 4: the icon (at once), then the feature graphic and screenshots made by a capture of the game (about a minute),
@@ -36,6 +40,8 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
   const a = state.assets;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bumped by each icon upload, so the store icon is fetched again even when its size in bytes didn't change.
+  const [iconStamp, setIconStamp] = useState(0);
   const stamp = a.madeAt;
   // A pick under 2 can't be saved (Play needs 2): it is kept here, with the line saying so, until a second one is
   // picked; a reload shows the last pick that could be saved. A new set of pictures starts from the saved pick again.
@@ -83,7 +89,9 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
           {t.icon.title}
         </h3>
         <p className="field-hint">{t.icon.size}</p>
-        {a.icon ? <OnePicture projectId={projectId} picture={a.icon} stamp={`${a.icon.bytes}`} what={t.icon.title.toLowerCase()} className="playwiz__icon" round="icon" /> : <p className="playwiz__text">{t.icon.none}</p>}
+        {a.icon ? <OnePicture projectId={projectId} picture={a.icon} stamp={`${a.icon.bytes}:${iconStamp}`} what={t.icon.title.toLowerCase()} className="playwiz__icon" round="icon" /> : <p className="playwiz__text">{t.icon.none}</p>}
+        {a.icon && !state.app.hasIcon && <Callout>{t.icon.cut}</Callout>}
+        <IconUpload projectId={projectId} own={state.app.hasIcon} onState={onState} onSaved={() => setIconStamp((n) => n + 1)} />
       </section>
 
       <section className="playwiz__part" aria-labelledby="play-make">
@@ -154,6 +162,7 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
           <p className="figures playwiz__count" role="status">
             {t.shots.picked(picked.length)}
           </p>
+          {a.shots.some((s) => s.start && !picked.includes(s.name)) && <p className="field-hint">{t.shots.startOut}</p>}
           {picked.length < SHOTS_MIN && <ErrorLine>{t.shots.tooFew}</ErrorLine>}
           {picked.length >= SHOTS_MAX && a.shots.length > SHOTS_MAX && <p className="field-hint">{t.shots.tooMany}</p>}
           {(state.progress.shots !== null || draft) && (
@@ -185,6 +194,51 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
   );
 }
 
+/**
+ * The owner's own icon, right here (tester r1 M2: an icon cut from the start screen cuts its words): the Android page's
+ * rules (`readIcon`: a square PNG, 512 or more, under 1 MB) and the same save (PATCH …/android `iconPng`), so the app's
+ * launcher icon and the store icon stay one picture. The preview is the store icon above, cut by the API from the upload.
+ */
+function IconUpload({ projectId, own, onState, onSaved }: { projectId: string; own: boolean; onState: (s: PlayState) => void; onSaved: () => void }) {
+  const t = play.pictures.icon;
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem(null);
+    const read = await readIcon(file);
+    if (typeof read === "string") return setProblem(read);
+    URL.revokeObjectURL(read.preview);
+    setSaving(true);
+    try {
+      await api.android.update(projectId, { iconPng: read.base64 });
+      onState(await api.play.state(projectId));
+      onSaved();
+    } catch (e) {
+      setProblem(message(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="playwiz__iconup">
+      <p className="field-hint">
+        {own ? `${t.own} ` : ""}
+        {t.rules}
+      </p>
+      <FileButton accept="image/png,.png" disabled={saving} onFile={(file) => void pick(file)}>
+        {own ? t.replace : t.upload}
+      </FileButton>
+      {saving && (
+        <p className="field-hint" role="status">
+          {t.saving}
+        </p>
+      )}
+      {problem && <ErrorLine>{problem}</ErrorLine>}
+    </div>
+  );
+}
+
 /** A picture with its own Download under it (the bytes already fetched to show it). */
 function OnePicture({ projectId, picture, stamp, what, className, round }: { projectId: string; picture: PlayPicture; stamp: string | null; what: string; className?: string; round?: "icon" }) {
   const { picture: got, failed } = usePlayPicture(projectId, picture.name, stamp);
@@ -205,7 +259,7 @@ function Shot({ projectId, picture, stamp, n, order, full, onToggle }: { project
   const { picture: got } = usePlayPicture(projectId, picture.name, stamp);
   return (
     <>
-      <PickTile src={got?.url ?? null} label={play.pictures.shots.tile(n, order)} width={picture.width} height={picture.height} order={order} disabled={full} onToggle={onToggle} />
+      <PickTile src={got?.url ?? null} label={play.pictures.shots.tile(n, order, picture.start)} width={picture.width} height={picture.height} order={order} disabled={full} onToggle={onToggle} />
       <TextButton look="standalone" disabled={!got} aria-label={play.pictures.downloadWhat(`screenshot ${n}`)} onClick={() => got && saveFile({ blob: got.blob, name: picture.name })}>
         {play.pictures.download}
       </TextButton>

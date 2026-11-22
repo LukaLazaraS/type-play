@@ -36,10 +36,11 @@ export function Hub({ project, state, now, iconPreview, onState }: { project: Pr
   return (
     <div className="droid__grid">
       <BuildCard project={project} state={state} active={active} now={now} onBuild={build} onCancel={cancel} />
+      {/* The Google Play guide right under Build (tester r1 m7: last on the page, under the key, it was missed). */}
+      <PlayEntry projectId={project.id} stamp={`${state.builds[0]?.id ?? ""}:${state.builds[0]?.status ?? ""}:${state.key?.downloads ?? 0}`} />
       <BuildList projectId={project.id} builds={state.builds} now={now} onCancel={cancel} onAgain={build} />
       <IdentityCard project={project} state={state} iconPreview={iconPreview} onState={onState} />
       {state.key && <KeyCard projectId={project.id} info={state.key} onDownloaded={() => void api.android.state(project.id).then(onState).catch(() => {})} />}
-      <PlayEntry projectId={project.id} stamp={`${state.builds[0]?.id ?? ""}:${state.builds[0]?.status ?? ""}:${state.key?.downloads ?? 0}`} />
     </div>
   );
 }
