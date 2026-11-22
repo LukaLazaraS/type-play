@@ -116,6 +116,11 @@ export async function fakePicture(width: number, height: number, format: "png" |
   const sharp = await library();
   const c = (k: number) => Math.round(127 + 100 * Math.sin(hue + k));
   const band = await sharp({ create: { width, height: Math.max(1, Math.floor(height / 5)), channels: 3, background: { r: 250, g: 220, b: 60 } } }).png().toBuffer();
-  const img = sharp({ create: { width, height, channels: 3, background: { r: c(0), g: c(2), b: c(4) } } }).composite([{ input: band, top: Math.floor(height / 2), left: 0 }]);
+  const laid = await sharp({ create: { width, height, channels: 3, background: { r: c(0), g: c(2), b: c(4) } } })
+    .composite([{ input: band, top: Math.floor(height / 2), left: 0 }])
+    .png()
+    .toBuffer();
+  // A composite comes out with an alpha channel: taken off again, as the capture's pictures have none.
+  const img = sharp(laid).removeAlpha();
   return format === "png" ? img.png().toBuffer() : img.jpeg({ quality: 88 }).toBuffer();
 }

@@ -96,7 +96,8 @@ export class RunRegistry {
     return r === "export" ? "exporting" : r === "queue" ? "queued" : r === "run" ? "running" : "idle";
   }
 
-  /** Android builds going (each holds its project with purpose "export"). */
+  /** Android builds and Play store pictures jobs going (each holds its project with purpose "export"; a pictures job's
+   * Godot export and headless capture weigh about what a Gradle build does). */
   get exporting(): number {
     let n = 0;
     for (const r of this.reserved.values()) if (r.purpose === "export") n++;
