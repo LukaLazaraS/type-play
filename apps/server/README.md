@@ -113,7 +113,7 @@ npm run test:android -w @typeplay/server      # Android export's pure parts: pre
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
 npm run test:android:real -w @typeplay/server # the real Godot export, Gradle and signer on this PC: a real APK and AAB of one of our games (needs scripts/android-setup-win.mjs; "Android export")
 npm run test:play -w @typeplay/server         # the Play wizard's pure parts: drafts, check, rating, steps, validator, the store icon (243 checks, no database)
-npm run test:play:e2e -w @typeplay/server     # the Play wizard end to end with a fake pictures job (109 checks; starts its own API)
+npm run test:play:e2e -w @typeplay/server     # the Play wizard end to end with a fake pictures job (114 checks, a fake R2 bucket included; starts its own API)
 npm run test:play:real -w @typeplay/server    # one real store pictures set of Rooftop Ninja on this PC (needs the Android toolchain; "The Google Play publish wizard")
 ```
 
@@ -1439,9 +1439,9 @@ yes), `PLAY_PICTURES_TIMEOUT_MIN` (6), `SITE_URL`.
 
 **Tests**: `npm run test:play` (`test/play.mjs`, 243 checks, no database: drafts for every genre and odd names, the touch
 lines from NOTES.md, every way the check fails, rating, steps, every 400, the privacy facts, the icon on fixture PNGs, the
-runner's flags against the API's); `npm run test:play:e2e` (`test/play-e2e.mjs`, 109 checks, its own API and database:
+runner's flags against the API's); `npm run test:play:e2e` (`test/play-e2e.mjs`, 114 checks, its own API and database:
 who may on every route, state, PATCH after a restart, the job and its limits, files, the zip without the key, the privacy
-page on and off, delete); `npm run test:play:real` (`test/play-real.mjs`, needs the Android toolchain: one real set of
+page on and off, the R2 store with a folder for the bucket, delete); `npm run test:play:real` (`test/play-real.mjs`, needs the Android toolchain: one real set of
 Rooftop Ninja through the API, the pictures and `summary.json` into `data/play-real/<time>/`).
 
 **Measured 11-22 on this PC** (Rooftop Ninja, landscape, through `cpu.mjs`): 71.7 s (capture 50 s, 3 screenshots) and
