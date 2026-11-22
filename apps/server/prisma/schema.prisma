@@ -298,6 +298,8 @@ model Project {
   messages       Message[]
   versions       Version[]
   android        AndroidApp?
+  /// The Google Play publish wizard's saved progress and store pictures (2026-11-22).
+  playListing    PlayListing?
   plays          PlayCount[]
   reports        GameReport[]
   feedback       Feedback[]
@@ -821,6 +823,49 @@ model AndroidBuild {
 
   @@index([projectId, queuedAt])
   @@index([status, queuedAt])
+}
+
+/// A game's store pictures set (the Play wizard's pictures job): none → making → done | failed. A failed or interrupted
+/// set keeps the set before it (its files and fields stay).
+enum PlaySetStatus {
+  none
+  making
+  done
+  failed
+}
+
+/// The Google Play publish wizard (2026-11-22; apps/server/README.md "The Google Play publish wizard"): one row per game,
+/// made at the owner's first change, deleted with the game (cascade). Holds what the owner typed and ticked
+/// (PlayProgress, checked by src/play/logic.ts before it is written) and the store pictures set (the feature graphic and
+/// the screenshots; the icon is made at request time and not kept here).
+model PlayListing {
+  projectId       String         @id
+  project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// PlayProgress as JSON (packages/shared), validated on every write and read back through logic.ts readProgress.
+  progress        Json
+  /// The privacy policy's "last updated" day: set when the developer name or the contact email changes.
+  privacyAt       DateTime?
+  /// The pictures set: its status, and while making, the set being made.
+  setStatus       PlaySetStatus  @default(none)
+  makingId        String?
+  makingAt        DateTime?
+  /// The set kept now (the last done one): its id, game version, commit and orientation.
+  setId           String?
+  setVersionN     Int?
+  setCommit       String?
+  setOrientation  Orientation?
+  /// [{ name, kind, width, height, bytes, format, alpha, sha256, path, luma?, chroma? }]: each file with its store path
+  /// ("data/play/<projectId>/<setId>/<name>" or the R2 key "play/<projectId>/<setId>/<name>").
+  setFiles        Json?
+  setMadeAt       DateTime?
+  /// The last set's failure, one plain sentence (cleared by the next done set).
+  setFailMessage  String?
+  /// When each set of the last day was started (the 6-a-day limit per game).
+  setStarts       DateTime[]     @default([])
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([setStatus])
 }
 
 /// The closed beta's invite list (beta 1; BETA_INVITE_ONLY, src/beta/invites.ts): only these emails, and ADMIN_EMAILS, get
