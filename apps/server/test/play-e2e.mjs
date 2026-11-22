@@ -6,14 +6,15 @@
 // signed out 401 on every route; GET state (drafts, steps, checks, rating, the icon, the privacy URL); PATCH read back
 // after a fresh GET and after an API restart, and its 400s naming the field; the pictures job: the { type: "play" }
 // event, then done with the exact sizes, the game reserved meanwhile (chat 409 busy, a second set 409), an AAB asked for
-// meanwhile waiting in line until it is done; no pictures during an Android build; a failed set keeping the set before, a set of the wrong size refused, the day's 429; an
-// interrupted set failed at the next start; the files and the listing zip (its file list and sizes, never the key);
-// the public privacy page (404, its fields once on, 404 again when off, 404 on a server without privacy pages); delete
-// during a pictures job stops it and removes the row and the stored pictures (as delete does with an Android build). The fake job's app-name words: FAIL (a failed capture), BADSIZE (a shot
-// 80 px narrow), SLOW (8 s instead of 2.5).
+// meanwhile waiting in line until it is done; no pictures during an Android build; a failed set keeping the set before,
+// a set of the wrong size refused, the day's 429; an interrupted set failed at the next start; the files and the
+// listing zip (its file list and sizes, never the key); the public privacy page (404, its fields once on, 404 again
+// when off, 404 on a server without privacy pages); the R2 store (a folder standing in for the bucket); delete during a
+// pictures job stops it and removes the row and the stored pictures (as delete does with an Android build).
+// The fake job's app-name words: FAIL (a failed capture), BADSIZE (a shot 80 px narrow), SLOW (8 s instead of 2.5).
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import pg from "pg";
@@ -198,6 +199,8 @@ async function buildOver(id, buildId, ms = 60_000) {
   }
 }
 const playDir = (id) => join(DATA, "play", id);
+const FAKE_R2 = { ANDROID_STORE: "r2", R2_EXPORTS_BUCKET: "typeplay-exports", CLOUDFLARE_ACCOUNT_ID: "fakeaccount", R2_ACCESS_KEY_ID: "FAKEKEYID", R2_SECRET_ACCESS_KEY: "fakesecret" };
+const BUCKET = join(DATA, "android", "_r2", "typeplay-exports");
 const filesUnder = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).length : 0);
 
 try {
@@ -411,8 +414,22 @@ try {
   await server.kill();
   server = await spawnApi();
 
+  console.log("the R2 store, a folder standing in for the bucket (ANDROID_FAKE=1 ANDROID_STORE=r2)");
+  await server.kill();
+  server = await spawnApi(FAKE_R2);
+  const bucketDir = join(BUCKET, "play", p.id);
+  ok((await api(A, "POST", `/projects/${p.id}/play/pictures`)).status === 202, "a set with ANDROID_STORE=r2: 202");
+  const s7 = await settled(p.id);
+  const rowR2 = (await db.query('select "setId", "setFiles" from "PlayListing" where "projectId" = $1', [p.id])).rows[0];
+  ok(s7.assets.status === "done" && rowR2.setFiles.every((f) => f.path === `play/${p.id}/${rowR2.setId}/${f.name}`), "done: the row holds the R2 keys play/<game>/<set>/<name>");
+  ok(filesUnder(bucketDir) === 4 && filesUnder(playDir(p.id)) === 0, "the 4 pictures in the bucket; the set before (in the folder) deleted");
+  const r2shot = await raw(A, `/projects/${p.id}/play/files/shot-1.png`);
+  ok(r2shot.status === 200 && r2shot.buf.length === s7.assets.shots.find((x) => x.name === "shot-1.png").bytes, "a picture read back from the bucket");
+  const z2 = unzip((await raw(A, `/projects/${p.id}/play/listing.zip`)).buf);
+  ok(z2.get("feature.jpg")?.length === s7.assets.feature.bytes && z2.has("screenshot-2.png"), "the zip reads the bucket too");
+
   console.log("delete during a pictures job: the job stopped, the row and the pictures removed (as with an Android build)");
-  ok(filesUnder(playDir(p.id)) === 4, "4 stored pictures before");
+  ok(filesUnder(bucketDir) === 4, "4 stored pictures before");
   await api(A, "PATCH", `/projects/${p.id}/android`, { appName: "Cat Jump SLOW" });
   ok((await api(A, "POST", `/projects/${p.id}/play/pictures`)).status === 202, "a SLOW set: 202");
   await sleep(500);
@@ -421,7 +438,7 @@ try {
   await sleep(9000); // past the fake job's 8 s: nothing it would have written comes back
   ok(!existsSync(join(DATA, "projects", p.id)), "the game's folder gone, the delivery folder with it");
   ok((await db.query('select count(*)::int as n from "PlayListing" where "projectId" = $1', [p.id])).rows[0].n === 0, "the PlayListing row gone (cascade)");
-  ok(!existsSync(playDir(p.id)), "data/play/<game> gone");
+  ok(!existsSync(playDir(p.id)) && !existsSync(bucketDir), "data/play/<game> gone, and the bucket's play/<game>/");
   ok(!readdirSync(join(DATA, "logs")).some((f) => f.startsWith(`play-${p.id}-`)), "the pictures jobs' logs gone");
   ok((await pub(p.id)).status === 404, "the privacy page: 404");
   projects.length = 0;
@@ -432,7 +449,15 @@ try {
   failures++;
 } finally {
   for (const id of projects) await api(A, "DELETE", `/projects/${id}`).catch(() => {});
-  for (const id of made) rmSync(playDir(id), { recursive: true, force: true });
+  for (const id of made) for (const d of [playDir(id), join(BUCKET, "play", id)]) rmSync(d, { recursive: true, force: true });
+  // The fake bucket's folders, once empty (what another test keeps there is not touched).
+  for (const d of [join(BUCKET, "play"), BUCKET, join(DATA, "android", "_r2")]) {
+    try {
+      rmdirSync(d);
+    } catch {
+      // not there, or not empty
+    }
+  }
   for (const t of [A, B, M]) await db.query('delete from "User" where id = $1', [devId(t)]).catch(() => {});
   for (const t of [A, B, M]) rmSync(join(DATA, "android", devId(t)), { recursive: true, force: true });
   for (const f of existsSync(join(DATA, "logs")) ? readdirSync(join(DATA, "logs")) : []) if (made.some((id) => f.startsWith(`play-${id}-`) || f.startsWith(`android-${id}-a`))) rmSync(join(DATA, "logs", f), { force: true });
