@@ -9,6 +9,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { app, supabaseConfig } from "@/content/app";
 
 const PLAY = /^\/play\/([a-z0-9]{4,40})\/?$/;
+/** A game's hosted privacy page (the Play wizard, 2026-11-22): a real 404 while it is off, as the share pages. */
+const PRIVACY = /^\/privacy\/([a-z0-9]{4,40})\/?$/;
 /** How long a search engine is asked to wait before it comes back, in seconds: a deploy or a restart takes about one. */
 const RETRY_AFTER = "120";
 /** Marks this server's own request for a page it answers 503 for (below), so it renders instead of asking again. New
@@ -73,6 +75,15 @@ export async function proxy(request: NextRequest) {
     if (shared === false) return NextResponse.rewrite(new URL("/play/not-shared", request.url));
     return shared === null ? unavailable(request) : NextResponse.next();
   }
+  // A game's hosted privacy page: off, never turned on, or not a game id → "not found" with a real 404 (Play's reviewer
+  // and a crawler see the status; the page itself streams too late to set it). TypePlay's own /privacy isn't matched.
+  if (request.nextUrl.pathname.startsWith("/privacy/") && request.nextUrl.pathname !== "/privacy/not-here") {
+    if (!isDocument(request)) return NextResponse.next();
+    const privacy = PRIVACY.exec(request.nextUrl.pathname);
+    const live = privacy ? await ask(`/public/privacy/${privacy[1]}`) : false;
+    if (live === false) return NextResponse.rewrite(new URL("/privacy/not-here", request.url));
+    return live === null ? unavailable(request) : NextResponse.next();
+  }
   // The gallery: the same request its page makes first (Popular's first page), one game long.
   if (request.nextUrl.pathname === "/explore") {
     if (!isDocument(request)) return NextResponse.next();
@@ -102,6 +113,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // /play/<id> only (not its preview.png, which answers 404 itself).
-  matcher: ["/create", "/games", "/games/:path*", "/account", "/billing", "/billing/:path*", "/play/:id", "/explore"],
+  // /play/<id> only (not its preview.png, which answers 404 itself); /privacy/<id>, not TypePlay's own /privacy.
+  matcher: ["/create", "/games", "/games/:path*", "/account", "/billing", "/billing/:path*", "/play/:id", "/privacy/:id", "/explore"],
 };
