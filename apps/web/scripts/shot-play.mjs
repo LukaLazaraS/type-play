@@ -132,6 +132,10 @@ async function cardFrames(page, name) {
   }
 }
 
+const DROID_SHAPES = [
+  ["320", { width: 320, height: 568 }],
+  ["390", { width: 390, height: 844 }],
+];
 const STEPS = ["account", "key", "aab", "pictures", "text", "check", "console"];
 const TITLES = { account: "Your Play account", key: "Name, package and key", aab: "The app file", pictures: "Store pictures", text: "Store texts", check: "Check before you upload", console: "In Play Console" };
 const statuses = (page) => page.locator(".steplist__link").evaluateAll((els) => els.map((e) => e.getAttribute("data-status")));
@@ -170,6 +174,12 @@ try {
     return dl.suggestedFilename();
   };
 
+  // The Android page before setup: the guide's card under the setup form (tester r1 m7), opening on the account step.
+  await page.goto(`${base}/games/${id}/android`, { waitUntil: "domcontentloaded", timeout: 180_000 });
+  await page.locator(".droid__first .droid__play").waitFor({ timeout: 120_000 });
+  check("Android setup screen: the guide's card under the setup form, 0 of 7, opening on the account step", (await page.locator(".droid__first > *").evaluateAll((els) => els.map((e) => e.className).join(" | "))).match(/droid__setup.*\|.*droid__play/) && (await page.locator(".droid__play .playentry__count").innerText()) === "0 of 7 done" && (await page.locator(".droid__play a.button").getAttribute("href")) === `/games/${id}/android/play?step=account`);
+  await shot(page, "android-setup-computer");
+  for (const large of [false, true]) for (const [label, viewport] of DROID_SHAPES) await droidPass("setup", label, viewport, large);
   await page.goto(`${base}/games/${id}/android/play`, { waitUntil: "domcontentloaded", timeout: 180_000 });
   await page.locator("#play-step-title").waitFor({ timeout: 120_000 });
   check("before setup: the page opens on step 1, seven steps listed, none done", (await page.locator("#play-step-title").innerText()) === TITLES.account && (await page.locator(".steplist__link").count()) === 7 && (await statuses(page)).every((s) => s === "todo"));
@@ -233,6 +243,8 @@ try {
   await page.locator("#play-step-title", { hasText: TITLES.pictures }).waitFor();
   await page.locator(".playwiz__icon img").waitFor({ timeout: 30_000 });
   check("pictures: the icon shows at once, 512 × 512", (await page.locator(".playwiz__icon .playwiz__picmeta").innerText()).includes("512 × 512"));
+  const cutLine = page.locator('[aria-labelledby="play-icon"] .callout');
+  check("pictures: an icon cut from the start screen says so, with an upload right here (tester r1 M2)", (await cutLine.isVisible()) && (await cutLine.innerText()).startsWith("Cut from your start screen") && (await page.getByRole("button", { name: "Upload a square icon" }).isVisible()));
   await page.getByRole("button", { name: "Make the store pictures" }).click();
   await page.getByText("Making the pictures…").waitFor({ timeout: 30_000 }).catch(() => {});
   await shot(page, "flow-06-pictures-making", { full: false });
@@ -246,11 +258,16 @@ try {
   const tiles = page.locator(".playwiz__shots .picktile");
   const n = await tiles.count();
   check("pictures: the feature graphic and 2 or more screenshots, from the job's play event", (await page.locator(".playwiz__feature img").count()) === 1 && n >= 2, `${n} shots`);
-  // Pick: leave the first out (kept here while under 2 would be too few), then pick it again: it goes last.
-  await tiles.nth(0).click();
+  // The start screen (the fake capture's shot-1) is out of the suggested pick while 2 play shots are left (tester r1
+  // m11): it says so, and a tap on it picks it, last. Without one: leave the first out, then pick it again (it goes last).
+  const startOut = set.shots.find((s) => s.start)?.name === "shot-1.png" && n > 2;
+  if (startOut) {
+    check("pictures: the start screen left out of the suggested pick, named on its tile, and said so", (await tiles.nth(0).getAttribute("aria-pressed")) === "false" && ((await tiles.nth(0).getAttribute("aria-label")) ?? "").includes("the start screen") && (await page.getByText(/^The start screen is left out of the suggested pick/).isVisible()) && (await page.locator(".playwiz__count").innerText()).startsWith(`${n - 1} of`));
+    await shot(page, "flow-07a-pictures-start-out");
+  } else await tiles.nth(0).click();
   await page.waitForTimeout(300);
   if (n > 2) {
-    await waitFor("the new pick saved", async () => (await playState(id)).progress.shots?.length === n - 1);
+    if (!startOut) await waitFor("the new pick saved", async () => (await playState(id)).progress.shots?.length === n - 1);
     await tiles.nth(0).click();
     const want = [...Array(n).keys()].slice(1).map((i) => `shot-${i + 1}.png`).concat("shot-1.png");
     const saved = await waitFor("the order saved", async () => {
@@ -269,6 +286,15 @@ try {
   check("pictures: Download all is listing.zip", /listing.*\.zip$|\.zip$/.test(zipFile), zipFile);
   const icon = await bytesOf(`/projects/${id}/play/files/icon.png`);
   check("pictures: served to the owner only, not kept by caches", icon.status === 200 && icon.type === "image/png" && /no-store/.test(icon.cache ?? "") && (await bytesOf(`/projects/${id}/play/files/icon.png`, other)).status === 404);
+  // The owner's own icon from here (a square PNG of 512): the Android page's save, so the warning goes and the check is ok.
+  await shot(page, "flow-07b-pictures-cut-icon");
+  await page.locator(".playwiz__iconup input[type=file]").setInputFiles({ name: "my-icon.png", mimeType: "image/png", buffer: icon.buf });
+  const own = await waitFor("the own icon saved", async () => {
+    const s = await playState(id);
+    return s.app.hasIcon ? s : null;
+  }, 30);
+  await page.getByRole("button", { name: "Upload another" }).waitFor({ timeout: 15_000 });
+  check("pictures: an icon uploaded here is the app's own: the warning gone, the icon check ok (tester r1 M2)", !(await cutLine.count()) && own.checks.find((c) => c.id === "icon")?.status === "ok" && (await api("GET", `/projects/${id}/android`)).body?.app?.hasIcon === true);
   await waitFor("pictures step done", async () => (await statuses(page))[3] === "done");
   await shot(page, "flow-07-pictures-done");
 
@@ -320,6 +346,9 @@ try {
   const ap = await anon.newPage();
   const res = await ap.goto(`${base}/privacy/${id}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
   check("privacy page: public, its app's name, the owner's email", res?.status() === 200 && (await ap.locator("h1").innerText()).startsWith("Privacy policy for") && (await ap.locator(".sheet").innerText()).includes("luka-tests@example.com"));
+  const policy = await ap.locator(".sheet").innerText();
+  const times = (re) => (policy.match(re) ?? []).length;
+  check("privacy page: its title, date, who it is for and the email each once (tester r1 m3)", times(/Privacy policy for/g) === 1 && times(/Last updated/g) === 1 && times(/This policy is for/g) === 1 && (await ap.locator(".sheet a[href^=\"mailto:\"]").count()) === 1, `title ${times(/Privacy policy for/g)}, date ${times(/Last updated/g)}, for ${times(/This policy is for/g)}`);
   check("privacy page: kept out of search (noindex)", ((await ap.locator('meta[name="robots"]').getAttribute("content")) ?? "").includes("noindex"));
   await shot(ap, "privacy-page");
   const sitemap = await ap.goto(`${base}/sitemap.xml`, { waitUntil: "domcontentloaded" });
@@ -392,6 +421,23 @@ try {
   await page.locator(".playentry__count").waitFor({ timeout: 60_000 });
   check("Android page: 'Publish on Google Play' with 7 of 7 done and Open", (await page.locator("#droid-play").innerText()) === "Publish on Google Play" && (await page.locator(".playentry__count").innerText()) === "7 of 7 done" && (await page.getByRole("link", { name: "Open the guide" }).isVisible()));
   await page.locator(".droid__play").screenshot({ path: join(out, "entry-card.png") });
+  const hubOrder = async (p) =>
+    p.evaluate(() => {
+      const b = document.querySelector(".droid__build")?.getBoundingClientRect();
+      const g = document.querySelector(".droid__play")?.getBoundingClientRect();
+      const below = [...document.querySelectorAll(".droid__grid > *")].filter((el) => el !== document.querySelector(".droid__play") && el.getBoundingClientRect().left < (g?.right ?? 0) && el.getBoundingClientRect().right > (g?.left ?? 0) && el.getBoundingClientRect().top >= (b?.bottom ?? 0) - 1 && el.getBoundingClientRect().top < (g?.top ?? 0));
+      return !!b && !!g && g.top >= b.bottom && g.top - b.bottom < 40 && below.length === 0;
+    });
+  check("Android page: the guide's card right under the build card (tester r1 m7)", await hubOrder(page));
+  await shot(page, "android-hub-computer");
+  const hctx = await contextAs(who, { width: 390, height: 844 }, true);
+  const hp = await hctx.newPage();
+  await hp.goto(`${base}/games/${id}/android`, { waitUntil: "domcontentloaded" });
+  await hp.locator(".playentry__count").waitFor({ timeout: 60_000 });
+  check("Android page at 390: the guide's card right under the build card", await hubOrder(hp));
+  await shot(hp, "android-hub-390");
+  await hctx.close();
+  for (const large of [false, true]) for (const [label, viewport] of DROID_SHAPES) await droidPass("hub", label, viewport, large);
 
   // Turned off: the hosted page is gone at once.
   await api("PATCH", `/projects/${id}/play`, { listing: { hostedPrivacy: false } });
@@ -417,6 +463,20 @@ try {
   await shot(fp, "free-390");
   await fctx.close();
 
+  /** The Android page (the setup screen, then the hub) at a phone shape: measured like the wizard, a shot for the sheets. */
+  async function droidPass(what, label, viewport, large) {
+    const dctx = await contextAs(who, viewport, true);
+    const dp = await dctx.newPage();
+    await dp.goto(`${base}/games/${id}/android`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    await dp.locator(what === "setup" ? ".droid__first .droid__play" : ".droid__grid .droid__play .playentry__count").waitFor({ timeout: 60_000 });
+    if (large) await doubleText(dp);
+    const name = `droid-${what}-${label}-${large ? 200 : 100}`;
+    await measure(dp, name, true, large, ".droid");
+    await shot(dp, name);
+    frames.push({ name, path: join(out, `${name}.png`), width: viewport.width });
+    await dctx.close();
+  }
+
   // ---- Every shape, every step, 100% and 200% text ------------------------------------------------------------------
   const SHAPES = [
     ["280", { width: 280, height: 653 }, true],
@@ -433,13 +493,13 @@ try {
   const FRAMED = new Set(["320-100", "320-200", "390-100", "computer-100"]);
 
   /** The faults of one screen: wider than the screen, cut off, words broken inside, small targets for a finger. */
-  async function measure(page, name, touch, large) {
+  async function measure(page, name, touch, large, root = ".playwiz") {
     const wide = await wideParts(page);
     check(`${name}: nothing wider than the screen`, wide.width <= wide.screen && !wide.parts.length, `${wide.width}px: ${wide.parts.join(", ")}`);
     const broken = (await brokenWords(page)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)"));
     check(`${name}: no word broken inside, no punctuation alone`, broken.length === 0, broken.join(", "));
-    const cut = await page.evaluate(() =>
-      [...document.querySelectorAll(".playwiz *")]
+    const cut = await page.evaluate((root) =>
+      [...document.querySelectorAll(`${root} *`)]
         .filter((el) => {
           // A field's value longer than the field scrolls inside it, as every text field's does: not cut off.
           if (!el.getClientRects().length || el.closest(".sr-only, .playwiz__clip, .playwiz__policy, select, input, textarea")) return false;
@@ -448,11 +508,12 @@ try {
         })
         .slice(0, 5)
         .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} ${el.scrollWidth}>${el.clientWidth}`),
-    );
+    root);
     check(`${name}: nothing cut off`, cut.length === 0, cut.join(", "));
     if (touch && !large) {
-      const small = await page.evaluate(() =>
-        [...document.querySelectorAll(".playwiz button, .playwiz a.button, .playwiz .steplist__link, .playwiz .switch__opt, .playwiz .checkbox")]
+      // Standalone links and one-line fields too (tester r1 m6; DESIGN.md: fingers get 44px).
+      const small = await page.evaluate((root) =>
+        [...document.querySelectorAll(["button", "a.button", ".steplist__link", ".switch__opt", ".checkbox", "a.link--standalone", "input:not([type=checkbox]):not([type=radio]):not([type=file])", "select"].map((x) => `${root} ${x}`).join(", "))]
           .map((el) => {
             // The finger's target: the box, or the transparent layer some controls reach 44px with (app.css: the segmented
             // options' ::after, the small tick's ::before under a coarse pointer).
@@ -462,8 +523,8 @@ try {
           })
           .filter(({ el, h }) => el.getClientRects().length && !el.closest(".sr-only") && h < 43.5)
           .slice(0, 6)
-          .map(({ el, h }) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} "${el.textContent.trim().slice(0, 24)}" ${Math.round(h)}px`),
-      );
+          .map(({ el, h }) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${[...el.classList].join(".")} "${el.textContent.trim().slice(0, 24)}" ${Math.round(h)}px`),
+      root);
       check(`${name}: buttons and rows 44px for a finger`, small.length === 0, small.join(", "));
     }
   }
@@ -485,6 +546,12 @@ try {
       await page.waitForTimeout(200);
       if (large) await doubleText(page);
       await measure(page, `${tag} ${step}`, touch, large);
+      if (step === "text") {
+        const short = await page.locator("#play-short").evaluate((el) => ({ tag: el.tagName, len: el.value.length, hidden: el.scrollHeight - el.clientHeight }));
+        check(`${tag} text: the short description shows whole (${short.len} letters; tester r1 m8)`, short.tag === "TEXTAREA" && short.hidden <= 1, `${short.hidden}px hidden`);
+      }
+      if (worst?.name === "full" && step === "aab") check(`${tag} aab: an AAB past its 30 days shows as expired (tester r1 m12)`, !(await page.getByText("Ready to upload").count()) && (await page.getByText(/Files are kept \d+ days/).count()) > 0);
+      if (worst?.name === "full" && step === "console") check(`${tag} console: no download of an expired AAB, the files in one sentence (tester r1 m10)`, !(await page.getByRole("button", { name: "Download the app file (AAB)" }).count()) && (await page.getByRole("button", { name: "Download the files to upload" }).count()) > 0);
       await shot(page, `${tag}-${step}`);
       if (FRAMED.has(`${label}-${large ? 200 : 100}`) && (!worst || label === "320")) await cardFrames(page, `${tag}-${step}`);
     }
@@ -508,7 +575,9 @@ try {
   const failing = real.checks.map((c) => ({ ...c, status: "fail", text: `${c.text} This line is long on purpose, to see that a sentence of a failing check wraps well on the narrowest phone at large text.` }));
   const worstState = {
     ...real,
-    app: { ...real.app, appName: "Supercalifragilistic Adventur", packageName: "app.typeplay.supercalifragilistic_adventure_of_the_long_name_with_many_parts_x1z" },
+    // The icon still cut from the start screen (the warning, the upload) and the AAB past its 30 days before the sweep.
+    aab: real.aab ? { ...real.aab, expiresAt: new Date(Date.now() - 60_000).toISOString() } : null,
+    app: { ...real.app, hasIcon: false, appName: "Supercalifragilistic Adventur", packageName: "app.typeplay.supercalifragilistic_adventure_of_the_long_name_with_many_parts_x1z" },
     steps: real.steps.map((s) => ({ ...s, status: "attention" })),
     checks: failing,
     draft: { ...real.draft, title: "Supercalifragilistic Adventur", full: long(4000) },
@@ -545,6 +614,7 @@ try {
   await sheet("390-100", by(/^390-100-/), 4);
   await sheet("computer", by(/^computer-100-/), 2);
   await sheet("worst-320", by(/^worst-(full|empty)-320-/), 4);
+  await sheet("android", by(/^droid-/), 4);
 } catch (e) {
   console.log("FAIL (stopped):", String(e?.message ?? e).split(String.fromCharCode(10))[0]);
   if (game) {

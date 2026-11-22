@@ -397,7 +397,8 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
 
 - **Gates**, in order: signed out → sign in; another user's or a missing game → "Can't open this page."; Android off on
   the server → the Android page's off line; Free → the plan panel with what the wizard makes (`data-panel="plan"`); no
-  build yet → back to the game. Before Android is set up the page still opens: step 1's answers are kept in the page and
+  build yet → back to the game. The Android page's Google Play card (`PlayEntry`) sits right under Build, and before
+  setup under the setup card (`before`: the account step first). Before Android is set up the page still opens: step 1's answers are kept in the page and
   saved with the setup, and step 2 holds the Android page's own setup form (`Setup bare`).
 - **Seven steps** (`PlayStepId`; `StepList` in `components/ui/`): the list beside the open step on a computer, above it
   on a phone; one step open at a time, in `?step=<id>` (a reload or a shared link opens the same step; no `?step` opens
@@ -406,9 +407,11 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
 - **The steps**: account (kind, when it was made, the 12 testers / 14 days rule, the sign-up and trader notes); key (app
   name and package with Copy, `KeyDownload` from `KeyCard.tsx`, "If you lose it", developer verification); the AAB
   (build live over the game's events, its checks, the download, "build this version" after an update, rebuild when
-  expired); pictures (the icon at once; the feature graphic and screenshots from `POST …/play/pictures`, fetched with the
-  sign-in header into object URLs (`usePlayPicture.ts`); 2-8 screenshots picked in order with `PickTile`, a pick under 2
-  kept in the page until it can be saved; each picture's Download and Download all = `listing.zip`); texts (title 30,
+  expired, which a done build past its `expiresAt` is at once: `aabStatus`); pictures (the icon at once; the feature graphic and screenshots from `POST …/play/pictures`, fetched with the
+  sign-in header into object URLs (`usePlayPicture.ts`); while the icon is cut from the start screen, a warning and the
+  owner's own upload right there (`PATCH …/android` `iconPng`, `android/readIcon.ts` shared with `IdentityForm`); 2-8
+  screenshots picked in order with `PickTile`, the start screen out of the suggested pick while 2 play ones are left, a
+  pick under 2 kept in the page until it can be saved; each picture's Download and Download all = `listing.zip`); texts (title 30,
   short 80, full 4,000 with live counters, the draft until edited and Back to the draft, category, email, developer name,
   the privacy policy with Copy and the Google Sites steps, or TypePlay's hosted page when the server offers it); the
   check (lines by file / listing / declarations with a link to the step that fixes each, the rating answers and "These
@@ -427,8 +430,10 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
   stack of its own (`startStack`): a Medium user walks all seven steps (copies, the key, AAB and picture downloads, the
   pick order, texts saved as typed and across a reload, the hosted page on and off, every Console tick and the
   countdown), a second browser sees the same progress, another user gets not-found, Free gets the plan panel, then every
-  phone shape, sideways, a tablet and a computer at 100% and 200% text, and the worst case (a 30-letter name, an
-  80-letter package, 8 screenshots, every check failing, 4,000 letters, no pictures, a failed pictures job). Shots and
+  phone shape, sideways, a tablet and a computer at 100% and 200% text (fields and standalone links 44px for a finger,
+  the short description whole), the Android page before setup and as the hub at 320 and 390, and the worst case (a 30-letter name, an
+  80-letter package, 8 screenshots, every check failing, 4,000 letters, the icon cut, an AAB past its 30 days, no
+  pictures, a failed pictures job). Shots and
   contact sheets in `.impeccable/review/play/`.
 
 ### The public gallery (added 2026-10-18)
