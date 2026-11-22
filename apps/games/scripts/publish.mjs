@@ -49,7 +49,20 @@ function s3(method, key, { body, headers = {} } = {}) {
 
 const walk = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
-const files = [join(root, "play.html"), ...walk(join(root, "engine")), ...walk(join(root, "builds"))];
+// Players' builds (game.json "source": "user") are never ours to upload: the live API publishes each on its server
+// (apps/server/src/games/publish.ts). The ones in this folder are this PC's development and test games (the API's
+// GAMES_PUBLISH=folder), which went public with every `deploy games` until 11-22.
+const playerBuild = (dir) => {
+  try {
+    return JSON.parse(readFileSync(join(dir, "game.json"), "utf8")).source === "user";
+  } catch {
+    return false;
+  }
+};
+const builds = readdirSync(join(root, "builds"), { withFileTypes: true })
+  .filter((e) => e.isDirectory() && !playerBuild(join(root, "builds", e.name)))
+  .flatMap((e) => walk(join(root, "builds", e.name)));
+const files = [join(root, "play.html"), ...walk(join(root, "engine")), ...builds];
 
 let uploaded = 0, skipped = 0, bytes = 0;
 async function publish(file) {
