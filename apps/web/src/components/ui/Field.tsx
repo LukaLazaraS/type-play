@@ -168,12 +168,20 @@ export function TextArea({
     const el = own.current;
     if (el && grow) fitHeight(el, grow);
   }, [value, grow]);
-  // The words' height changes with the box's width too (a phone turned upright, a narrower window, a larger text
-  // setting) and when the web font arrives: measured again then, or the last lines hide behind a stale height. Only a
-  // width change counts, so setting the height doesn't call it again.
+  // The words' height changes with the box's width too (a phone turned upright, a narrower window, a page that moves
+  // its columns), with the window (a zoom, a larger text setting, which may leave a capped box as wide) and when the web
+  // font arrives: measured again then, once a frame, or the last lines hide behind a stale height. Only a change of the
+  // box's width counts for the observer, so setting the height doesn't call it again.
   useEffect(() => {
     const el = own.current;
     if (!el || !grow) return;
+    let frame = 0;
+    let live = true;
+    const refit = () => {
+      if (!live) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fitHeight(el, grow));
+    };
     let width = el.clientWidth;
     const ro =
       typeof ResizeObserver === "undefined"
@@ -181,14 +189,16 @@ export function TextArea({
         : new ResizeObserver(() => {
             if (el.clientWidth === width) return;
             width = el.clientWidth;
-            fitHeight(el, grow);
+            refit();
           });
     ro?.observe(el);
-    let live = true;
-    void document.fonts?.ready.then(() => live && fitHeight(el, grow));
+    addEventListener("resize", refit);
+    void document.fonts?.ready.then(refit);
     return () => {
       live = false;
+      cancelAnimationFrame(frame);
       ro?.disconnect();
+      removeEventListener("resize", refit);
     };
   }, [grow]);
   const left = lettersLeft(count, value);
