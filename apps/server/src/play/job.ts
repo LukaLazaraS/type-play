@@ -8,6 +8,7 @@ import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, rm
 import { basename, dirname, join } from "node:path";
 import type { Genre } from "@typeplay/shared";
 import { config, ROOT } from "../env.js";
+import { killTree } from "../runs/agent.js";
 import { readLines } from "../runs/lines.js";
 import { startRunnerJob, type JobExit } from "../runs/runner-client.js";
 import { parseStoreLine, SHOT_BIG, type StoreLine } from "./logic.js";
@@ -131,7 +132,8 @@ function startLocal(j: StoreJob, onLine: (l: string) => void, onStderr: (t: stri
     exit,
     kill: () => {
       killed = true;
-      current?.kill("SIGKILL");
+      // The whole tree: the capture's hidden browser and Godot go with the step that started them.
+      if (current) killTree(current, scratch);
     },
   };
 }
