@@ -349,10 +349,10 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
   and holds the neutral icon back for 450 ms while the PNG is on its way (no flash of one picture before the other), and
   has a 1px hairline inside its edge so a light icon doesn't melt into the white card); **Your signing key** (`KeyCard.tsx`:
   one paragraph saying nothing has to be done with it, Download signing key → the .zip, the count; the Play
-  recovery path and the fingerprint in pairs behind "If you lose it"); **Putting it on Google Play**
-  (`PlayChecklist.tsx`: the static checklist of §12 with the game's real testers link and the 12-testers rule
-  behind a "when was your account made" switch; open on the first visit, then Show / Hide the steps, both
-  remembered in localStorage). After setup, one line says "Android is set up…" and the keyboard lands on Build.
+  recovery path and the fingerprint in pairs behind "If you lose it"); **Publish on Google Play**
+  (`components/app/play/PlayEntry.tsx`, since 2026-11-22 in place of the static checklist: "N of 7 done", the next
+  step, a step that needs a look, and Open the guide → the wizard below). After setup, one line says "Android is set
+  up…" and the keyboard lands on Build.
 - **The phone link**: `POST …/link` on the row (opened by the Download itself on an APK) → a QR code drawn in the
   page (`lib/qr.ts`, byte mode, level M, versions 1-10, no library; checked against jsQR) beside the link, a
   countdown of its 10 minutes, Copy link, New link when it expired, and the install steps (allow your browser once,
@@ -388,6 +388,48 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
 - **For Luka's yes** (not built): the one legal line (`legal.ts`: "we keep an encrypted copy of your Android
   upload key…"), `site.ts` `platforms` Android → "now" at go-live, and the real build times in place of "usually
   under a minute / 2 to 4 minutes" once measured on the server.
+
+### The Google Play wizard (2026-11-22)
+
+`/games/<id>/android/play` (`app/games/[id]/android/play/`: `page.app.tsx` + `PlayClient.tsx`; the steps in
+`components/app/play/`; every sentence in `content/play.ts`; the API's `GET/PATCH /projects/:id/play` and friends,
+`apps/server/README.md` "The Google Play publish wizard") takes a first-time publisher from the game to a store listing.
+
+- **Gates**, in order: signed out → sign in; another user's or a missing game → "Can't open this page."; Android off on
+  the server → the Android page's off line; Free → the plan panel with what the wizard makes (`data-panel="plan"`); no
+  build yet → back to the game. Before Android is set up the page still opens: step 1's answers are kept in the page and
+  saved with the setup, and step 2 holds the Android page's own setup form (`Setup bare`).
+- **Seven steps** (`PlayStepId`; `StepList` in `components/ui/`): the list beside the open step on a computer, above it
+  on a phone; one step open at a time, in `?step=<id>` (a reload or a shared link opens the same step; no `?step` opens
+  the first not done). Back and "Next: <title>"; Next moves the keyboard to the step's heading. A step's status
+  (to do, done, needs a look) comes from the API; only step 1 has "Mark as done".
+- **The steps**: account (kind, when it was made, the 12 testers / 14 days rule, the sign-up and trader notes); key (app
+  name and package with Copy, `KeyDownload` from `KeyCard.tsx`, "If you lose it", developer verification); the AAB
+  (build live over the game's events, its checks, the download, "build this version" after an update, rebuild when
+  expired); pictures (the icon at once; the feature graphic and screenshots from `POST …/play/pictures`, fetched with the
+  sign-in header into object URLs (`usePlayPicture.ts`); 2-8 screenshots picked in order with `PickTile`, a pick under 2
+  kept in the page until it can be saved; each picture's Download and Download all = `listing.zip`); texts (title 30,
+  short 80, full 4,000 with live counters, the draft until edited and Back to the draft, category, email, developer name,
+  the privacy policy with Copy and the Google Sites steps, or TypePlay's hosted page when the server offers it); the
+  check (lines by file / listing / declarations with a link to the step that fixes each, the rating answers and "These
+  fit my game", the build number already on Play); Play Console (every part in order with its section, Copy on each
+  value, the files, a Done tick each; the closed test's link, invite, start day, testers and "Day N of 14"; the three
+  Apply for production drafts).
+- **Saving** (`usePlaySave.ts`): every change shows at once and is sent as one merged PATCH after 700 ms of quiet
+  (choices at once), one request at a time; a refused change (400) reloads the state, a lost one keeps its body and says
+  "Not saved"; leaving or hiding the page sends what waits with `keepalive`. A half-typed email or address is not sent
+  (the field says why). The state follows the game's events (`play` and the AAB's `android`).
+- **The hosted privacy page** `/privacy/<projectId>` (`app/privacy/[id]/page.app.tsx`): public, `noindex`, not in the
+  sitemap, rendered on the server from `GET /public/privacy/:projectId` (`lib/public.ts` `publicPrivacy`); the API's 404
+  is the site's 404 (off, or the owner turned it off).
+- **Run it**: the API as for Android export plus `PLAY_PRIVACY_PAGES=1` (the fake capture comes with `ANDROID_FAKE=1`).
+- **Walk-through**: `node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-play.mjs [outDir] [--quick]` on a
+  stack of its own (`startStack`): a Medium user walks all seven steps (copies, the key, AAB and picture downloads, the
+  pick order, texts saved as typed and across a reload, the hosted page on and off, every Console tick and the
+  countdown), a second browser sees the same progress, another user gets not-found, Free gets the plan panel, then every
+  phone shape, sideways, a tablet and a computer at 100% and 200% text, and the worst case (a 30-letter name, an
+  80-letter package, 8 screenshots, every check failing, 4,000 letters, no pictures, a failed pictures job). Shots and
+  contact sheets in `.impeccable/review/play/`.
 
 ### The public gallery (added 2026-10-18)
 
