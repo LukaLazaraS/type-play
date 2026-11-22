@@ -722,6 +722,15 @@ q {
 .field--line {
   padding: 2px 16px;
 }
+/* Fingers get 44px (DESIGN.md "fingers get 44px"): a one-line box's input or select is the target, and at 17px it was
+   42px tall (tester r1 of the Play wizard, m6). The desktop keeps its density. */
+@media (pointer: coarse) {
+  .field--line:not(.field--ink) input,
+  .field--line:not(.field--ink) select {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+}
 /* On a Field panel the box is paper: Field on Field has no edge. */
 .field--paper {
   background: var(--paper);
