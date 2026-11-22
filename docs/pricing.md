@@ -56,6 +56,13 @@ number (Rork, a0.dev, Base44, Emergent all sell exactly that).
   judges whether it fits that AI (Fast: one change; Smart: a few, or one new feature). It is part of the
   message's charge, like the reply rewrite and the next-step ideas. Too big: nothing is built, and the answer says
   what to send instead (or the bigger AI, when the plan has it), charged as any answer: 0.1 credit. Best is not checked.
+- **The Google Play wizard** (11-22, paid plans, like the Android export): **no credits, no AI**. The listing texts,
+  the pre-upload check, the content-rating answers and the privacy policy are written by code from what the game already
+  has (its AI-written public line was paid for at build time); the 512 icon is a crop by the API. The one cost is the
+  store-pictures capture: about 5 CPU-minutes a set (Godot web export + the hidden browser; 321 CPU-s measured on this
+  PC), at most 6 sets a game a day: on the CPX32 ($42.59 a month for 4 vCPU) about $0.0012 of server time a set,
+  0.02 credit's worth, so not charged. Storage: one set per game, about 1 MB. The AAB itself is the Android export's
+  (free, as before).
 - **Pictures** (11-04): the pictures attached to a message are part of what the AI reads (up to ~1,500 tokens each, at
   most 10), so they are in the message's metered work and its charge like everything else; no separate price.
 - **Questions before a build** (11-04, "Ask me first"; on for new games, off for changes): one cheap Haiku call
