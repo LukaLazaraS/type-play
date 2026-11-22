@@ -1125,6 +1125,29 @@ q {
     font-size: 17px;
   }
 }
+/* A frame under 150px wide (an upright game beside its versions on a phone held sideways, or with the Tune panel open
+   on a phone; 2026-11-22): "Play" no longer fits, so the pill is a round Play mark with its words for screen readers (a
+   cut "P" or "Pl…" read as a mistake, and at 91px the pill showed no mark at all). */
+@container (max-width: 150px) {
+  .gameframe__play {
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    max-width: none;
+    padding: 0;
+  }
+  .gameframe__play svg {
+    flex: none;
+  }
+  .gameframe__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .gameframe__loading {
   position: absolute;
   z-index: 3;
