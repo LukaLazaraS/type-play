@@ -6897,6 +6897,17 @@ body:has(main.explore) > .ground-band {
     scroll-snap-type: y proximity;
   }
 }
+/* A short, narrow room (200% text on a small phone, 2026-11-22: the versions took 321 of 315 px and left the game 24x43):
+   the versions take at most half and scroll under the game. */
+@container tunesplit (max-height: 15em) and (orientation: portrait) {
+  .stage__split > .versions {
+    max-height: 50cqh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-2) transparent;
+  }
+}
 /* Beside the game it runs from the bar down past the versions (a 768px laptop shows three numbers and Keep). */
 .tune {
   grid-area: 1 / 2 / 3 / 3;
