@@ -449,6 +449,10 @@ a {
 .address--flow {
   display: inline;
 }
+/* The last letter and the punctuation after it never part (ui/Address.tsx WithEnd). */
+.address__end {
+  white-space: nowrap;
+}
 .measure {
   max-width: 68ch;
 }

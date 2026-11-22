@@ -36,10 +36,23 @@ export function Address({ value }: { value: string }) {
       {pieces.map((piece, i) => (
         <Fragment key={i}>
           {i > 0 && <wbr />}
-          {piece}
+          {i === pieces.length - 1 ? <WithEnd piece={piece} /> : piece}
         </Fragment>
       ))}
     </span>
+  );
+}
+
+/** The last piece with the punctuation stuck to the address ("…f2)," or "….com.") kept on its last letter's line: a
+ * piece wider than its line breaks inside, and the punctuation alone on the next line read as a fault. */
+function WithEnd({ piece }: { piece: string }) {
+  const end = /^(.*?)(\w[)\]}>,.;:!?'"’”]+)$/.exec(piece);
+  if (!end) return piece;
+  return (
+    <>
+      {end[1]}
+      <span className="address__end">{end[2]}</span>
+    </>
   );
 }
 
