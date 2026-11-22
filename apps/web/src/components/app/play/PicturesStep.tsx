@@ -17,6 +17,8 @@ import { usePlayPicture } from "./usePlayPicture";
 import type { Save } from "./usePlaySave";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** shot-3.png → 3: the capture's own order. */
+const shotNumber = (name: string) => Number(/(\d+)/.exec(name)?.[1] ?? 0);
 
 /** The screenshots picked, in order, as the API counts them: the saved pick while every name in it is still in the set
  * (and it has 2 or more), else the set's first 8 in its order. */
@@ -43,6 +45,8 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
   const old = a.status === "done" && a.versionN !== null && a.versionN !== state.currentVersion;
   const made = a.status === "done" || ((a.status === "making" || a.status === "failed") && a.shots.length > 0);
   const none = a.leftToday <= 0;
+  // The API lists the picked screenshots first; the tiles keep the capture's order, so none moves under a finger.
+  const tiles = [...a.shots].sort((x, y) => shotNumber(x.name) - shotNumber(y.name));
 
   const make = async () => {
     setBusy(true);
@@ -138,7 +142,7 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
             {t.shots.pick}
           </p>
           <ul className="playwiz__shots" data-orientation={a.orientation ?? "portrait"} aria-describedby="play-shots-how">
-            {a.shots.map((s, i) => {
+            {tiles.map((s, i) => {
               const order = picked.indexOf(s.name);
               return (
                 <li key={s.name} className="playwiz__shot">

@@ -4104,6 +4104,14 @@ body:has(main.play-gone) > .ground-band {
   color: var(--on-paper-muted);
   overflow-wrap: anywhere;
 }
+/* A note that is a sentence to read (ui/Checkbox.tsx wholeNote): never cut, words broken only when one is wider than the line. */
+.checkbox .checkbox__note--whole {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: visible;
+  overflow-wrap: break-word;
+}
 .checkout__accept {
   margin: 0;
   font-size: 14px;
@@ -4870,7 +4878,11 @@ body:has(main.play-gone) > .ground-band {
   border-radius: var(--r-field);
   color: var(--on-paper);
   text-decoration: none;
+  /* A control: a tap answers at once (no grey flash, no double-tap wait), a long press selects no words. */
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
   transition:
     background-color 160ms var(--ease-out),
     transform 160ms var(--ease-out);
@@ -4999,7 +5011,13 @@ body:has(main.play-gone) > .ground-band {
   border-radius: var(--r-field);
   background: none;
   cursor: pointer;
+  /* A picture used as a control: no grey flash, no double-tap wait, no "Save image" callout on a long press (each
+     picture has its own Download). */
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition: transform 160ms var(--ease-out);
 }
 .picktile:active:not(:disabled) {
@@ -5239,13 +5257,20 @@ body:has(main.play-gone) > .ground-band {
   gap: 2px;
   min-width: 0;
 }
+/* A field as wide as what it takes: the line's width for 80 letters and more, about 30 letters' for a name. */
 .playwiz__wide {
   align-self: stretch;
+}
+.playwiz__mid {
+  align-self: stretch;
+  max-width: 26em;
 }
 .playwiz__policy {
   align-self: stretch;
   max-height: 300px;
   overflow: auto;
+  /* Its end doesn't scroll the page on (a phone's thumb in the policy stays in the policy). */
+  overscroll-behavior: contain;
   padding: 16px 18px;
   font-size: 15px;
   line-height: 1.55;
@@ -5294,19 +5319,25 @@ body:has(main.play-gone) > .ground-band {
   gap: 26px;
   align-self: stretch;
   margin: 0;
-  padding-left: 28px;
+  padding: 0;
+  list-style: none;
+  counter-reset: cstep;
 }
+/* Each part's number in figures before its title (a flex item draws no list marker), with no indent, so a long value
+   keeps the card's whole width (an address in figures at 200% text on a 280px phone). */
 .playwiz__cstep {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
   min-width: 0;
-  padding-left: 6px;
+  counter-increment: cstep;
 }
-.playwiz__cstep::marker {
+.playwiz__cstep > .playwiz__h3::before {
+  content: counter(cstep) "\00a0\00a0";
   font-family: var(--font-figures);
   font-size: 12px;
+  font-weight: 400;
   color: var(--on-paper-muted);
 }
 .playwiz__where {
@@ -5433,9 +5464,6 @@ body:has(main.play-gone) > .ground-band {
   .steplist__link {
     min-height: 44px;
     padding: 5px 12px 5px 7px;
-  }
-  .playwiz__console {
-    padding-left: 22px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

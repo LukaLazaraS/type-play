@@ -11,7 +11,7 @@ import { cx } from "./cx";
 export function Picture({ src, alt, width, height, waiting, round, className }: { src: string | null; alt: string; width: number; height: number; waiting?: ReactNode; round?: "icon"; className?: string }) {
   return (
     <span className={cx("picture", round === "icon" && "picture--icon", className)} style={{ aspectRatio: `${width} / ${height}` }}>
-      {src ? <img src={src} alt={alt} width={width} height={height} /> : waiting ? <span className="picture__waiting">{waiting}</span> : null}
+      {src ? <img src={src} alt={alt} width={width} height={height} decoding="async" /> : waiting ? <span className="picture__waiting">{waiting}</span> : null}
     </span>
   );
 }

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { PlayConsoleStepId, PlayState, Project } from "@typeplay/shared";
 import { ActionButton } from "@/components/ui/ActionButton";
-import { Address } from "@/components/ui/Address";
+import { Address, withAddresses } from "@/components/ui/Address";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Callout } from "@/components/ui/Callout";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -34,7 +34,8 @@ export const consoleSteps = (state: PlayState): PlayConsoleStepId[] => CONSOLE_O
 function Paste({ label, value, shown: display, what, empty = play.console.noPrivacyUrl }: { label: string; value: string | null; shown?: ReactNode; what: string; empty?: string }) {
   return (
     <div className="playwiz__paste">
-      <span className="field-hint">{label}</span>
+      {/* "package name" reads inside "Copy the package name"; as the value's own label it starts with a capital. */}
+      <span className="field-hint">{label.charAt(0).toUpperCase() + label.slice(1)}</span>
       {value ? (
         <>
           <span className="playwiz__value">{display ?? value}</span>
@@ -124,7 +125,7 @@ export function ConsoleStep({ project, state, save, now, picked }: { project: Pr
             <li key={id} className="playwiz__cstep" data-done={isDone || undefined}>
               <h3 className="playwiz__h3">{s.title}</h3>
               <p className="playwiz__where">{s.where}</p>
-              <p className="playwiz__text">{id === "production" && !rule && "older" in s ? s.older : s.text}</p>
+              <p className="playwiz__text">{withAddresses(id === "production" && !rule && "older" in s ? s.older : s.text)}</p>
               {extra[id]}
               <Checkbox size="small" checked={isDone} onChange={(on) => tick(id, on)} className="playwiz__tick">
                 {t.tick}
@@ -171,7 +172,7 @@ function TesterKit({ state, name, now, save }: { state: PlayState; name: string;
       <h4 className="playwiz__h4">{t.inviteTitle}</h4>
       <Panel className="playwiz__policy" role="region" aria-label={t.inviteTitle} tabIndex={0}>
         {invite.split(/\n{2,}/).map((para, i) => (
-          <p key={i}>{para}</p>
+          <p key={i}>{withAddresses(para)}</p>
         ))}
       </Panel>
       <CopyButton value={invite} what={play.console.copyWhat(play.console.values.invite)} />
@@ -248,7 +249,7 @@ function ApplyDrafts({ state, name, short }: { state: PlayState; name: string; s
           <h5 className="playwiz__h5">{s.title}</h5>
           <Panel className="playwiz__policy" role="region" aria-label={s.title} tabIndex={0}>
             {text[s.id].split(/\n{2,}/).map((para, i) => (
-              <p key={i}>{para}</p>
+              <p key={i}>{withAddresses(para)}</p>
             ))}
           </Panel>
           <CopyButton value={text[s.id]} what={s.copyWhat} />

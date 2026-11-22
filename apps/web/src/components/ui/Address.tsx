@@ -16,7 +16,16 @@ export function Address({ value }: { value: string }) {
   if (at > 0 && at < value.length - 1)
     return (
       <span className="address">
-        {value.slice(0, at + 1)}
+        {/* A long name before the "@" breaks before a dot that starts a word, too ("a.very.long" / ".name@"). */}
+        {value
+          .slice(0, at + 1)
+          .split(/(?=\.[A-Za-z])/)
+          .map((piece, i) => (
+            <Fragment key={i}>
+              {i > 0 && <wbr />}
+              {piece}
+            </Fragment>
+          ))}
         <wbr />
         <Address value={value.slice(at + 1)} />
       </span>

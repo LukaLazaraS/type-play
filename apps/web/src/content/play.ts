@@ -343,7 +343,7 @@ export const play = {
     },
     noPrivacyUrl: "No address yet: step 5 has the policy and how to put it online.",
     noEmail: "No email yet: type it in step 5.",
-    files: { aab: "the app file (AAB)", icon: "the icon", feature: "the feature graphic", shots: (n: number) => `the ${n} screenshots` },
+    files: { aab: "the app file (AAB)", icon: "the icon", feature: "the feature graphic", shots: (n: number) => (n === 1 ? "the screenshot" : `the ${n} screenshots`) },
     noAab: "Build it in step 3 first.",
     noPictures: "Make them in step 4 first.",
     kit: {

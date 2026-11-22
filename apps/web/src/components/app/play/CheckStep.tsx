@@ -103,7 +103,7 @@ export function CheckStep({ state, save, go }: { state: PlayState; save: Save; g
           <b>{t.rating.likely(r.likely)}</b>
         </p>
         <p className="figures playwiz__meta">{r.basis}</p>
-        <Checkbox checked={state.progress.ratingConfirmed} onChange={(on) => save({ ratingConfirmed: on })} note={t.rating.confirmNote}>
+        <Checkbox checked={state.progress.ratingConfirmed} onChange={(on) => save({ ratingConfirmed: on })} wholeNote note={t.rating.confirmNote}>
           {t.rating.confirm}
         </Checkbox>
       </section>

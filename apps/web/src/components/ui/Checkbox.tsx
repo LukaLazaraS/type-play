@@ -8,6 +8,7 @@ import { cx } from "./cx";
  * colour scheme is the sky's), its sentence in 600 15px, and a muted 13px note under it when there is one.
  * `size="small"` (the composer's "Ask me first", 2026-11-04): no panel, an 18px box and its words in 600 13px on one line,
  * in a row of controls; a finger gets 44px around it. `describedBy`: a line elsewhere that says more (the composer's tip).
+ * The note is cut at two lines (a game's name); `wholeNote` shows a note that is a sentence to read whole (the Play wizard's).
  */
 export function Checkbox({
   checked,
@@ -15,6 +16,7 @@ export function Checkbox({
   disabled,
   required,
   note,
+  wholeNote,
   size,
   describedBy,
   className,
@@ -25,6 +27,7 @@ export function Checkbox({
   disabled?: boolean;
   required?: boolean;
   note?: ReactNode;
+  wholeNote?: boolean;
   size?: "small";
   describedBy?: string;
   /** Layout from the page around it (its place in a row). */
@@ -36,7 +39,7 @@ export function Checkbox({
       <input type="checkbox" checked={checked} disabled={disabled} required={required} aria-describedby={describedBy} onChange={(e) => onChange(e.target.checked)} />
       <span>
         {children}
-        {note !== undefined && <span className="checkbox__note">{note}</span>}
+        {note !== undefined && <span className={cx("checkbox__note", wholeNote && "checkbox__note--whole")}>{note}</span>}
       </span>
     </label>
   );

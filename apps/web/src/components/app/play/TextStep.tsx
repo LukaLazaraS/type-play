@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PlayCategory, PlayProgress, PlayState } from "@typeplay/shared";
-import { Address } from "@/components/ui/Address";
+import { Address, withAddresses } from "@/components/ui/Address";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { CheckLines } from "@/components/ui/CheckLines";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -95,7 +95,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
     <>
       <p className="playwiz__text">{t.draftLine}</p>
 
-      <div className="ident__field">
+      <div className="ident__field playwiz__mid">
         <TextField
           id="play-title"
           label={t.title.label}
@@ -114,7 +114,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
         {toDraft("title", title, d.title)}
       </div>
 
-      <div className="ident__field">
+      <div className="ident__field playwiz__wide">
         <TextField
           id="play-short"
           label={t.short.label}
@@ -173,7 +173,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
         </Select>
       </div>
 
-      <div className="ident__field">
+      <div className="ident__field playwiz__wide">
         <TextField
           id="play-email"
           type="email"
@@ -203,7 +203,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
         />
       </div>
 
-      <div className="ident__field">
+      <div className="ident__field playwiz__mid">
         <TextField
           id="play-developer"
           label={t.developer.label}
@@ -228,7 +228,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
         <p className="playwiz__text">{t.privacy.filled}</p>
         <Panel className="playwiz__policy" role="region" aria-label={t.privacy.title} tabIndex={0}>
           {d.privacy.split(/\n{2,}/).map((p, i) => (
-            <p key={i}>{p}</p>
+            <p key={i}>{withAddresses(p)}</p>
           ))}
         </Panel>
         <CopyButton value={d.privacy} label={t.privacy.copy} what={t.privacy.copyWhat} />
@@ -274,7 +274,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
 
         {page && (
           <Panel className="playwiz__box">
-            <Checkbox checked={l.hostedPrivacy} onChange={(on) => change({ hostedPrivacy: on })} note={t.privacy.hosted.text}>
+            <Checkbox checked={l.hostedPrivacy} onChange={(on) => change({ hostedPrivacy: on })} wholeNote note={withAddresses(t.privacy.hosted.text)}>
               {t.privacy.hosted.label}
             </Checkbox>
             {l.hostedPrivacy &&
