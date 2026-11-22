@@ -582,6 +582,17 @@ export function Stage({
                     onEscape={updateBar ? toBar : undefined}
                     returnFocus={full}
                     bar={updateBar}
+                    // Full screen (a phone's Play): Tune beside Close, one tap out to the panel.
+                    side={
+                      tunable
+                        ? {
+                            label: `${tuneWords.pillLabel(false)}${tune.unkept ? tuneWords.unkept : ""}`,
+                            icon: <SlidersHorizontal size={20} weight="bold" aria-hidden="true" />,
+                            marked: tune.unkept,
+                            onClick: openTune,
+                          }
+                        : undefined
+                    }
                   />
                 </div>
               </div>

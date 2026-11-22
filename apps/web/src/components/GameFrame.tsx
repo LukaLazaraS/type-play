@@ -137,6 +137,7 @@ export function GameFrame({
   bar,
   tune,
   loadingLabel,
+  side,
   ref,
 }: {
   slug: string;
@@ -167,6 +168,9 @@ export function GameFrame({
   tune?: string;
   /** The loading pill's words in place of "Loading the game…" (the Tune panel: "Restarting with your numbers…"). */
   loadingLabel?: string;
+  /** A second control under Close while full screen (the game page's Tune, 2026-11-22): one tap leaves full screen and
+   * then runs `onClick`. `marked`: the hot dot (numbers tried and not kept). */
+  side?: { label: string; icon: ReactNode; marked?: boolean; onClick: () => void };
   ref?: Ref<GameFrameHandle>;
 }) {
   // Parents pass key={slug}, so a new game mounts a fresh frame; the game page keeps one frame for its versions instead
@@ -200,7 +204,7 @@ export function GameFrame({
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   // What the event listeners need, without re-subscribing on every change.
-  const live = useRef({ immersive: null as Immersive, pushed: false, leftAt: 0, refocus: false });
+  const live = useRef({ immersive: null as Immersive, pushed: false, leftAt: 0, refocus: false, after: null as (() => void) | null });
 
   const setMode = useCallback((m: Immersive) => {
     live.current.immersive = m;
@@ -215,20 +219,31 @@ export function GameFrame({
   }, []);
 
   const leave = useCallback(
-    (how: Leave) => {
+    (how: Leave, after?: () => void) => {
       const s = live.current;
       const was = s.immersive;
       if (!was) return;
       setMode(null);
       s.leftAt = performance.now();
-      // Focus goes back to the parent's Full screen control. Leaving the browser's full screen
-      // drops focus on the way out, so that case focuses once the exit has happened.
-      const refocus = how === "control";
+      // Focus goes back to the parent's Full screen control, or `after` runs (the side control's own step). Leaving the
+      // browser's full screen drops focus on the way out, so that case waits for the exit to have happened.
+      const refocus = how === "control" && !after;
       if (was === "fullscreen" && fullscreenElement()) {
         s.refocus = refocus;
+        s.after = after ?? null;
         exitFullscreen();
+        // A browser that never says it left: the step runs anyway.
+        if (after) {
+          window.setTimeout(() => {
+            if (s.after !== after) return;
+            s.after = null;
+            after();
+          }, 1000);
+        }
       } else if (refocus) {
         requestAnimationFrame(() => focusRef(returnFocus));
+      } else if (after) {
+        requestAnimationFrame(after);
       }
       if (was === "layer" && s.pushed) {
         s.pushed = false;
@@ -338,6 +353,10 @@ export function GameFrame({
       } else if (s.refocus) {
         s.refocus = false;
         focusRef(returnFocus);
+      } else if (s.after) {
+        const after = s.after;
+        s.after = null;
+        after();
       }
     };
     // The back gesture closes the layer instead of leaving the page.
@@ -436,6 +455,12 @@ export function GameFrame({
       {immersive && (
         <Pressable className="gameframe__exit" aria-label="Close full screen" onClick={() => leave("control")}>
           <X size={20} weight="bold" aria-hidden="true" />
+        </Pressable>
+      )}
+      {immersive && side && (
+        <Pressable className="gameframe__exit gameframe__side" aria-label={side.label} onClick={() => leave("control", side.onClick)}>
+          {side.icon}
+          {side.marked && <span className="gameframe__mark" aria-hidden="true" />}
         </Pressable>
       )}
     </div>

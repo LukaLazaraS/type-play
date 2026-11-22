@@ -1209,6 +1209,11 @@ q {
   transform: translateY(-50%);
   transform-origin: left center;
   transition: transform 160ms var(--ease-out);
+  /* A control over a game: its own press below answers a tap (no grey flash), a long press selects nothing. */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .gameframe__exit::before {
   content: "";
@@ -1231,6 +1236,24 @@ q {
   .gameframe__exit:hover::before {
     background: var(--ink);
   }
+}
+/* A second tab right under Close, the same look (the game page's Tune, 2026-11-22): Close keeps its place. The hot dot
+   on its tab's corner while numbers are tried and not kept, as on the bar's Tune pill. */
+.gameframe__side {
+  top: calc(50% + 28px);
+  transform: none;
+}
+.gameframe__side:active {
+  transform: scale(0.95);
+}
+.gameframe__mark {
+  position: absolute;
+  top: 9px;
+  left: 23px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hot);
 }
 
 @media (orientation: portrait) {
@@ -1262,6 +1285,15 @@ q {
   }
   .gameframe[data-immersive][data-orientation="landscape"] .gameframe__exit:active {
     transform: scale(0.95);
+  }
+  /* Tune beside it, the same circle. */
+  .gameframe[data-immersive][data-orientation="landscape"] .gameframe__side {
+    left: calc(var(--safe-l) + 68px);
+  }
+  .gameframe[data-immersive][data-orientation="landscape"] .gameframe__mark {
+    top: 6px;
+    left: auto;
+    right: 6px;
   }
 }
 @media (orientation: landscape) {
