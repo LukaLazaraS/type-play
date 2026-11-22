@@ -717,6 +717,199 @@ export interface AndroidLink {
   expiresAt: string;
 }
 
+// ---- The Google Play publish wizard (2026-11-22; PLAN.md "Better than the competitors" #5) --------------------
+// /games/<id>/android/play: step by step from a game to a ready Play listing, which the owner finishes in their own
+// Play Console. Owner only; paid plans (Free: 403 plan_no_export); Android set up first (404 before POST
+// /projects/:id/android); 503 android_off without the toolchain. No credits and no AI call: the icon is cut by the API
+// from the launcher icon's own picture, the feature graphic and screenshots come from a headless capture of the game
+// (runner job `store`, about a minute), the texts are drafted by code from the game's name, public line (PITCH), genre
+// and NOTES.md "Controls". Nothing is uploaded to Google by us; no Google sign-in.
+
+/** The wizard's steps, in order. */
+export type PlayStepId = "account" | "key" | "aab" | "pictures" | "text" | "check" | "console";
+/** todo: not done yet; done; attention: was done, now needs a look (a failed check, an expired or older AAB, pictures of an older version). */
+export type PlayStepStatus = "todo" | "done" | "attention";
+
+export interface PlayStep {
+  id: PlayStepId;
+  status: PlayStepStatus;
+}
+
+/** The Play Console steps the wizard lists, in order (the site writes each one; the server counts them for "done").
+ * create: Create app (package name, name, language, Game, Free, email, declarations); privacy … declarations: Policy >
+ * App content; category: store settings (category, contact details); listing: the main store listing (texts, icon,
+ * feature graphic, screenshots); testing: a closed (or internal) testing track; upload: the release with the AAB;
+ * testers: the opt-in link and the 14 days (personal accounts made after 13 Nov 2023 only); production: apply for
+ * production, or the production release. */
+export type PlayConsoleStepId =
+  | "create" | "privacy" | "access" | "ads" | "rating" | "audience" | "data-safety" | "declarations"
+  | "category" | "listing" | "testing" | "upload" | "testers" | "production";
+
+/** Google Play's game categories (Play Console > Store settings > App category). */
+export type PlayCategory =
+  | "Action" | "Adventure" | "Arcade" | "Board" | "Card" | "Casino" | "Casual" | "Educational" | "Music" | "Puzzle"
+  | "Racing" | "Role Playing" | "Simulation" | "Sports" | "Strategy" | "Trivia" | "Word";
+
+/** What the owner told the wizard or ticked, saved per game (PATCH merges; every field may be null / empty). */
+export interface PlayProgress {
+  account: {
+    kind: "personal" | "organization" | null;
+    /** A personal account made after 13 November 2023 needs the closed test (12 testers, 14 days). null = not sure. */
+    madeAfterRule: boolean | null;
+    /** "I have a Play developer account and it is verified." */
+    ready: boolean;
+  };
+  /** The listing as the owner edited it; a null text is still the draft (which follows the game as it changes). */
+  listing: {
+    /** ≤ 30. */
+    title: string | null;
+    /** ≤ 80. */
+    short: string | null;
+    /** ≤ 4,000. */
+    full: string | null;
+    category: PlayCategory | null;
+    /** The contact email Play shows on the listing (the owner's, ≤ 254). */
+    email: string | null;
+    /** The developer name on the privacy policy (≤ 80). */
+    developer: string | null;
+    /** The privacy policy's address: https only, ≤ 500. */
+    privacyUrl: string | null;
+    /** Use the privacy page TypePlay hosts for this game (only when PlayState.privacyPage is not null). */
+    hostedPrivacy: boolean;
+  };
+  /** The screenshots picked for the listing, in order (PlayPicture.name of kind "shot"), 2-8; null = the default pick. */
+  shots: string[] | null;
+  /** The owner confirmed the suggested content-rating answers fit the game. */
+  ratingConfirmed: boolean;
+  /** The highest build number (versionCode) the owner says is on Play: the next AAB must be higher. */
+  uploadedVersionCode: number | null;
+  /** The closed test (accounts under the 12 / 14 rule): its first day (YYYY-MM-DD) and the testers opted in. */
+  closedTest: { startedOn: string | null; testers: number | null };
+  /** Play Console steps ticked. The step is done when every one that applies is ticked ("testers" applies only to a
+   * personal account made after 13 Nov 2023, or not sure). */
+  consoleDone: PlayConsoleStepId[];
+  updatedAt: string | null;
+}
+
+/** PATCH /projects/:id/play: any part of PlayProgress (objects merge one level deep; a field sent as null clears it). */
+export type UpdatePlayBody = {
+  account?: Partial<PlayProgress["account"]>;
+  listing?: Partial<PlayProgress["listing"]>;
+  shots?: string[] | null;
+  ratingConfirmed?: boolean;
+  uploadedVersionCode?: number | null;
+  closedTest?: Partial<PlayProgress["closedTest"]>;
+  /** The whole list of ticked Console steps (replaces the saved one). */
+  consoleDone?: PlayConsoleStepId[];
+};
+
+/** One store picture. GET /projects/:id/play/files/:name returns it (owner only). */
+export interface PlayPicture {
+  /** "icon.png", "feature.jpg", "shot-1.png" … */
+  name: string;
+  kind: "icon" | "feature" | "shot";
+  width: number;
+  height: number;
+  bytes: number;
+  format: "png" | "jpeg";
+  alpha: boolean;
+}
+
+/** The store pictures. The icon is there as soon as the game has a picture; the rest after a pictures job. */
+export interface PlayAssets {
+  /** none: never made; making: the capture runs; done; failed (failMessage says why, in one sentence). */
+  status: "none" | "making" | "done" | "failed";
+  /** The game version the feature graphic and screenshots were taken from. */
+  versionN: number | null;
+  orientation: "portrait" | "landscape" | null;
+  /** 512×512, 32-bit PNG, the same picture and crop as the app's launcher icon. */
+  icon: PlayPicture | null;
+  /** 1024×500, no alpha. */
+  feature: PlayPicture | null;
+  /** 1080×1920 (portrait) or 1920×1080 (landscape) captures of the game, the picked ones first. */
+  shots: PlayPicture[];
+  madeAt: string | null;
+  failMessage?: string;
+  /** Picture sets still allowed today for this game. */
+  leftToday: number;
+}
+
+/** The texts drafted by code (no AI): what the listing holds while the owner hasn't edited a field. */
+export interface PlayDraft {
+  title: string;
+  short: string;
+  full: string;
+  category: PlayCategory;
+  /** The privacy policy, filled in (app name, developer, email, date): to paste into any page, or TypePlay's page. */
+  privacy: string;
+}
+
+/** One suggested answer for Play's content-rating questionnaire (IARC), from the game's genre and tags. */
+export interface PlayRatingAnswer {
+  id: string;
+  question: string;
+  answer: string;
+  /** Why this answer, in a few words ("Your game is a shooter: the enemies are hit, with no blood"). */
+  why?: string;
+}
+
+export interface PlayRating {
+  answers: PlayRatingAnswer[];
+  /** What the rating will likely be, e.g. "PEGI 3, ESRB Everyone". */
+  likely: string;
+  /** "From the game's genre: Shooter". */
+  basis: string;
+}
+
+/** One line of the pre-upload check. */
+export interface PlayCheckItem {
+  id:
+    | "package" | "versionCode" | "targetSdk" | "permissions" | "size" | "arm64" | "pages16k" | "debuggable" | "signed"
+    | "icon" | "feature" | "shots" | "title" | "short" | "full" | "words" | "category" | "email" | "privacy" | "rating";
+  group: "file" | "listing" | "declarations";
+  /** ok; fail: Play would refuse it; warn: allowed, worth a look; todo: nothing to check yet (no AAB, no pictures). */
+  status: "ok" | "fail" | "warn" | "todo";
+  /** One plain sentence. */
+  text: string;
+  /** The step that fixes it. */
+  step?: PlayStepId;
+}
+
+/** GET /projects/:id/play: everything the wizard shows. */
+export interface PlayState {
+  app: AndroidApp;
+  key: AndroidKeyInfo | null;
+  /** The game's current version. */
+  currentVersion: number;
+  /** The newest AAB of the current version (any status), else null. */
+  aab: AndroidBuild | null;
+  /** The newest done AAB of an older version, when the current one has none (the wizard says "build it again"). */
+  olderAab: AndroidBuild | null;
+  steps: PlayStep[];
+  progress: PlayProgress;
+  draft: PlayDraft;
+  assets: PlayAssets;
+  rating: PlayRating;
+  checks: PlayCheckItem[];
+  /** https://play.google.com/apps/testing/<package>: the link testers open. */
+  testersLink: string;
+  /** The game's genre, for the wording. */
+  genre: Genre | null;
+  /** TypePlay's hosted privacy page for this game: null when this server offers none. `live`: on and shown at `url`. */
+  privacyPage: { url: string; live: boolean } | null;
+}
+
+/** GET /public/privacy/:projectId: what TypePlay's hosted privacy page for one Android game shows (no sign-in). */
+export interface PlayPrivacyPage {
+  appName: string;
+  packageName: string;
+  developer: string;
+  email: string;
+  /** The policy text, paragraphs split by a blank line (the same text as PlayDraft.privacy). */
+  text: string;
+  updatedAt: string;
+}
+
 // ---- The public gallery (2026-10-18; PLAN.md "Better than the competitors" #9) -------------------
 // typeplay.app/explore: the games their makers chose to show (shared, then "Show it in the gallery"),
 // not hidden by an admin, with a build. Nothing here needs a sign-in.
@@ -1092,6 +1285,27 @@ export interface FeedbackBody {
 // build of that game; the Android page refetches GET /projects/:id/android on it. ProjectSummary.status is
 // "exporting" while a build runs; chat, restore, download and delete answer 409 busy then.
 //
+// Added 2026-11-22 (the Google Play publish wizard; PLAN.md "Better than the competitors" #5; owner only, no credits):
+// GET    /projects/:id/play                      -> PlayState           (no side effects; 403 plan_no_export on Free, 403 owner_only
+//                                                                        for a member, 404 for anyone else or before Android setup,
+//                                                                        503 android_off)
+// PATCH  /projects/:id/play                      -> PlayState           (UpdatePlayBody; 400 bad_request naming the field)
+// POST   /projects/:id/play/pictures             -> PlayState           (202: the feature graphic and screenshots of the current
+//                                                                        version, a headless capture in the runner (~1 min); 409 busy
+//                                                                        (one at a time; not while the game is built or an Android
+//                                                                        build runs), 429 too_many (6 sets a day per game))
+// GET    /projects/:id/play/files/:name          -> image/png | image/jpeg (icon.png, feature.jpg, shot-N.png; owner only;
+//                                                                        Cache-Control: private, no-store; Vary: Authorization; nosniff)
+// GET    /projects/:id/play/listing.zip          -> application/zip     (the icon, the feature graphic, the picked screenshots, the
+//                                                                        texts as .txt and README.txt with the Play Console steps;
+//                                                                        owner only; never the key: that stays GET …/android/key)
+// GET    /public/privacy/:projectId              -> PlayPrivacyPage     (no sign-in; only while the owner has hostedPrivacy on and
+//                                                                        the server offers privacy pages (PLAY_PRIVACY_PAGES=1); 404
+//                                                                        otherwise; the site draws it at typeplay.app/privacy/<projectId>)
+// Progress: GET /projects/:id/events emits { type: "play" } when the pictures job starts, ends or fails; the wizard
+// refetches GET /projects/:id/play on it. While the pictures job runs the game is reserved like an Android build
+// (ProjectSummary.status "exporting"; chat, restore and delete answer 409 busy).
+//
 // Added 2026-10-23 (beta 1: the closed beta and feedback; PLAN.md package 6):
 // every signed-in route           403 invite_only while the closed beta is on (BETA_INVITE_ONLY) and the signed-in email
 //                                 isn't invited: GET /me included (the site shows its closed-beta screen); no user is made
@@ -1277,6 +1491,8 @@ export type RunEvent =
   | { type: "failed"; message: Message; project: ProjectSummary; credits?: CreditBalance }
   /** An Android build of this game changed status (2026-10-18). The game page ignores it; the Android page refetches its state. */
   | { type: "android"; build: AndroidBuild }
+  /** The Play wizard's pictures job of this game started, ended or failed (2026-11-22): the wizard refetches GET /projects/:id/play. */
+  | { type: "play" }
   /** Someone joined or left the game or was removed (pair developing, 2026-11-04): the page fetches the game again (and
    * the people list, if open). `invites`: only an invitation changed (made, renewed, taken back, declined): who is in is
    * the same, so only an open people list reads again. */
