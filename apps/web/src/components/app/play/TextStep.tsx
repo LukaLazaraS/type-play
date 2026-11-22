@@ -115,8 +115,9 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
       </div>
 
       <div className="ident__field playwiz__wide">
-        {/* Lines enough for all 80 letters on a 320px phone (tester r1 m8: one line showed about 35); still one line of
-            text for Play, so Enter and pasted line breaks become spaces. */}
+        {/* Lines enough for all 80 letters on a 320px phone (tester r1 m8: one line showed about 35), and room for all of
+            them at 200% text on a 280px one (about 600px); still one line of text for Play, so Enter and pasted line
+            breaks become spaces. */}
         <TextArea
           id="play-short"
           label={t.short.label}
@@ -124,7 +125,7 @@ export function TextStep({ state, save }: { state: PlayState; save: Save }) {
           value={short.text}
           maxLength={SHORT_MAX}
           rows={2}
-          grow={400}
+          grow={720}
           line={false}
           autoComplete="off"
           enterKeyHint="done"
