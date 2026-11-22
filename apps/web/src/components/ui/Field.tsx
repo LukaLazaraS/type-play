@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
 import { cx } from "./cx";
 import { ErrorLine } from "./ErrorLine";
 
@@ -131,6 +131,12 @@ function CountLine({ id, left, full }: { id: string; left: number; full: ReactNo
   );
 }
 
+/** A growing textarea's height: its words' height, up to `grow`, then it scrolls. */
+function fitHeight(el: HTMLTextAreaElement, grow: number) {
+  el.style.height = "auto";
+  el.style.height = `${Math.min(el.scrollHeight, grow)}px`;
+}
+
 /**
  * Words over more than one line (the idea, a change, a note): the Field box with a textarea that grows with its words up
  * to `grow` pixels, then scrolls. `count` shows the letters left near the limit; `action` sits in the box after the
@@ -160,10 +166,31 @@ export function TextArea({
   const own = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
     const el = own.current;
-    if (!el || !grow) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, grow)}px`;
+    if (el && grow) fitHeight(el, grow);
   }, [value, grow]);
+  // The words' height changes with the box's width too (a phone turned upright, a narrower window, a larger text
+  // setting) and when the web font arrives: measured again then, or the last lines hide behind a stale height. Only a
+  // width change counts, so setting the height doesn't call it again.
+  useEffect(() => {
+    const el = own.current;
+    if (!el || !grow) return;
+    let width = el.clientWidth;
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (el.clientWidth === width) return;
+            width = el.clientWidth;
+            fitHeight(el, grow);
+          });
+    ro?.observe(el);
+    let live = true;
+    void document.fonts?.ready.then(() => live && fitHeight(el, grow));
+    return () => {
+      live = false;
+      ro?.disconnect();
+    };
+  }, [grow]);
   const left = lettersLeft(count, value);
   const countId = left !== null ? `${id}-count` : undefined;
   return (
