@@ -304,12 +304,15 @@ export function Stage({
   const [restarting, setRestarting] = useState(false);
   if (tune.param !== tried) {
     setTried(tune.param);
-    setRestarting(true);
-    setTouched(false); // a restarted game hasn't been played yet: a new version may load in it by itself
-    // A version waiting behind the update bar: the numbers are the current version's, so it plays that one now.
-    if (waitingVersion != null) {
-      setShown(project.buildId);
-      setLater(null);
+    // Numbers brought back from the browser at load go into the frame as it is: played when the game starts.
+    if (!tune.fromStore) {
+      setRestarting(true);
+      setTouched(false); // a restarted game hasn't been played yet: a new version may load in it by itself
+      // A version waiting behind the update bar: the numbers are the current version's, so it plays that one now.
+      if (waitingVersion != null) {
+        setShown(project.buildId);
+        setLater(null);
+      }
     }
   }
   // Numbers tried before Play start the game where it is (never full screen: the panel stays in view).

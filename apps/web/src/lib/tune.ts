@@ -50,3 +50,39 @@ export const charsOf = (t: Pick<Tunable, "min" | "max" | "step">) => Math.max(fo
 
 /** The numbers being tried, for the game frame's `tune` (play.html): only the ones that differ from what the game plays. */
 export const tuneParam = (values: Record<string, number>) => (Object.keys(values).length ? JSON.stringify(values) : undefined);
+
+/**
+ * Numbers tried and not kept wait in this browser (2026-11-22: a reload or a visit elsewhere lost them), as the site's other
+ * drafts do (the idea on Create, Feedback's words): per player and game, stamped with the version and build they were tried
+ * on, and given back only on that one (`readTried`). Nothing kept (Keep, Undo, every number back): the entry goes.
+ */
+export const triedKey = (userId: string, projectId: string) => `typeplay.tune.${userId}.${projectId}`;
+const NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** The numbers kept under `key` for this version (`stamp`), checked as play.html checks them; else null. */
+export function readTried(key: string, stamp: string): Record<string, number> | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null") as { stamp?: unknown; values?: unknown } | null;
+    if (!saved || saved.stamp !== stamp || !saved.values || typeof saved.values !== "object" || Array.isArray(saved.values)) return null;
+    const entries = Object.entries(saved.values as Record<string, unknown>);
+    if (!entries.length || entries.length > 12) return null;
+    const values: Record<string, number> = {};
+    for (const [name, x] of entries) {
+      if (!NAME.test(name) || typeof x !== "number" || !Number.isFinite(x)) return null;
+      values[name] = x;
+    }
+    return values;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the numbers being tried under `key` for this version, or forgets them when there are none. */
+export function keepTried(key: string, stamp: string, values: Record<string, number>) {
+  try {
+    if (Object.keys(values).length) localStorage.setItem(key, JSON.stringify({ stamp, values }));
+    else localStorage.removeItem(key);
+  } catch {
+    /* private mode or full: the numbers stay only while the page is open */
+  }
+}

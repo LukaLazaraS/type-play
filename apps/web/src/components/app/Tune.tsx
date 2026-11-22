@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { ArrowCounterClockwise, ChatCircleText, X } from "@phosphor-icons/react";
 import type { Project, Tunable, TuningView } from "@typeplay/shared";
 import { Button } from "@/components/ui/Button";
@@ -14,7 +14,8 @@ import { Slider } from "@/components/ui/Slider";
 import { TextButton } from "@/components/ui/TextButton";
 import { tune as t } from "@/content/app";
 import { api, ApiFailure } from "@/lib/api";
-import { charsOf, clampValue, formatValue, sayNumber, tuneParam, unitWords, valueText, withUnit } from "@/lib/tune";
+import { useSession } from "@/lib/session";
+import { charsOf, clampValue, formatValue, keepTried, readTried, sayNumber, triedKey, tuneParam, unitWords, valueText, withUnit } from "@/lib/tune";
 
 type Values = Record<string, number>;
 type Loaded = { status: "loading" } | { status: "failed"; message: string; busy: boolean } | { status: "ready"; view: TuningView };
@@ -73,6 +74,33 @@ export function useTune(project: Project, open: boolean, onProject: (p: Project)
   // A view the Keep's answer already brought: its key isn't asked again.
   const known = useRef<string | null>(null);
 
+  // Numbers tried and not kept wait in this browser (lib/tune.ts `keepTried`): once the player and the version are known,
+  // the ones tried on this version come back, in the panel and in the game frame (they play when the game starts; nothing
+  // restarts by itself). Then every change of them is written there; Keep and Undo leave none, so the entry goes.
+  const session = useSession();
+  const userId = session.status === "in" ? (session.me?.id ?? null) : null;
+  const store = userId ? triedKey(userId, project.id) : null;
+  const stamp = project.buildId && project.currentVersion !== null ? `${project.currentVersion}/${project.buildId}` : null;
+  const [restored, setRestored] = useState(false);
+  const [fromStore, setFromStore] = useState(false);
+  if (!restored && store && stamp) {
+    setRestored(true);
+    const saved = readTried(store, stamp);
+    if (saved) {
+      setOpened(true); // their ranges are read, so a new version fits them as it fits any numbers being tried
+      setDraftState(saved);
+      setApplied(saved);
+      setFromStore(true);
+    }
+  }
+  // The handlers read the numbers shown from the ref (put() sets both); a restore sets only the state.
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  useEffect(() => {
+    if (restored && store && stamp) keepTried(store, stamp, draft);
+  }, [restored, store, stamp, draft]);
+
   const put = (next: Values) => {
     draftRef.current = next;
     setDraftState(next);
@@ -130,6 +158,7 @@ export function useTune(project: Project, open: boolean, onProject: (p: Project)
     setKept(null);
     setError(null);
     setDropped(false);
+    setFromStore(false);
   };
   /** A move of the slider: shown at once; the game restarts once it is let go. */
   const set = (name: string, x: number) => {
@@ -164,6 +193,7 @@ export function useTune(project: Project, open: boolean, onProject: (p: Project)
     if (!Object.keys(values).length || saving) return;
     setSaving(true);
     setError(null);
+    setFromStore(false);
     try {
       const r = await api.tuning.keep(project.id, values);
       const k = r.project.buildId ? keyOf(r.project, round) : null;
@@ -192,6 +222,8 @@ export function useTune(project: Project, open: boolean, onProject: (p: Project)
     draft,
     /** For the game frame: the numbers to play that differ from the kept ones (play.html `tune`), or undefined. */
     param: tuneParam(applied),
+    /** `param` is the numbers brought back from this browser at load: the frame plays them, without a restart of its own. */
+    fromStore,
     unkept: Object.keys(draft).length > 0,
     saving,
     error,
