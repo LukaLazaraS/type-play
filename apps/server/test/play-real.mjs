@@ -11,7 +11,7 @@
 // end (--keep leaves it).
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { freePort } from "../../../scripts/test-run.mjs";
@@ -72,6 +72,59 @@ const child = spawn(process.execPath, ["dist/main.js"], {
 let output = "";
 child.stdout.on("data", (d) => (output = (output + d).slice(-20000)));
 child.stderr.on("data", (d) => (output = (output + d).slice(-20000)));
+/**
+ * The CPU seconds the pictures job's processes used (Windows): the API's process tree sampled each second (Win32_Process
+ * kernel + user time), each process at the most it was seen with, the API's own share counted from the job's start. A
+ * process's last second before it ends is missed, so this is a slight undercount.
+ */
+function cpuSampler(rootPid) {
+  const seen = new Map();
+  let apiAtStart = null;
+  let apiNow = 0;
+  let running = true;
+  const sample = () =>
+    new Promise((resolveP) => {
+      const ps = spawn("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,KernelModeTime,UserModeTime | ConvertTo-Json -Compress"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+      let out = "";
+      ps.stdout.on("data", (d) => (out += d));
+      ps.on("close", () => {
+        try {
+          const all = JSON.parse(out);
+          const kids = new Map();
+          for (const p of all) kids.set(p.ParentProcessId, [...(kids.get(p.ParentProcessId) ?? []), p]);
+          const byId = new Map(all.map((p) => [p.ProcessId, p]));
+          const api = byId.get(rootPid);
+          if (api) {
+            apiNow = (api.KernelModeTime + api.UserModeTime) / 1e7;
+            apiAtStart ??= apiNow;
+          }
+          const walk = (pid) => {
+            for (const k of kids.get(pid) ?? []) {
+              seen.set(k.ProcessId, Math.max(seen.get(k.ProcessId) ?? 0, (k.KernelModeTime + k.UserModeTime) / 1e7));
+              walk(k.ProcessId);
+            }
+          };
+          walk(rootPid);
+        } catch {
+          // a sample lost
+        }
+        resolveP();
+      });
+    });
+  const loop = (async () => {
+    while (running) {
+      await sample();
+      await sleep(1000);
+    }
+    await sample();
+  })();
+  return async () => {
+    running = false;
+    await loop;
+    const children = [...seen.values()].reduce((a, b) => a + b, 0);
+    return { children: Math.round(children * 10) / 10, api: Math.round((apiNow - (apiAtStart ?? apiNow)) * 10) / 10, processes: seen.size };
+  };
+}
 const stop = () => {
   if (child.exitCode !== null) return;
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
@@ -110,6 +163,7 @@ try {
   summary.draft = before.draft;
   summary.rating = before.rating.likely;
   console.log("the pictures job (real)");
+  const cpu = process.platform === "win32" ? cpuSampler(child.pid) : null;
   const t0 = Date.now();
   const go = await api("POST", `/projects/${projectId}/play/pictures`);
   if (!ok(go.status === 202, `POST pictures: ${go.status} ${go.body?.message ?? ""}`)) throw new Error(JSON.stringify(go.body));
@@ -121,7 +175,15 @@ try {
     await sleep(1000);
   }
   summary.seconds = Math.round((Date.now() - t0) / 100) / 10;
+  if (cpu) summary.cpuSeconds = await cpu();
   ok(s.assets.status === "done", `the pictures: ${s.assets.status} in ${summary.seconds} s${s.assets.failMessage ? ` (${s.assets.failMessage})` : ""}`);
+  if (s.assets.status !== "done") {
+    // The job's own log (data/logs/play-<game>-<set>.log), copied before the game's delete takes it.
+    for (const f of readdirSync(join(DATA, "logs")).filter((x) => x.startsWith(`play-${projectId}-`))) {
+      copyFileSync(join(DATA, "logs", f), join(OUT, f));
+      console.log(readFileSync(join(DATA, "logs", f), "utf8").slice(-3000));
+    }
+  }
   const [W, H] = project.orientation === "portrait" ? [1080, 1920] : [1920, 1080];
   summary.assets = s.assets;
   if (s.assets.status === "done") {
@@ -143,7 +205,7 @@ try {
   }
   const usage = /play \S+ \S+ done: .*\((\d+) ms capture\)/.exec(output);
   if (usage) summary.captureMs = Number(usage[1]);
-  console.log(`    the job: ${summary.seconds} s in all (capture ${summary.captureMs ?? "?"} ms); pictures stored: ${Math.round((summary.storedBytes ?? 0) / 1024)} KB`);
+  console.log(`    the job: ${summary.seconds} s in all (capture ${summary.captureMs ?? "?"} ms); CPU ${summary.cpuSeconds ? `${summary.cpuSeconds.children} s in ${summary.cpuSeconds.processes} processes + ${summary.cpuSeconds.api} s in the API` : "not measured"}; pictures stored: ${Math.round((summary.storedBytes ?? 0) / 1024)} KB`);
 } catch (e) {
   failures++;
   console.error(`  FAIL ${e.message}`);
