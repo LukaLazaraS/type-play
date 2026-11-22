@@ -6842,6 +6842,15 @@ body:has(main.explore) > .ground-band {
   border-radius: 999px;
   background: var(--hot);
 }
+/* A small phone (under 360px) or one held sideways, with the panel open (2026-11-22: the game was 83x148 at 280px): the
+   game's bar and its status line while it has nothing to say make way, as an editor's own bar replaces the page's while
+   a tool is open. The panel's head closes it (its x), and the bar comes back with the pill. */
+@media (max-width: 359px), (max-height: 500px) {
+  .stage:has(> .stage__split[data-tune]) > .stage__bar,
+  .stage:has(> .stage__split[data-tune]) > .stage__busy:not(:has(.stage__live > *)) {
+    display: none;
+  }
+}
 
 /* The game's screen and the panel: one grid, measured as a box of its own, so the panel goes beside the game when the
    room is wider than tall and under it when it is upright (or under 640px wide). The screen keeps its place either way,
@@ -6893,6 +6902,16 @@ body:has(main.explore) > .ground-band {
     margin: 10px 16px 0;
   }
   .stage__split[data-tune] > .versions {
+    display: none;
+  }
+}
+/* A narrow room (a phone under 360px; 200% text): the game and the panel share it half and half, the panel scrolling (the
+   game was a 83x148 thumbnail at 280px); the lead goes, as in a short room, so the first number shows above Keep. */
+@container tunesplit (max-width: 20em) {
+  .tune {
+    max-height: 50cqh;
+  }
+  .tune__lead {
     display: none;
   }
 }
