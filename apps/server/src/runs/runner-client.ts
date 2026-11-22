@@ -9,7 +9,7 @@ import { request, type ClientRequest } from "node:http";
 import { config } from "../env.js";
 import { readLines } from "./lines.js";
 
-export type RunnerKind = "agent" | "export" | "android" | "git" | "remove" | "tune";
+export type RunnerKind = "agent" | "export" | "android" | "git" | "remove" | "tune" | "store";
 
 export interface RunnerJob {
   kind: RunnerKind;
@@ -18,7 +18,7 @@ export interface RunnerJob {
   args?: string[];
   /** Only the agent's ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY (a run token) and AGENT_AUTH pass. */
   env?: Record<string, string>;
-  /** Android jobs: the launcher icon's picture, base64, at most 1 MB (written into the job's home). */
+  /** Android and store jobs: the launcher icon's picture (store: the 512 store icon), base64, at most 1 MB (written into the job's home). */
   files?: Record<string, string>;
   /** Agent jobs: the pictures the player's message carries, by attachment id and format, in their order. The runner
    * copies them from <DATA_DIR>/attachments into the job's home and passes run.mjs --images (2026-11-04). */

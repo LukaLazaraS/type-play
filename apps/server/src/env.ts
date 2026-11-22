@@ -161,6 +161,19 @@ export const config = {
      * Refused in production. */
     allowLocal: env.PUSH_ALLOW_LOCAL === "1",
   },
+  /**
+   * The Google Play publish wizard (apps/server/README.md "The Google Play publish wizard"; 2026-11-22). Its routes go with
+   * Android export (same guards); PLAY_PRIVACY_PAGES=1 also serves TypePlay's hosted privacy page per game
+   * (GET /public/privacy/:projectId, the site's /privacy/<projectId>): off unless set (live: waits for Luka's yes, Q10),
+   * set in the committed .env.development and .env.autotest.
+   */
+  play: {
+    privacyPages: env.PLAY_PRIVACY_PAGES === "1",
+    /** A pictures job (Godot import + web export + the capture) is stopped after this long. */
+    timeoutMin: num(env.PLAY_PICTURES_TIMEOUT_MIN, 6),
+  },
+  /** The site's public address (the hosted privacy page's URL): SITE_URL, else https://typeplay.app live and the local site here. */
+  siteUrl: (env.SITE_URL || (env.NODE_ENV === "production" ? "https://typeplay.app" : "http://localhost:3000")).replace(/\/+$/, ""),
   /** The API's public address, for links handed to phones (POST …/android/builds/:bid/link). */
   publicUrl: (env.API_PUBLIC_URL || `http://127.0.0.1:${num(env.PORT, 3002)}`).replace(/\/+$/, ""),
   /** Read the visitor's address from Cloudflare's CF-Connecting-IP (for the in-memory limits on plays and reports,

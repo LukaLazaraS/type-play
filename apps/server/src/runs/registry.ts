@@ -73,7 +73,8 @@ export interface QueuedEntry {
  */
 type Purpose = "run" | "queue" | "restore" | "delete" | "export" | "tune";
 /** What a starting build will be, for the rough waits of the builds behind it; `senderId`: who asked for it. */
-type Reservation = { purpose: Purpose; userId: string | null; senderId?: string; kind?: RunKind; model?: ModelChoice; effort?: Effort };
+/** `busy`: what a request that finds the project held is told (the Play wizard's pictures job holds it as an export). */
+type Reservation = { purpose: Purpose; userId: string | null; senderId?: string; kind?: RunKind; model?: ModelChoice; effort?: Effort; busy?: string };
 
 /** An Android build holds two builders for about this long (an APK under a minute, an AAB 2 to 4). */
 const EXPORT_MS = 3 * 60_000;
@@ -125,7 +126,7 @@ export class RunRegistry {
       throw new ApiException(409, "busy", "This game's numbers are being saved right now. Try again in a moment.");
     }
     if (this.reserved.get(projectId)?.purpose === "export") {
-      throw new ApiException(409, "busy", "This game is being built for Android right now (a few minutes). Chat again when it's done.");
+      throw new ApiException(409, "busy", this.reserved.get(projectId)?.busy ?? "This game is being built for Android right now (a few minutes). Chat again when it's done.");
     }
     if (this.queued.has(projectId) || this.reserved.get(projectId)?.purpose === "queue") {
       throw new ApiException(409, "busy", "This game's last change is waiting for its turn to be built. Wait for it, or stop it.");
@@ -165,9 +166,9 @@ export class RunRegistry {
 
   /** Claims the project for a restore, its deletion, an Android build or a save of its numbers (the Tune panel); throws
    * 409 busy. Call the returned release when done. */
-  reserve(projectId: string, purpose: "restore" | "delete" | "export" | "tune"): () => void {
+  reserve(projectId: string, purpose: "restore" | "delete" | "export" | "tune", busy?: string): () => void {
     this.assertIdle(projectId);
-    const mine: Reservation = { purpose, userId: null };
+    const mine: Reservation = { purpose, userId: null, ...(busy ? { busy } : {}) };
     this.reserved.set(projectId, mine);
     return () => this.release(projectId, mine);
   }

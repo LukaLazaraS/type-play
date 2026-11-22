@@ -490,8 +490,9 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
-  /** The launcher icon's source: the user's PNG, else the version's poster (the game folder's, then the published one). */
-  private iconFor(app: AndroidApp, dir: string, buildId: string): { png: Buffer; kind: "poster" | "own" } | null {
+  /** The launcher icon's source: the user's PNG, else the version's poster (the game folder's, then the published one). Also the
+   * Play wizard's store icon source (play/play.service.ts). */
+  iconFor(app: AndroidApp, dir: string, buildId: string): { png: Buffer; kind: "poster" | "own" } | null {
     if (app.iconPng && pngInfo(Buffer.from(app.iconPng))) return { png: Buffer.from(app.iconPng), kind: "own" };
     for (const file of [() => readGameFile(dir, "export/screenshot-start.png", 8 << 20), () => readFileSync(join(config.gamesBuildsDir, buildId, "poster.png"))]) {
       try {

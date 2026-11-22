@@ -8,6 +8,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import type { Effort, Genre, ModelChoice, PlanId, Platform, Project as ProjectView } from "@typeplay/shared";
 import { AccessService, ownerOnly, payerOf, PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
+import { PlayService } from "../play/play.service.js";
 import { removeGameAssets } from "../assets/store.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
@@ -111,6 +112,7 @@ export class ProjectsService {
     private readonly views: ProjectViews,
     private readonly credits: CreditsService,
     private readonly android: AndroidService,
+    private readonly play: PlayService,
     private readonly attachments: AttachmentsService,
     private readonly access: AccessService,
   ) {}
@@ -445,10 +447,12 @@ export class ProjectsService {
     await this.queue.cancel(id); // a build waiting in line leaves it
     await this.runs.cancel(id); // waits until the folder is back at its last version
     await this.android.cancelAll(id); // an Android build going or queued: stopped (it holds the project while it runs)
+    await this.play.cancel(id); // a store pictures job going: stopped (it holds the project too)
     const release = this.registry.reserve(id, "delete");
     try {
       const versions = await this.prisma.version.findMany({ where: { projectId: id }, select: { buildId: true } });
       const androidFiles = this.android.removeProject(id); // reads the rows before they cascade away
+      const playFiles = await this.play.pathsOf(id); // the Play wizard's pictures (their store paths), the same
       const pictures = await this.attachments.ofGame(id); // the same: its messages' pictures, whose files go after the rows
       await this.prisma.project.delete({ where: { id } });
       // After the rows: if a step below fails, what is left is files nobody can reach, never a game without files.
@@ -456,15 +460,16 @@ export class ProjectsService {
       removeGameAssets(id); // its asset lists and their files (the Assets tab)
       await removeFolder(projectDir(id)).catch((e) => this.log.error(`remove folder ${id}: ${e}`));
       await androidFiles;
+      await this.play.removeFiles(id, playFiles);
       for (const buildId of new Set(versions.map((v) => v.buildId))) {
         // Only this game's own builds (<id>-v<n>), never a demo build a test pointed at.
         if (buildId.startsWith(`${id}-v`)) await unpublishBuild(buildId).catch((e) => this.log.error(`unpublish ${buildId}: ${e}`));
       }
       const logs = join(config.dataDir, "logs");
-      // The run logs (<id>-…) and the Android build logs (android-<id>-a<n>.log).
+      // The run logs (<id>-…), the Android build logs (android-<id>-a<n>.log) and the pictures jobs' (play-<id>-<setId>.log).
       if (existsSync(logs)) {
         for (const f of readdirSync(logs)) {
-          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`)) rmSync(join(logs, f), { force: true });
+          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`) || f.startsWith(`play-${id}-`)) rmSync(join(logs, f), { force: true });
         }
       }
     } finally {

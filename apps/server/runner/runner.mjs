@@ -9,6 +9,9 @@
 //   tune    the Tune panel's save: packages/agent/tools/tuning.mjs apply --values <json> in the game folder (writes
 //           tuning.json and NOTES.md, commits "Tuned: …"; its git is the agent's .git, so as the job's user). The API
 //           runs an `export` job after it.
+//   store   the Google Play wizard's store pictures (2026-11-22): one commit's committed files exported for the web in a
+//           scratch copy, captured headless by packages/agent/tools/store-shots.mjs (feature graphic + screenshots), copied
+//           into the game's gdignored export/store/<setId>/, which the API reads and removes. Shares the Android jobs' turn.
 //   remove  delete the game folder
 // An agent job may name the pictures the player's message carries (by attachment id): they are copied from the API's
 // own folder into the job's home, like the prompt file (2026-11-04).
@@ -43,7 +46,7 @@ const AGENT = env.AGENT_SCRIPT || '/app/packages/agent/run.mjs';
 const GODOT = env.GODOT_EXE || '/opt/godot/godot';
 const TEMPLATES = env.GODOT_TEMPLATES || '/opt/godot/export_templates';
 const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm'];
-const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000 };
+const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
 /** Android jobs at once (a Gradle JVM each; the API counts one as two run slots): MAX_ANDROID_JOBS. */
 const MAX_ANDROID = Number(env.MAX_ANDROID_JOBS || 1);
 /** The Android toolchain the job sees (deploy/api/Dockerfile); the API passes nothing of it. */
@@ -58,6 +61,9 @@ const PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'android-prepare.m
 const EXIT_CHECK = join(dirname(AGENT), 'tools', 'exit-check.mjs');
 /** The Tune panel's save (a `tune` job): the one place tuning.json's rules live. */
 const TUNING = join(dirname(AGENT), 'tools', 'tuning.mjs');
+/** The store pictures' capture (a `store` job): the game's web export in the hidden browser, at Play's sizes. */
+const STORE_SHOTS = join(dirname(AGENT), 'tools', 'store-shots.mjs');
+const GENRES = ['runner', 'platformer', 'puzzle', 'racer', 'shooter', 'towerdefence', 'arcade', 'adventure'];
 /** A tune job's numbers, as tools/tuning.mjs takes them: at most 12, each name lower_case (a letter first, ≤ 32). */
 const TUNE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const TUNE_MAX = 12;
@@ -336,19 +342,7 @@ function plan(job, dir, uid, home) {
   if (job.kind === 'android') {
     if (!git) throw new JobError('no game in this project');
     const a = androidArgs(args);
-    // The icon the API passed (the poster or the user's PNG): into the home, the job user's, before the chown.
-    const files = job.files && typeof job.files === 'object' ? Object.entries(job.files) : [];
-    if (files.length > 1) throw new JobError('at most one file');
-    let icon = '';
-    for (const [name, b64] of files) {
-      if (name !== 'icon.png' || typeof b64 !== 'string') throw new JobError('bad file');
-      const bytes = Buffer.from(b64, 'base64');
-      if (bytes.length > MAX_FILE) throw new JobError('file too big');
-      mkdirSync(join(home, 'in'));
-      icon = join(home, 'in', 'icon.png');
-      writeFileSync(icon, bytes, { mode: 0o600 });
-      chownTree(join(home, 'in'), uid, uid);
-    }
+    const icon = takeIcon(job, home, uid);
     chownTree(dir, uid, uid);
     const build = join(home, 'build');
     const game = join(build, 'game');
@@ -366,6 +360,24 @@ function plan(job, dir, uid, home) {
     // The unsigned file goes into the game's gdignored export/ folder, where the API reads it (readGameFile) and removes it.
     const deliver = { cmd: '/bin/sh', args: ['-c', `mkdir -p "${dir}/export/android" && cp "${out}" "${dir}/export/android/unsigned-${a.buildId}.${a.format}"`], cwd: dir };
     return [archive, prepare, godot('--import'), closeCheck, godot(...exportFlags, '--export-release', 'Android', out), deliver];
+  }
+  if (job.kind === 'store') {
+    if (!git) throw new JobError('no game in this project');
+    const a = storeArgs(args);
+    const icon = takeIcon(job, home, uid);
+    chownTree(dir, uid, uid);
+    const build = join(home, 'build');
+    const game = join(build, 'game');
+    const out = join(build, 'out');
+    const godot = (...x) => ({ cmd: GODOT, args: ['--headless', '--path', game, ...x], cwd: game });
+    // Committed files only, as for Android; then the export folder Godot writes into, gdignored.
+    const archive = { cmd: '/bin/sh', args: ['-c', `mkdir -p "$HOME/build/game" "$HOME/build/out" && git -c safe.directory='*' -C "${dir}" archive --format=tar ${a.commit} | tar -x -C "$HOME/build/game" && mkdir -p "$HOME/build/game/export/web" && : > "$HOME/build/game/export/.gdignore"`], cwd: dir };
+    const shots = { cmd: process.execPath, args: [STORE_SHOTS, '--web', join(game, 'export', 'web'), '--out', out, '--orientation', a.orientation, '--name', a.name,
+      ...(icon ? ['--icon', icon] : []), ...(a.genre ? ['--genre', a.genre] : [])], cwd: build };
+    // The pictures go into the game's gdignored export/store/<setId>/, where the API reads them (readGameFile) and removes them.
+    const target = `${dir}/export/store/${a.buildId}`;
+    const deliver = { cmd: '/bin/sh', args: ['-c', `rm -rf "${target}" && mkdir -p "${target}" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${out}"/shot-*.png "${out}"/feature.* "${target}/"`], cwd: dir };
+    return [archive, godot('--import'), godot('--export-release', 'Web', join(game, 'export', 'web', 'index.html')), shots, deliver];
   }
   if (job.kind === 'git') {
     if (!GIT_COMMANDS.has(args[0])) throw new JobError(`git ${args[0]} is not allowed`);
@@ -431,6 +443,48 @@ function takeImages(list, home, uid) {
   }
   chownTree(dir, uid, uid);
   return n ? dir : null;
+}
+
+/** The icon the API passed (an Android job's poster or user PNG; a store job's 512 store icon): at most one file, named
+ * icon.png, at most 1 MB, into the home, the job user's, before the chown. '' when there is none. */
+function takeIcon(job, home, uid) {
+  const files = job.files && typeof job.files === 'object' ? Object.entries(job.files) : [];
+  if (files.length > 1) throw new JobError('at most one file');
+  let icon = '';
+  for (const [name, b64] of files) {
+    if (name !== 'icon.png' || typeof b64 !== 'string') throw new JobError('bad file');
+    const bytes = Buffer.from(b64, 'base64');
+    if (bytes.length > MAX_FILE) throw new JobError('file too big');
+    mkdirSync(join(home, 'in'));
+    icon = join(home, 'in', 'icon.png');
+    writeFileSync(icon, bytes, { mode: 0o600 });
+    chownTree(join(home, 'in'), uid, uid);
+  }
+  return icon;
+}
+
+/**
+ * A store job's flags (facts.md "Runner job store"), each checked like the Android job's, and nothing else: --commit
+ * <40 hex>, --orientation portrait|landscape, --name <the app name, 1-30, no control characters, not a flag>, --build-id
+ * <the set id>, optionally --genre <a genre>. Every value reaches the tools as its own argument, never through a shell,
+ * except the commit and the set id, whose patterns leave nothing a shell would read.
+ */
+function storeArgs(args) {
+  const allowed = ['--commit', '--orientation', '--name', '--build-id', '--genre'];
+  if (args.length % 2 || args.length > 10) throw new JobError('bad store args');
+  const a = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const k = args[i];
+    if (!allowed.includes(k) || Object.hasOwn(a, k.slice(2))) throw new JobError('bad store args');
+    a[k.slice(2)] = args[i + 1];
+  }
+  if (!/^[0-9a-f]{40}$/.test(a.commit ?? '')) throw new JobError('bad commit');
+  if (a.orientation !== 'portrait' && a.orientation !== 'landscape') throw new JobError('bad orientation');
+  const name = a.name ?? '';
+  if (!name.trim() || [...name].length > 30 || /[\p{Cc}\p{Cf}]/u.test(name) || name.startsWith('-')) throw new JobError('bad app name');
+  if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(a['build-id'] ?? '')) throw new JobError('bad build id');
+  if (a.genre !== undefined && !GENRES.includes(a.genre)) throw new JobError('bad genre');
+  return { commit: a.commit, orientation: a.orientation, name, buildId: a['build-id'], genre: a.genre ?? '' };
 }
 
 /** The Android job's flags, each checked: nothing from them reaches a shell unchecked. */
@@ -503,7 +557,8 @@ async function runJob(job, req, res) {
   let stop = null;
   res.on('close', () => { gone = true; stop?.(); });
   const unlock = await lockProject(project);
-  if (job.kind === 'android') await acquireAndroid();
+  // A store job (Godot + the hidden browser) takes the Android jobs' turn: one heavy export at a time.
+  if (job.kind === 'android' || job.kind === 'store') await acquireAndroid();
   const slot = await acquire();
   const uid = uidOf(slot);
   const home = join(HOMES, `slot${slot}`);
@@ -556,7 +611,7 @@ async function runJob(job, req, res) {
     rmSync(home, { recursive: true, force: true });
     if (clean) releaseSlot(slot);
     else retireSlot(slot);
-    if (job.kind === 'android') releaseAndroid();
+    if (job.kind === 'android' || job.kind === 'store') releaseAndroid();
     unlock();
     if (refusal) answer(res, ...refusal);
     else if (exit) { send(exit); res.end(); }

@@ -370,9 +370,10 @@ async function apiSetup() {
   log("API server ready: next `node deploy/deploy.mjs api-assets` (once) and `node deploy/deploy.mjs api`");
 }
 
-// The private bucket for signed Android builds: no custom domain (presigned links only), objects
-// deleted 30 days after they are written (the API's hourly sweep expires them first; this is the
-// backstop). Safe to re-run. Until it exists, api/compose.yaml keeps ANDROID_STORE=folder (/data/android).
+// The private bucket for signed Android builds: no custom domain (presigned links only), objects under android/
+// deleted 30 days after they are written (the API's hourly sweep expires them first; this is the backstop; the Play
+// wizard's store pictures under play/ stay until the next set replaces them or the game is deleted:
+// apps/server/README.md). Safe to re-run. Until it exists, api/compose.yaml keeps ANDROID_STORE=folder (/data/android).
 async function exportsBucket() {
   const base = `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/r2/buckets`;
   if (!(await cloudflare("GET", `${base}/${EXPORTS_BUCKET}`, undefined, { allow404: true }))) {
@@ -380,7 +381,7 @@ async function exportsBucket() {
     await cloudflare("POST", base, { name: EXPORTS_BUCKET, locationHint: "weur" });
   }
   await cloudflare("PUT", `${base}/${EXPORTS_BUCKET}/lifecycle`, {
-    rules: [{ id: "expire-builds", enabled: true, conditions: { prefix: "" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: EXPORTS_DAYS * 86400 } } }],
+    rules: [{ id: "expire-builds", enabled: true, conditions: { prefix: "android/" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: EXPORTS_DAYS * 86400 } } }],
   });
   log(`R2: ${EXPORTS_BUCKET} (private, objects deleted after ${EXPORTS_DAYS} days); set ANDROID_STORE: r2 in deploy/api/compose.yaml to use it`);
 }

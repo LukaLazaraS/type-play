@@ -32,6 +32,8 @@ import { MembersController } from "./members/members.controller.js";
 import { MembersService } from "./members/members.service.js";
 import { NotifyController } from "./notify/notify.controller.js";
 import { PushService } from "./notify/push.service.js";
+import { PlayController } from "./play/play.controller.js";
+import { PlayService } from "./play/play.service.js";
 import { PrismaService } from "./prisma.js";
 import { ProjectsController } from "./projects/projects.controller.js";
 import { ProjectsService } from "./projects/projects.service.js";
@@ -54,6 +56,7 @@ import { RunsService } from "./runs/runs.service.js";
     WebhooksController,
     BillingController,
     AndroidController,
+    PlayController,
     FeedbackController,
     BetaCodeController,
     WaitlistController,
@@ -83,6 +86,7 @@ import { RunsService } from "./runs/runs.service.js";
     RunsService,
     BuildQueue,
     AndroidService,
+    PlayService,
     ProjectsService,
     TuningService,
     MembersService,
