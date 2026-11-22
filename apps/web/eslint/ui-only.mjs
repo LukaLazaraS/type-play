@@ -60,6 +60,11 @@ const OWNED = [
   [/^viewer(__[a-z-]+)?$/, "PictureViewer"],
   [/^slider(__[a-z-]+)?$/, "Slider"],
   [/^numberbox(__[a-z-]+)?$/, "NumberBox"],
+  [/^copy(__[a-z-]+)?$/, "CopyButton"],
+  [/^steplist(__[a-z-]+)?$/, "StepList"],
+  [/^checks(__[a-z-]+)?$/, "CheckLines"],
+  [/^picture(--[a-z-]+|__[a-z-]+)?$/, "Picture"],
+  [/^picktile(__[a-z-]+)?$/, "PickTile"],
 ];
 const ownerOf = (cls) => OWNED.find(([re]) => re.test(cls))?.[1] ?? null;
 

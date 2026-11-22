@@ -4247,7 +4247,7 @@ body:has(main.play-gone) > .ground-band {
   }
 }
 
-/* ---- Android export (2026-10-18): the pill, setup, the hub, the builds, the Play checklist ---- */
+/* ---- Android export (2026-10-18): the pill, setup, the hub, the builds (the Play wizard has its own section below) ---- */
 
 /* Between the phone's tab layout and a wide desktop, the stage bar's five pills keep their icons only
    (the words stay for screen readers), as they do under 600px, so the game's name keeps its room. The same when
@@ -4777,74 +4777,6 @@ body:has(main.play-gone) > .ground-band {
   background: var(--hot);
 }
 
-/* The Google Play checklist: numbered steps, read once, folded after the first visit. */
-.droid__play-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  align-self: stretch;
-}
-.playlist {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  align-self: stretch;
-  margin: 0;
-  padding-left: 28px;
-  max-width: 68ch;
-}
-.playlist__step {
-  padding-left: 6px;
-}
-.playlist__step::marker {
-  font-family: var(--font-figures);
-  font-size: 12px;
-  color: var(--on-paper-muted);
-}
-.playlist__step h3 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-.playlist__step p {
-  margin: 6px 0 0;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--on-paper-muted);
-  overflow-wrap: anywhere;
-}
-.playlist__link {
-  color: var(--on-paper);
-}
-.playlist__sub {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--on-paper-muted);
-  overflow-wrap: anywhere; /* as the step's words: "questionnaire," is wider than the line at 280px with large text */
-}
-.playlist__sub li + li {
-  margin-top: 4px;
-}
-.playlist__account {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 12px 0 0;
-  padding: 0;
-  border: 0;
-}
-.playlist__rule {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--on-paper);
-}
 @media (max-width: 900px) {
   .droid__grid {
     grid-template-columns: minmax(0, 1fr);
@@ -4893,8 +4825,627 @@ body:has(main.play-gone) > .ground-band {
   .droid__back {
     margin-top: 2px;
   }
-  .playlist__account .switch__opt::after {
-    inset: -6px 0;
+}
+
+/* ---- The Google Play publish wizard (2026-11-22): /games/<id>/android/play, its entry card on the Android page ------
+   Shared pieces first (ui/CopyButton, StepList, CheckLines' four states, Picture, PickTile), then the page's layout. */
+
+/* CopyButton: both words in one cell, the unseen one keeping the room, so the button never changes width. */
+.copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  max-width: 100%;
+}
+.copy__words {
+  display: inline-grid;
+}
+.copy__words > span {
+  grid-area: 1 / 1;
+}
+.copy__words > span:not([data-on]) {
+  visibility: hidden;
+}
+
+/* StepList: a row per step, its mark in a 30px circle, the open one on Field; as wide as its card. */
+.steplist {
+  align-self: stretch;
+  min-width: 0;
+}
+.steplist__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steplist__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px 8px 9px;
+  border-radius: var(--r-field);
+  color: var(--on-paper);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+.steplist__link:active {
+  transform: scale(0.98);
+}
+.steplist__link[aria-current="step"] {
+  background: var(--field);
+}
+@media (hover: hover) and (pointer: fine) {
+  .steplist__link:hover {
+    background: var(--field);
+  }
+}
+.steplist__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--on-paper);
+}
+.steplist__mark .figures {
+  font-size: 12px;
+  color: var(--on-paper);
+}
+.steplist__link[aria-current="step"] .steplist__mark {
+  background: var(--paper);
+}
+.steplist__link[data-status="done"] .steplist__mark {
+  background: var(--ink);
+  color: var(--on-sky);
+}
+.steplist__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--hot);
+}
+.steplist__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.steplist__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.steplist__link[aria-current="step"] .steplist__title {
+  font-weight: 700;
+}
+.steplist__state {
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--on-paper-muted);
+}
+
+/* CheckLines' other two states: worth a look (an eye, 600), not checked yet (a dashed circle, muted 400). */
+.checks__item[data-status="todo"] {
+  font-weight: 400;
+  color: var(--on-paper-muted);
+}
+.checks__action {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* Picture: the picture whole at its own shape on Field, the tile's hairline inside its edge, fading in. */
+.picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-field);
+  background: var(--field);
+}
+.picture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(23 13 51 / 0.1);
+  pointer-events: none;
+}
+.picture--icon {
+  border-radius: var(--r-icon);
+}
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: picture-in 160ms var(--ease-out);
+  transition: opacity 160ms var(--ease-out);
+}
+@keyframes picture-in {
+  from {
+    opacity: 0;
+  }
+}
+.picture__waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--on-paper-muted);
+}
+
+/* PickTile: picked whole with its number in an ink circle; left out at 45% with an empty ring. */
+.picktile {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-field);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms var(--ease-out);
+}
+.picktile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.picktile:disabled {
+  cursor: not-allowed;
+}
+.picktile:not([data-picked]) .picture img {
+  opacity: 0.45;
+}
+.picktile__order {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  transition: background-color 160ms var(--ease-out);
+}
+.picktile[data-picked] .picktile__order {
+  background: var(--ink);
+}
+.picktile__order .figures {
+  font-size: 13px;
+  color: var(--on-sky);
+}
+
+/* The page: the step list beside the open step (sticky while the step scrolls), one column under 960px. */
+.playwiz__grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.playwiz__steps {
+  position: sticky;
+  top: 18px;
+  gap: 10px;
+  padding: 20px 16px;
+}
+.playwiz__done {
+  margin: 0 0 0 10px;
+}
+.playwiz__step {
+  gap: 18px;
+  container: playstep / inline-size;
+}
+.playwiz__step > * {
+  max-width: 100%;
+}
+/* The keyboard lands on the heading when the step changes: its ring stands 3px off the words, nothing moves. */
+.playwiz__h2 {
+  margin: -3px;
+  padding: 3px;
+  font-size: clamp(28px, 3.6vw, 40px);
+  overflow-wrap: break-word;
+  scroll-margin-top: 18px;
+}
+.droid .playwiz__of {
+  margin: -12px 0 0;
+}
+.playwiz__part,
+.playwiz__kit,
+.playwiz__draft,
+.playwiz__mark,
+.playwiz__countdown {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  align-self: stretch;
+  min-width: 0;
+}
+.playwiz__part {
+  margin-top: 6px;
+}
+.playwiz__h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.playwiz__h4 {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.playwiz__h5 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.playwiz__text {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+.playwiz__summary {
+  font-weight: 600;
+  color: var(--on-paper);
+}
+.playwiz__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 68ch;
+  margin: 0;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+}
+.playwiz__box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  align-self: stretch;
+  padding: 18px 20px;
+}
+.playwiz__box .playwiz__text,
+.playwiz__box .playwiz__list {
+  color: var(--on-paper);
+}
+.playwiz__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.playwiz__action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.playwiz__live {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  align-self: stretch;
+  padding: 14px 18px;
+}
+.playwiz__live-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 15px;
+}
+.playwiz__meta,
+.playwiz__count,
+.playwiz__picmeta,
+.playwiz__saved {
+  margin: 0;
+}
+.playwiz__saved:empty {
+  display: none;
+}
+.playwiz__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-self: stretch;
+  margin: 0;
+}
+.playwiz__facts dt {
+  font-size: 15px;
+  font-weight: 600;
+}
+.playwiz__facts dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+.playwiz__value {
+  max-width: 100%;
+  font-size: 17px;
+  overflow-wrap: break-word;
+}
+.droid .playwiz__package,
+.droid .playwiz__value .figures {
+  font-size: 15px;
+  color: var(--on-paper);
+}
+.playwiz__icon {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 128px;
+}
+.playwiz__feature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: min(100%, 512px);
+}
+.playwiz__shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px 14px;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.playwiz__shots[data-orientation="landscape"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+}
+.playwiz__shot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.playwiz__wide {
+  align-self: stretch;
+}
+.playwiz__policy {
+  align-self: stretch;
+  max-height: 300px;
+  overflow: auto;
+  padding: 16px 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--on-paper);
+  overflow-wrap: break-word;
+  white-space: pre-line;
+}
+.playwiz__policy p {
+  margin: 0;
+}
+.playwiz__policy p + p {
+  margin-top: 10px;
+}
+.playwiz__paste {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  align-self: stretch;
+  min-width: 0;
+}
+.playwiz__paste-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.playwiz__clip {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--on-paper-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.playwiz__files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+}
+.playwiz__console {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  align-self: stretch;
+  margin: 0;
+  padding-left: 28px;
+}
+.playwiz__cstep {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 6px;
+}
+.playwiz__cstep::marker {
+  font-family: var(--font-figures);
+  font-size: 12px;
+  color: var(--on-paper-muted);
+}
+.playwiz__where {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+}
+.playwiz__tick {
+  margin-top: 2px;
+}
+.playwiz__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
+  gap: 14px 18px;
+  align-self: stretch;
+}
+.playwiz__day {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.playwiz__answers {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  margin: 0;
+}
+.playwiz__answers > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 18px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--field);
+}
+.playwiz__answers > div:first-child {
+  padding-top: 0;
+}
+.playwiz__answers dt {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.playwiz__answers dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+@container playstep (max-width: 30em) {
+  .playwiz__answers > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.playwiz__number {
+  width: min(100%, 20em);
+}
+.playwiz__pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  align-self: stretch;
+  margin-top: 8px;
+}
+.playwiz__pager > :only-child {
+  margin-left: auto;
+}
+/* Free: what the wizard makes, as the plan cards' bold checks. */
+.playwiz__makes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.playwiz__makes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.playwiz__makes svg {
+  flex: none;
+  margin-top: 1px;
+}
+/* The entry card on the Android page. */
+.playentry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.playentry__count,
+.playentry__next {
+  margin: 0;
+}
+.playentry__next {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+@media (max-width: 959px) {
+  .playwiz__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .playwiz__steps {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  .playwiz__steps {
+    padding: 14px 10px;
+  }
+  .steplist__link {
+    min-height: 44px;
+    padding: 5px 12px 5px 7px;
+  }
+  .playwiz__console {
+    padding-left: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .steplist__link,
+  .picktile {
+    transition: background-color 160ms var(--ease-out);
+  }
+  .steplist__link:active,
+  .picktile:active:not(:disabled) {
+    transform: none;
   }
 }
 

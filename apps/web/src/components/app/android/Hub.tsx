@@ -17,7 +17,7 @@ import { useNow } from "../useNow";
 import { ACTIVE, BuildList } from "./BuildList";
 import { IdentityForm, type Identity } from "./IdentityForm";
 import { KeyCard } from "./KeyCard";
-import { PlayChecklist } from "./PlayChecklist";
+import { PlayEntry } from "../play/PlayEntry";
 import { useAppIcon } from "./useAppIcon";
 import { Address } from "@/components/ui/Address";
 
@@ -39,7 +39,7 @@ export function Hub({ project, state, now, iconPreview, onState }: { project: Pr
       <BuildList projectId={project.id} builds={state.builds} now={now} onCancel={cancel} onAgain={build} />
       <IdentityCard project={project} state={state} iconPreview={iconPreview} onState={onState} />
       {state.key && <KeyCard projectId={project.id} info={state.key} onDownloaded={() => void api.android.state(project.id).then(onState).catch(() => {})} />}
-      <PlayChecklist packageName={state.app.packageName} />
+      <PlayEntry projectId={project.id} stamp={`${state.builds[0]?.id ?? ""}:${state.builds[0]?.status ?? ""}:${state.key?.downloads ?? 0}`} />
     </div>
   );
 }

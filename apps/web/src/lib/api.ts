@@ -25,6 +25,7 @@ import type {
   ModelChoice,
   PlanChangeBody,
   PlanChangePreview,
+  PlayState,
   PortalLinks,
   Project,
   ProjectSummary,
@@ -39,6 +40,7 @@ import type {
   TuningView,
   UpdateAndroidBody,
   UpdateMeBody,
+  UpdatePlayBody,
   UpdateProjectBody,
   UsagePage,
   WaitlistState,
@@ -66,7 +68,7 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** Sends the request with the sign-in token; a non-2xx answer becomes an ApiFailure. `file`: a file sent as it is (a
  * picture's upload), instead of a JSON body. */
-async function send(path: string, init: { method?: Method; body?: unknown; file?: Blob } = {}): Promise<Response> {
+async function send(path: string, init: { method?: Method; body?: unknown; file?: Blob; keepalive?: boolean } = {}): Promise<Response> {
   const token = await accessToken();
   if (!token) throw noToken();
   let res: Response;
@@ -79,6 +81,8 @@ async function send(path: string, init: { method?: Method; body?: unknown; file?
       },
       body: init.file ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
       cache: "no-store",
+      // A save sent as the page goes away (the Play wizard's last typed words) outlives the page.
+      keepalive: init.keepalive,
     });
   } catch {
     throw new ApiFailure("offline", OFFLINE, 0);
@@ -101,7 +105,7 @@ async function send(path: string, init: { method?: Method; body?: unknown; file?
   return res;
 }
 
-async function call<T>(path: string, init: { method?: Method; body?: unknown; file?: Blob } = {}): Promise<T> {
+async function call<T>(path: string, init: { method?: Method; body?: unknown; file?: Blob; keepalive?: boolean } = {}): Promise<T> {
   return (await (await send(path, init)).json()) as T;
 }
 
@@ -242,6 +246,21 @@ export const api = {
     link: (projectId: string, buildId: string) => call<AndroidLink>(`/projects/${id(projectId)}/android/builds/${encodeURIComponent(buildId)}/link`, { method: "POST" }),
     /** The upload key as a .zip (the key file and a README with its password); 5 a day. */
     keyZip: (projectId: string) => file(`/projects/${id(projectId)}/android/key`, "upload-key.zip"),
+  },
+
+  // The Google Play publish wizard (2026-11-22; the contract's "The Google Play publish wizard" block). Owner only, paid
+  // plans (403 plan_no_export), after Android setup (404 before); no credits.
+  play: {
+    state: (projectId: string) => call<PlayState>(`/projects/${id(projectId)}/play`),
+    /** Any part of the progress; objects merge one level deep. `keepalive`: sent as the page goes away. */
+    update: (projectId: string, body: UpdatePlayBody, opts: { keepalive?: boolean } = {}) =>
+      call<PlayState>(`/projects/${id(projectId)}/play`, { method: "PATCH", body, keepalive: opts.keepalive }),
+    /** Starts the feature graphic and screenshots of the current version (202, about a minute); the end comes as { type: "play" }. */
+    pictures: (projectId: string) => call<PlayState>(`/projects/${id(projectId)}/play/pictures`, { method: "POST" }),
+    /** One store picture (icon.png, feature.jpg, shot-N.png), fetched with the sign-in header. */
+    file: (projectId: string, name: string) => picture(`/projects/${id(projectId)}/play/files/${encodeURIComponent(name)}`),
+    /** The icon, the feature graphic, the picked screenshots and the texts in one .zip (never the key). */
+    zip: (projectId: string) => file(`/projects/${id(projectId)}/play/listing.zip`, "listing.zip"),
   },
 };
 

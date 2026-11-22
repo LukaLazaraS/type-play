@@ -7,8 +7,9 @@ import { android } from "@/content/android";
 import { api } from "@/lib/api";
 import { IdentityForm, type Identity } from "./IdentityForm";
 
-/** The first visit: the app's name, package name and icon, then "Set up Android" makes the key and the hub appears. */
-export function Setup({ project, onDone }: { project: Project; onDone: (state: AndroidState, notice: string | null, iconPreview: string | null) => void }) {
+/** The first visit: the app's name, package name and icon, then "Set up Android" makes the key and the hub appears.
+ * `bare`: the form alone, for a card that has its own heading (the Play wizard's key step). */
+export function Setup({ project, onDone, bare }: { project: Project; onDone: (state: AndroidState, notice: string | null, iconPreview: string | null) => void; bare?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +34,8 @@ export function Setup({ project, onDone }: { project: Project; onDone: (state: A
     }
   };
 
+  const form = <IdentityForm project={project} app={null} busy={busy} error={error} submitLabel={android.setup.go} busyLabel={android.setup.busy} onSubmit={(v) => void setup(v)} />;
+  if (bare) return form;
   return (
     <Card className="droid__setup" aria-labelledby="droid-setup">
       <h2 id="droid-setup" className="title droid__h2">
@@ -40,7 +43,7 @@ export function Setup({ project, onDone }: { project: Project; onDone: (state: A
       </h2>
       <p className="acct__note">{android.setup.lead}</p>
       <p className="acct__note">{android.formats.line}</p>
-      <IdentityForm project={project} app={null} busy={busy} error={error} submitLabel={android.setup.go} busyLabel={android.setup.busy} onSubmit={(v) => void setup(v)} />
+      {form}
     </Card>
   );
 }

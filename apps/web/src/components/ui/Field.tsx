@@ -67,7 +67,9 @@ function Below({ id, hint, error }: Pick<FieldProps, "id" | "hint" | "error">) {
  * keyboard is in it, the hot caret, 17px words so a phone doesn't zoom in), then a hint or the error. No wrapper of its
  * own: the parts go where its parent lays them out.
  */
-export function TextField({ id, label, labelHidden, optional, hint, error, describedBy, line = true, tone, dim, boxClassName, ...input }: FieldProps & Omit<ComponentPropsWithRef<"input">, "id">) {
+export function TextField({ id, label, labelHidden, optional, hint, error, describedBy, line = true, tone, dim, boxClassName, count, ...input }: FieldProps & Omit<ComponentPropsWithRef<"input">, "id"> & { count?: Count }) {
+  const left = lettersLeft(count, String(input.value ?? ""));
+  const countId = left !== null ? `${id}-count` : undefined;
   return (
     <>
       {label !== undefined && (
@@ -76,8 +78,9 @@ export function TextField({ id, label, labelHidden, optional, hint, error, descr
         </FieldLabel>
       )}
       <div className={boxClass({ line, tone, dim, boxClassName })}>
-        <input {...input} id={id} aria-describedby={describe(id, { hint, error, describedBy })} aria-invalid={error ? true : input["aria-invalid"]} />
+        <input {...input} id={id} aria-describedby={describe(id, { hint, error, describedBy }, countId)} aria-invalid={error ? true : input["aria-invalid"]} />
       </div>
+      {left !== null && <CountLine id={countId!} left={left} full={count!.full} />}
       <Below id={id} hint={hint} error={error} />
     </>
   );
@@ -107,6 +110,26 @@ export function Select({ id, label, labelHidden, optional, hint, error, describe
  * API's in letters (code points: an emoji is one) rather than the box's `maxLength` (UTF-16 units: an emoji is two).
  */
 export type Count = { from: number; max: number; full: ReactNode; of?: (value: string) => number };
+
+/** The letters left once the count shows (null before `from`). */
+function lettersLeft(count: Count | undefined, value: string): number | null {
+  if (!count) return null;
+  const length = count.of ? count.of(value) : value.length;
+  return length >= count.from ? count.max - length : null;
+}
+
+/** "28 letters left" in figures, or the sentence at the limit (TextField and TextArea, `count`). */
+function CountLine({ id, left, full }: { id: string; left: number; full: ReactNode }) {
+  return left <= 0 ? (
+    <p id={id} className="field-hint">
+      {full}
+    </p>
+  ) : (
+    <p id={id} className="figures field-count">
+      {left.toLocaleString("en-US")} {left === 1 ? "letter" : "letters"} left
+    </p>
+  );
+}
 
 /**
  * Words over more than one line (the idea, a change, a note): the Field box with a textarea that grows with its words up
@@ -141,8 +164,7 @@ export function TextArea({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, grow)}px`;
   }, [value, grow]);
-  const length = count?.of ? count.of(value) : value.length;
-  const left = count && length >= count.from ? count.max - length : null;
+  const left = lettersLeft(count, value);
   const countId = left !== null ? `${id}-count` : undefined;
   return (
     <>
@@ -167,16 +189,7 @@ export function TextArea({
         />
         {action}
       </div>
-      {left !== null &&
-        (left <= 0 ? (
-          <p id={countId} className="field-hint">
-            {count!.full}
-          </p>
-        ) : (
-          <p id={countId} className="figures field-count">
-            {left.toLocaleString("en-US")} {left === 1 ? "letter" : "letters"} left
-          </p>
-        ))}
+      {left !== null && <CountLine id={countId!} left={left} full={count!.full} />}
       <Below id={id} hint={hint} error={error} />
     </>
   );

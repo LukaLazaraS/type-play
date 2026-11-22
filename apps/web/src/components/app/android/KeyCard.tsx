@@ -9,6 +9,21 @@ import { android } from "@/content/android";
 import { api, saveFile } from "@/lib/api";
 import { dayOf } from "@/lib/format";
 
+/** Download signing key (the .zip with the key file and a README with its password; 5 a day) and the line on what is
+ * in it and how often it was downloaded: the key card's, and the Play wizard's key step's. The file is fetched only when
+ * the owner presses the button. */
+export function KeyDownload({ projectId, info, onDownloaded }: { projectId: string; info: AndroidKeyInfo; onDownloaded: () => void }) {
+  const t = android.key;
+  return (
+    <>
+      <ActionButton label={t.download} busyLabel={t.downloading} run={async () => saveFile(await api.android.keyZip(projectId))} onDone={onDownloaded} />
+      <p className="field-hint">
+        {t.inside} {info.downloadedAt ? t.downloaded(info.downloads, dayOf(info.downloadedAt)) : t.never}
+      </p>
+    </>
+  );
+}
+
 /** The game's upload key: what it is in one breath, the download, and what to do if it is lost behind a toggle. */
 export function KeyCard({ projectId, info, onDownloaded }: { projectId: string; info: AndroidKeyInfo; onDownloaded: () => void }) {
   const t = android.key;
@@ -20,10 +35,7 @@ export function KeyCard({ projectId, info, onDownloaded }: { projectId: string; 
   return (
     <Card title={t.title} titleId="droid-key" className="droid__key">
       <p className="acct__note">{t.text}</p>
-      <ActionButton label={t.download} busyLabel={t.downloading} run={async () => saveFile(await api.android.keyZip(projectId))} onDone={onDownloaded} />
-      <p className="field-hint">
-        {t.inside} {info.downloadedAt ? t.downloaded(info.downloads, dayOf(info.downloadedAt)) : t.never}
-      </p>
+      <KeyDownload projectId={projectId} info={info} onDownloaded={onDownloaded} />
       <TextButton look="standalone" aria-expanded={more} aria-controls="droid-key-more" onClick={() => setMore((m) => !m)}>
         {t.lostTitle}
       </TextButton>

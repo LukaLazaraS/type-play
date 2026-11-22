@@ -1,5 +1,5 @@
 // The Android screens' words (docs/android-export-design.md §11-12): the pill, the plan panel,
-// setup, the hub, the signing key, the phone link and the Google Play checklist. Plain player
+// setup, the hub, the signing key and the phone link (the Google Play wizard is content/play.ts). Plain player
 // language; the two file kinds are explained once, in `formats`, and named APK and AAB after that.
 import { site } from "./site";
 
@@ -192,76 +192,6 @@ export const android = {
   exporting: {
     stage: "Building the Android version…",
     composer: "An Android build is running. You can type your next change and send it when it's done.",
-  },
-
-  /** The Google Play checklist (§12), static: for someone who has never published. */
-  play: {
-    title: "Putting it on Google Play",
-    lead: "Everything below happens on Google's side, in your own account. Read it once; nothing here costs credits.",
-    show: "Show the steps",
-    hide: "Hide the steps",
-    account: {
-      title: "Your Google Play account",
-      options: [
-        { id: "before", label: "Made before 13\u00a0Nov\u00a02023" },
-        { id: "after", label: "Made after" },
-        { id: "unsure", label: "Not sure" },
-      ] as { id: "before" | "after" | "unsure"; label: string }[],
-      before: "Your account is older than the testing rule: once your closed test looks fine you can apply for production.",
-      after: "Accounts made after 13 November 2023 need 12 testers opted in for 14 days in a row before you can apply for production. Internal testing doesn't count. Google answers in about 7 days.",
-      unsure: "Check the account's creation date in Play Console. If it was made after 13 November 2023, it needs 12 testers opted in for 14 days in a row before you can apply for production; internal testing doesn't count.",
-    },
-    steps: [
-      {
-        title: "Your account",
-        text: "A Google Play developer account of your own: $25 once, 18 or older, an ID and a card check. New personal accounts also verify a phone. Start it now: it takes days and happens outside TypePlay.",
-      },
-      {
-        title: "Name and package",
-        text: `The app name is ${APP_NAME_MAX} letters at most. The package name is permanent after the first upload.`,
-      },
-      {
-        title: "Your signing key",
-        text: "Download it from this page and keep it with its password. Google keeps the real signing key; this one proves it is you who uploads.",
-      },
-      {
-        title: "Pictures",
-        text: "A 512×512 icon (32-bit PNG), a 1024×500 feature graphic (no transparency), and 2 to 8 screenshots at 1080×1920 or 1920×1080. Until TypePlay makes these for you: take them on your phone.",
-      },
-      {
-        title: "Words and declarations",
-        text: "A short description (80 letters) and a full one (4,000). A privacy policy address: Play asks for one even when the game collects nothing. Then the questionnaires. These answers fit a game made here today; if you add online features, ads or accounts, answer again.",
-        list: [
-          "Ads: No.",
-          "App access: everything is open, no sign-in.",
-          "Target audience: 13 and over, unless the game is truly made for children (then the Families rules apply).",
-          "Content rating: answer the IARC questionnaire honestly, for the game as it is.",
-          "Data safety: collects nothing. True for a plain TypePlay game: it asks for no permissions, not even the internet.",
-          "Financial features, Health, Government app, Advertising ID: none, no.",
-        ],
-      },
-      {
-        title: "The file",
-        text: "Google Play takes the AAB, not the APK from your phone. The checks on its row must all be good.",
-      },
-      {
-        title: "Create the app in Play Console",
-        text: "App name, Game, Free, a contact email, the two policies, the Play App Signing terms. Fill in \"Set up your app\", then upload the AAB to a closed testing track and add your testers.",
-      },
-      {
-        title: "Testers",
-        /** The page fills in the game's package name: `link` is appended to the text. */
-        text: "Testers join through this link, once the app is on a testing track:",
-        link: true,
-        account: true,
-      },
-      {
-        title: "Go live, and updates",
-        text: "Apply for production; the review takes up to 7 days, longer in rare cases. For an update: Build again here (the build number rises by itself), then upload the new AAB.",
-      },
-    ] as { title: string; text: string; list?: string[]; link?: boolean; account?: boolean }[],
-    testersLink: (packageName: string) => `https://play.google.com/apps/testing/${packageName}`,
-    testersRule: "The rule depends on when your account was made:",
   },
 
   help: site.email,

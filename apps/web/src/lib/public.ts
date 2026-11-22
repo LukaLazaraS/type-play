@@ -2,7 +2,7 @@
 // Memoised per request, so a page and its metadata ask the API once.
 import { connection } from "next/server";
 import { cache } from "react";
-import type { GalleryPage, GallerySitemap, GallerySort, Genre, PublicGame } from "@typeplay/shared";
+import type { GalleryPage, GallerySitemap, GallerySort, Genre, PlayPrivacyPage, PublicGame } from "@typeplay/shared";
 import { app } from "@/content/app";
 import { galleryQuery } from "@/lib/gallery";
 
@@ -20,6 +20,22 @@ export const publicGame = cache(async (id: string): Promise<PublicGame | null | 
     if (res.status === 404) return null;
     if (!res.ok) return UNAVAILABLE;
     return (await res.json()) as PublicGame;
+  } catch {
+    return UNAVAILABLE;
+  }
+});
+
+/** TypePlay's hosted privacy page of one Android game (the Play wizard, 2026-11-22; GET /public/privacy/:projectId): null
+ * while the owner hasn't turned it on, the server offers none, or no such game (404 for all three); UNAVAILABLE as above. */
+export const publicPrivacy = cache(async (id: string): Promise<PlayPrivacyPage | null | typeof UNAVAILABLE> => {
+  if (!/^[a-z0-9]{4,40}$/.test(id)) return null;
+  // At request time: turning the page off takes it away at once.
+  await connection();
+  try {
+    const res = await fetch(`${app.apiOrigin}/public/privacy/${id}`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    if (res.status === 404) return null;
+    if (!res.ok) return UNAVAILABLE;
+    return (await res.json()) as PlayPrivacyPage;
   } catch {
     return UNAVAILABLE;
   }
