@@ -11,7 +11,10 @@
 // turns the sliders off with one line why; a refused keep says why. Then every shape (280-430 upright, a phone sideways,
 // a tablet, 200% text at 320) with the real game and with the worst case (12 numbers, 24-letter and non-Latin labels,
 // units, 0.05 steps, 0..100000; answered in the browser): the game and the panel both in view, nothing wider than the
-// screen, no word broken inside. Afterwards the test account closes.
+// screen, no word broken inside. Fix round 1: numbers tried come back after a reload (kept in this browser per player,
+// game and version; Undo leaves none); on a touch screen Play's full screen has Tune under Close, one tap to the panel; the
+// game keeps 200+ px of height with the panel open at 280, 320 (also at 200%) and sideways; held sideways, the game
+// shows with its Play free to tap. Afterwards the test account closes.
 import { chromium } from "playwright";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -262,8 +265,33 @@ try {
     check("computer: closed, the numbers being tried keep playing", tuneOf(await frameSrc(page))?.jump !== undefined, await frameSrc(page));
     check("computer: and the Tune pill is marked", (await page.locator(".stage__tune .stage__tunedot").count()) === 1);
     await shot(page, "computer-closed-unkept");
+    // Numbers tried and not kept wait in this browser (fix round 1): a reload brings them back, in the panel and the frame.
+    const jumpTried = tuneOf(await frameSrc(page))?.jump;
+    const storedTried = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("typeplay.tune.")).map((k) => localStorage.getItem(k)));
+    check("computer: the numbers tried are kept in this browser, with their version", (await storedTried()).some((v) => v && JSON.parse(v).values?.jump === jumpTried && /^\d+\//.test(JSON.parse(v).stamp)), JSON.stringify(await storedTried()));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(".stage__tune").waitFor({ timeout: 60_000 });
+    check("computer: after a reload the Tune pill is still marked", await page.locator(".stage__tune .stage__tunedot").waitFor({ timeout: 15_000 }).then(() => true, () => false));
     await page.locator(".stage__tune").click();
+    await page.locator("#tune-jump-number").waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => document.querySelector("#tune-jump") && !document.querySelector("#tune-jump").disabled, null, { timeout: 30_000 });
+    check("computer: after a reload the panel shows the numbers tried, marked", Number(await numberOf(page, "jump")) === jumpTried && (await page.locator("#ws-tune .tune__row[data-changed]").count()) === 1, `${await numberOf(page, "jump")} vs ${jumpTried}`);
+    await page.locator(".gameframe__play").click();
+    check("computer: and the game plays them", tuneOf(await frameSrc(page))?.jump === jumpTried, await frameSrc(page));
     await page.getByRole("button", { name: /^Undo/ }).click();
+    check("computer: Undo leaves nothing kept in the browser", (await storedTried()).length === 0, JSON.stringify(await storedTried()));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(".stage__tune").waitFor({ timeout: 60_000 });
+    check("computer: and after a reload nothing is marked", (await page.locator(".stage__tunedot").count()) === 0);
+    // Another version's numbers never come back (a keep or an AI change in between).
+    await page.evaluate(([k]) => localStorage.setItem(k, JSON.stringify({ stamp: "99/other-v99", values: { jump: 1.9 } })), [`typeplay.tune.${(await api("GET", "/me")).body.id}.${tuned.id}`]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.locator(".stage__tune").waitFor({ timeout: 60_000 });
+    check("computer: numbers kept for another version don't come back", (await page.locator(".stage__tunedot").count()) === 0);
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("typeplay.tune.")).forEach((k) => localStorage.removeItem(k)));
+    await page.locator(".stage__tune").click();
+    await page.locator("#tune-lives").waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => !document.querySelector("#tune-lives")?.disabled, null, { timeout: 30_000 });
 
     // A build going: the sliders off, one line why (the fake agent's HOLD stays on its first line until stopped).
     const held = await api("POST", `/projects/${tuned.id}/messages`, { text: "Make it purple HOLD", model: "fast" });
@@ -319,7 +347,40 @@ try {
     page.on("pageerror", (e) => console.log("page error:", e.message));
     if (worst) await page.route("**/projects/*/tuning", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(worstView) }) : route.fallback()));
     await signIn(page);
-    await openTune(page, tuned.id);
+    if (touch && !worst && !large) {
+      // The player's path on a touch screen (fix round 1): Play puts the game full screen, where Tune sits under Close; one
+      // tap on it leaves full screen and opens the panel.
+      await page.goto(`${base}/games/${tuned.id}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+      await page.locator(".stage__tune").waitFor({ timeout: 60_000 });
+      if (await page.locator("#ws-tab-play").isVisible()) await page.locator("#ws-tab-play").tap();
+      if (label === "sideways") {
+        // A phone held sideways: the game shows and its Play is free to tap (the versions once covered it, the game 0 px).
+        await page.waitForTimeout(400);
+        const playable = await page.evaluate(() => {
+          const f = document.querySelector(".stage__frame")?.getBoundingClientRect();
+          const play = document.querySelector(".gameframe__play")?.getBoundingClientRect();
+          const v = document.querySelector(".versions")?.getBoundingClientRect();
+          if (!f || !play) return "missing";
+          const hit = document.elementFromPoint(play.left + play.width / 2, play.top + play.height / 2);
+          const over = !!v && v.height > 0 && !(f.right <= v.left + 1 || v.right <= f.left + 1 || f.bottom <= v.top + 1 || v.bottom <= f.top + 1);
+          if (f.height < 140) return `game ${Math.round(f.width)}x${Math.round(f.height)}`;
+          if (over) return "the versions cover the game";
+          return hit?.closest(".gameframe__play") ? "ok" : `Play is under ${hit?.className}`;
+        });
+        check("real-sideways: the game shows, its Play free to tap, the versions beside it", playable === "ok", playable);
+        await shot(page, "real-sideways-closed");
+      }
+      await page.locator(".gameframe__play").tap();
+      await page.locator(".gameframe[data-immersive]").waitFor({ timeout: 10_000 });
+      const side = page.locator(".gameframe__side");
+      const sideBox = await side.boundingBox({ timeout: 5000 }).catch(() => null);
+      check(`real-${label}: full screen has Tune under Close, finger-sized`, !!sideBox && sideBox.width >= 44 && sideBox.height >= 44, JSON.stringify(sideBox));
+      await shot(page, `real-${label}-fullscreen`);
+      await side.tap();
+      await page.locator("#ws-tune").waitFor({ timeout: 10_000 });
+      check(`real-${label}: one tap on it leaves full screen and opens Tune`, (await page.locator(".gameframe[data-immersive]").count()) === 0);
+      await page.waitForFunction(() => !document.querySelector("#ws-tune [role=status] .pulse") || document.querySelector("#ws-tune .tune__busy"), null, { timeout: 30_000 });
+    } else await openTune(page, tuned.id);
     await page.locator("#ws-tune .tune__row").first().waitFor({ timeout: 30_000 });
     // One number being tried, so the mark, the reset and Keep show.
     await page.locator("#tune-jump").focus();
@@ -355,6 +416,15 @@ try {
       return overlap ? "overlap" : f.height < 60 || f.width < 60 ? `game ${Math.round(f.width)}x${Math.round(f.height)}` : t.height < 90 ? `panel ${Math.round(t.height)}px` : "ok";
     });
     check(`${name}: the game and the panel both in view, apart`, seen === "ok", seen);
+    // A small phone and one held sideways (fix round 1): the game keeps real room with the panel open (it was 148, 163, 143
+    // and 162 px tall at 280, 320, 320 at 200% and sideways).
+    if (["280", "320", "sideways"].includes(label)) {
+      const g = await page.evaluate(() => {
+        const f = document.querySelector(".stage__frame")?.getBoundingClientRect();
+        return f ? [Math.round(f.width), Math.round(f.height)] : [0, 0];
+      });
+      check(`${name}: the game at least 200 px tall with the panel open`, g[1] >= 200, `${g[0]}x${g[1]}`);
+    }
     // A whole number (its words, box and slider) fits in the panel's view above its foot, scrolled to if need be.
     const whole = await page.evaluate(() => {
       const row = document.querySelector("#ws-tune .tune__row");
@@ -430,6 +500,7 @@ try {
   await sheet("phones-worst", by(/^worst-(280|320|390)$|^worst-390-scrolled$|-200$/), 330);
   await sheet("wide", by(/^real-(sideways|tablet|computer)$|^worst-(sideways|computer)$/), 230);
   await sheet("computer-flow", by(/^computer-/), 200);
+  await sheet("fullscreen", by(/-fullscreen$|^real-sideways-closed$/), 280);
 } finally {
   await browser.close();
   const closed = await fetchAgain(`${apiBase}/me`, { method: "DELETE", headers: { Authorization: `Bearer dev:${who}`, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE" }) })

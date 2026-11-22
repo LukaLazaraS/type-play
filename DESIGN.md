@@ -460,8 +460,12 @@ Added 2026-11-22 (the Tune panel; `components/app/Tune.tsx`, `components/ui/Slid
 steps); open, it is paper with ink words (the picked look of a pill on ink); numbers tried and not kept put the hot dot
 on its corner. **The panel** is Ink Recess at the field radius on the ink stage, never over the game: beside it while
 the game's box is wider than tall and 640px or more (a computer: from the bar down past the versions, 288-392px wide; a
-phone held sideways), under it otherwise (an upright phone, a narrow window: at most 58% of the height, the versions
-gone while it is open). Under the game and in a short room (under 30em) the whole panel scrolls with its foot staying
+phone held sideways), under it otherwise (an upright phone, a narrow window: at most 58% of the height, half in a room
+under 20em wide, the versions gone while it is open). On a phone under 360px or held sideways (under 500px tall) the
+game's bar and its status line while it has nothing to say make way while the panel is open, as an editor's bar does
+for a tool; its close brings them back. The same grid puts the versions beside the game in a short wide room (under
+22.4em: a phone held sideways, cards in a column that scrolls) and gives them at most half a short narrow one (under
+15em: 200% text on a small phone), so the game always shows. Under the game and in a short room (under 30em) the whole panel scrolls with its foot staying
 at the bottom (under 22.4em the foot scrolls along); rooms are measured in em, so large text counts as a smaller room.
 A 17px Onest 700 title, Reset all (the sky text button with the counter-clockwise arrow, only once a kept number is the
 player's own) and the ghost close; a 14px muted lead (gone in a short room); the numbers scroll inside. **A number**:
@@ -473,7 +477,12 @@ a 44px row (1.1 while pressed, 160ms `--ease-out`), a 2px #8a80a3 tick across th
 ink and paper), the two-tone ring round the thumb. The foot: **Keep these numbers** (the one hot button) and an ink
 small pill **Undo changes** ("Undo" in a panel under 21.2em, where Keep may take two lines), then "Free. Uses no AI
 and no credits." in 13px muted (while saving: "Saving the game with your numbers. This can take a minute."); after a
-keep a sky Callout with the check, "Kept as version 6. No credits used." Off controls are #8a80a3 (the ghost icon
+keep a sky Callout with the check, "Kept as version 6. No credits used." Full screen (a phone's Play) has **Tune** as a
+second edge tab right under Close (the same 44x56 tab and mark; the hot dot on its corner while numbers aren't kept;
+beside Close's circle when a wide game is letterboxed on an upright phone): one tap leaves full screen and opens the
+panel. Numbers tried and not kept wait in this browser, per player and game, for the version they were tried on: a
+reload or a visit elsewhere brings them back into the panel and the frame (the game starts with them at Play); Keep
+and Undo leave none. Off controls are #8a80a3 (the ghost icon
 button and the sky text button got their disabled look in app.css). No animation on the panel
 (opening resizes the game, a frequent toggle); no new colours (#8a80a3, the locked text colour, for a disabled thumb).
 
