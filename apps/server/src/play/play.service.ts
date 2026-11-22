@@ -286,7 +286,9 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
     }
     this.log.log(`play ${projectId}: pictures ${setId} of v${version.n} started`);
     this.emit(projectId);
-    const icon = await this.iconOf(app, project);
+    // The feature graphic carries the icon only when it is the owner's own PNG: one cut from the start screen put a
+    // shrunken title panel and Play button on the banner (live check 11-22, Berry Fox).
+    const icon = app.iconPng ? await this.iconOf(app, project) : null;
     this.run(project, version.n, version.commit, setId, app.appName, icon, release);
     return this.compose(user, project, app);
   }
