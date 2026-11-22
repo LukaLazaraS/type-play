@@ -147,54 +147,58 @@ const manyLines = (s: string) =>
 
 // ---- the words Play refuses (R17, R18) -----------------------------------------------------------------------------
 
-/** In a title (R18): ranking and store-performance claims, price or promotion, Play program names, calls to action. */
-const TITLE_REFUSED: [RegExp, string][] = [
-  [/#\s?1\b|\bno\.?\s?1\b|\bnumber one\b/i, "#1"],
-  [/\bbest\b/i, "Best"],
-  [/\bpopular\b/i, "Popular"],
-  [/\beditor[’']?s'?\s+(choice|pick)\b/i, "Editor's choice"],
-  [/\b(app|game) of the year\b|\bbest of play\b/i, "of the year"],
-  [/\bmillion downloads?\b/i, "Million downloads"],
-  [/\b(sale|discount|discounted)\b|\d+\s?% off\b|\blimited time\b|\bprice drop\b/i, "a price or a promotion"],
-  [/\b(download|install|play|try|get it) now\b/i, "a call to action"],
+/** In a title (R18): ranking and store-performance claims, price or promotion, Play program names, calls to action. A
+ * sure refusal. */
+const TITLE_REFUSED: RegExp[] = [
+  /#\s?1\b|\bno\.?\s?1\b|\bnumber one\b/i,
+  /\bbest\b/i,
+  /\bpopular\b/i,
+  /\beditor[’']?s'?\s+(choice|pick)\b/i,
+  /\b(app|game) of the year\b|\bbest of play\b/i,
+  /\bmillion downloads?\b/i,
+  /\b(sale|discount|discounted)\b|\d+\s?% off\b|\blimited time\b|\bprice drop\b/i,
+  /\b(download|install|play|try|get it) now\b/i,
 ];
 /** In a title, allowed when they are part of the name, so only a warning: "New" (a Play program word), "Top", "Hot". */
-const TITLE_DOUBTFUL: [RegExp, string][] = [
-  [/\bnew\b/i, "New"],
-  [/\btop\b/i, "Top"],
-  [/\bhot\b/i, "Hot"],
+const TITLE_DOUBTFUL: RegExp[] = [/\bnew\b/i, /\btop\b/i, /\bhot\b/i];
+/** In the descriptions (R18's deceptive claims and testimonials, R17's words): a warning, since Google judges them in
+ * context. "Best" and "new" alone are ordinary words there ("beat your best time"), so only the claims are named. */
+const DESCRIPTION_DOUBTFUL: RegExp[] = [
+  /#\s?1\b|\bno\.?\s?1\b|\bnumber one\b/i,
+  /\bthe best\b|\bbest (game|app|ever)\b|\bbest\s+\w+\s+ever\b/i,
+  /\btop[- ]rated\b|\btop (game|app|\d+)\b/i,
+  /\bmost popular\b/i,
+  /\beditor[’']?s'?\s+(choice|pick)\b/i,
+  /\b(app|game) of the year\b/i,
+  /\bmillion downloads?\b/i,
+  /\b(sale|discount|discounted)\b|\d+\s?% off\b|\blimited time\b|\bprice drop\b/i,
+  /\b(download|install|play|try|get it) now\b/i,
 ];
-/** In the descriptions (R18's deceptive claims and testimonials, R17's words): a warning, worth a look. "Best" and "new"
- * alone are ordinary words there ("beat your best time"), so only the claims are named. */
-const DESCRIPTION_DOUBTFUL: [RegExp, string][] = [
-  [/#\s?1\b|\bno\.?\s?1\b|\bnumber one\b/i, "#1"],
-  [/\bthe best\b|\bbest (game|app|ever)\b|\bbest\s+\w+\s+ever\b/i, "a \"best\" claim"],
-  [/\btop[- ]rated\b|\btop (game|app|\d+)\b/i, "a \"top\" claim"],
-  [/\bmost popular\b/i, "Most popular"],
-  [/\beditor[’']?s'?\s+(choice|pick)\b/i, "Editor's choice"],
-  [/\b(app|game) of the year\b/i, "of the year"],
-  [/\bmillion downloads?\b/i, "Million downloads"],
-  [/\b(sale|discount|discounted)\b|\d+\s?% off\b|\blimited time\b|\bprice drop\b/i, "a price or a promotion"],
-  [/\b(download|install|play|try|get it) now\b/i, "a call to action"],
-];
-/** Other games' and companies' names (R18: no brands without permission). */
-const BRANDS = /\b(minecraft|roblox|fortnite|mario|nintendo|pok[eé]mon|zelda|sonic|sega|tetris|pac-?man|candy crush|subway surfers|angry birds|flappy bird|among us|clash of clans|temple run|geometry dash|disney|marvel|pixar|playstation|xbox|google|youtube|tiktok|apple|iphone|facebook|instagram)\b/i;
+/** Other games' and companies' names (R18: no brands without permission). Only maybe a brand: "Apple" may be the fruit,
+ * "Sonic" a sound, so a warning that says "may". */
+const BRANDS = /\b(minecraft|roblox|fortnite|mario|nintendo|pok[eé]mon|zelda|sonic|sega|tetris|pac-?man|candy crush|subway surfers|angry birds|flappy bird|among us|clash of clans|temple run|geometry dash|disney|marvel|pixar|playstation|xbox|google|youtube|tiktok|apple|iphone|facebook|instagram)\b/gi;
 
-/** The refused and doubtful words in a title: [refused, doubtful] names. */
-export function titleWords(title: string): { refused: string[]; doubtful: string[] } {
-  const refused = TITLE_REFUSED.filter(([re]) => re.test(title)).map(([, n]) => n);
-  const brand = BRANDS.exec(title);
-  if (brand) refused.push(brand[0]);
-  return { refused, doubtful: TITLE_DOUBTFUL.filter(([re]) => re.test(title)).map(([, n]) => n) };
+/** Each word once (case aside). */
+const once = (words: readonly string[]) => words.filter((w, i) => words.findIndex((o) => o.toLowerCase() === w.toLowerCase()) === i);
+/** The words as written in the text that the patterns find. */
+const found = (text: string, res: readonly RegExp[]) => once(res.map((re) => re.exec(text)?.[0]?.trim() ?? "").filter(Boolean));
+const brandsIn = (text: string) => once([...text.matchAll(BRANDS)].map((m) => m[0]));
+
+/** The words of a title, as written: claims Play refuses (sure), possible brands, and words that are fine only as part
+ * of the name. */
+export function titleWords(title: string): { refused: string[]; brands: string[]; doubtful: string[] } {
+  return { refused: found(title, TITLE_REFUSED), brands: brandsIn(title), doubtful: found(title, TITLE_DOUBTFUL) };
 }
 
-/** The doubtful claims in a description (empty: none). */
+/** The claims and possible brands in a description, as written (empty: none). */
 export function descriptionWords(text: string): string[] {
-  const found = DESCRIPTION_DOUBTFUL.filter(([re]) => re.test(text)).map(([, n]) => n);
-  const brand = BRANDS.exec(text);
-  if (brand) found.push(brand[0]);
-  return found;
+  return [...found(text, DESCRIPTION_DOUBTFUL), ...brandsIn(text)];
 }
+/** Words as a list in one level of quotes: "Best", "#1" and "Mario". */
+const quoted = (words: readonly string[]) => {
+  const q = words.map((w) => `"${w.replace(/"/g, "")}"`);
+  return q.length > 1 ? `${q.slice(0, -1).join(", ")} and ${q[q.length - 1]}` : (q[0] ?? "");
+};
 
 /** The most repeated longer word of a description and its count (R18: no repetitive keywords). */
 function mostRepeated(text: string): { word: string; n: number } | null {
@@ -285,22 +289,31 @@ const stripKeys = (s: string) =>
     .replace(/^(?:(?:or|and|a|an)\b|[\s,/+])+/i, "")
     .trim();
 
+/** A touch input at the start of words ("Tap", "Screen tap", "Tapping the backdrop", "Hold the left half", "Release
+ * early", "Press again in mid-air"). Group 1 is the verb. */
+const TOUCH_START = /^(?:(?:a|an|one|any|the|first|single|screen)\s+)*(tap|taps|tapping|touch|touching|swipe|swiping|drag|dragging|hold|holding|press|pressing|release|releasing|tilt|tilting|pinch|pinching|lift|lifting)\b/i;
+
 /** An action that is only a list of inputs ("tap / Up / W", "Up, W or tap"): the touch ones, or null when the action
- * isn't such a list. */
+ * isn't such a list ("tap or Space starts / restarts" is inputs and a verb, not a list). */
 function touchList(action: string): string | null {
   const parts = action.split(/\s*(?:\/|,|\bor\b)\s*/i).map((p) => p.trim()).filter(Boolean);
   if (parts.length < 2 || parts.some((p) => p.split(/\s+/).length > 3) || !parts.some((p) => !touchAlternative(p))) return null;
+  if (!parts.every((p) => !touchAlternative(p) || TOUCH_START.test(p))) return null;
   return parts.filter(touchAlternative).join(" or ");
 }
 
-/** A clause "<inputs> = <action>" or "<inputs>: <action>" with only the touch inputs left; a clause without either kept
- * when it names no key, or when taking its keys out leaves a touch clause; null when nothing is left. */
-function cleanClause(clause: string): string | null {
+/** One clause of a Controls line: running text, or "<inputs> = <action>" / "<label>: <action>" with only the touch
+ * inputs left (quotes and capitals kept: they say an input is a button). */
+type Clause = { text: string } | { inputs: string[]; action: string };
+
+/** A clause with its keys taken out: running text kept when it names no key, or when taking its keys out leaves a touch
+ * clause; a clause with "=" or ":" keeps its touch inputs and its action; null when nothing is left. */
+function cleanClause(clause: string): Clause | null {
   const m = /^(.*?)\s*(=|:)\s*(.+)$/.exec(clause);
   if (!m) {
-    if (!hasKey(clause)) return clause.trim();
+    if (!hasKey(clause)) return { text: clause.trim() };
     const s = stripKeys(clause);
-    return s && TOUCH.test(s) && !hasKey(s) ? s : null;
+    return s && TOUCH.test(s) && !hasKey(s) ? { text: s } : null;
   }
   const inputs = m[1].split(/\s*(?:\/|,|\+|\bor\b|\band\b)\s*/i).filter(touchAlternative);
   if (!inputs.length) return null;
@@ -309,14 +322,108 @@ function cleanClause(clause: string): string | null {
     const list = touchList(action);
     action = list !== null ? list : stripKeys(action);
   }
-  if (!action || hasKey(action)) return null;
-  return `${inputs.join(" or ")}: ${action}`;
+  if (!action || hasKey(action) || action.includes("=")) return null;
+  return { inputs, action };
+}
+
+// ---- Controls lines as player sentences (m9 of the tester's round 1: no "Phone:" labels, no "+", no key-table quotes) ----
+
+/** Verbs a game's action starts with ("jump", "start, jump, restart", "double jump"), in their base form. */
+const VERBS = new Set(
+  ("jump double start restart begin drop fly flap shoot fire steer move swap build place pick select open close pause resume go dash slide turn " +
+    "rotate launch throw hit bounce run play continue carry try retry drive brake accelerate boost dive climb attack aim send upgrade sell undo " +
+    "skip stop speed slow switch toggle change choose buy collect grab catch dodge duck crouch glide hover spin stack merge match clear pop flip " +
+    "push pull land reload zoom pan scroll look see show hide cancel confirm return quit exit step fall refill smash appear fill keep end work " +
+    "get make do follow chase avoid release lift hold tap swipe drag press touch tilt").split(" "),
+);
+/** Words that make running text a sentence even without a verb of the list. */
+const AUX = new Set(["is", "are", "was", "has", "have", "does", "do", "can", "will", "must"]);
+/** A lowercase verb anywhere in the words (its base, -s, -es or -ed form), or a touch verb first ("Tap the hammer"):
+ * running text without one ("Undo, Restart, Map buttons below the board": capitals are buttons' names) is a list of
+ * names, not a sentence. */
+const hasVerb = (s: string) =>
+  (s.replace(/^\s*\p{Lu}(?=\p{Ll})/u, (c) => (TOUCH_START.test(s.trim()) ? c.toLowerCase() : c)).match(/(?<![\p{L}'])\p{Ll}[\p{Ll}'-]*/gu) ?? []).some((w) => AUX.has(w) || [w, w.replace(/s$/, ""), w.replace(/es$/, ""), w.replace(/e?d$/, "")].some((b) => VERBS.has(b)));
+/** The action starts with a verb ("jump", "start, jump, restart", "one double jump", "Upgrade / Sell"). */
+const verbFirst = (s: string) => VERBS.has((/^(?:(?:to|a|an|one|the)\s+)?([\p{L}-]+)/u.exec(s.trim())?.[1] ?? "").toLowerCase());
+/** The action without a leading "a", "an", "one", "the" or "to" before its verb. */
+const verbPart = (s: string) => s.trim().replace(/^(?:to|a|an|one|the)\s+(?=\S)/i, "");
+/** A tap with no more to it: "tap", "a tap", "first tap", with what follows it ("on the title screen"), or null. */
+const BARE_TAP = /^(?:(?:a|an|one|any|the|first|single)\s+)*(?:tap|touch)\b(.*)$/i;
+/** What says only where or how often, not what for: a bare tap with only this after it is no instruction. */
+const NO_PURPOSE = /^\s*(?:anywhere|again|on the screen|the screen|on screen)?\s*$/i;
+/** A label that says only "on a phone" ("Phone:", "Touch:", "Mobile / touch:"). */
+const DEVICE = /^(?:on\s+(?:a\s+)?)?(?:phones?|touch|touchscreens?|touch screens?|mobile|mobiles)$/i;
+/** A label that says only "while playing" ("Play:", "In game:"). */
+const IN_PLAY = /^(?:play|playing|in play|gameplay|game|in game|in-game|during play|controls)$/i;
+/** Capitals kept as written: short names that are always capitals. */
+const KEEP_CAPS = new Set(["OK", "UFO", "TV", "HP", "XP", "AI", "UI", "UK", "USA", "EU"]);
+
+/** NOTES.md notation as player words: "left / right" → "left or right", " + " → " and ", an ALL-CAPS button name in
+ * capitals only at its start ("NITRO" → "Nitro"), single spaces. */
+function tidy(s: string): string {
+  return s
+    .replace(/\s+\+\s+|\s+plus\s+/g, " and ")
+    .replace(/(\p{L})\s*\/\s*(?=\p{L})/gu, "$1 or ")
+    .replace(/(?<![\p{L}'])(\p{Lu})(\p{Lu}[\p{Lu}']*)(?![\p{L}])/gu, (w, a: string, b: string) => (KEEP_CAPS.has(w) ? w : a + b.toLowerCase()))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+/** The touch verbs' -ing forms and their base. */
+const GERUND: Record<string, string> = { tapping: "tap", dragging: "drag", swiping: "swipe", holding: "hold", pressing: "press", touching: "touch", releasing: "release", tilting: "tilt", pinching: "pinch", lifting: "lift" };
+/** "Screen tap" → "Tap the screen", "Tapping the backdrop" → "Tap the backdrop", "a tap" → "Tap". */
+function inputWords(label: string): string {
+  const s = label.trim().replace(/^(?:a|an|one|any)\s+/i, "");
+  if (/^screen\s+tap$/i.test(s)) return "Tap the screen";
+  return capital(s.replace(/^\p{L}+/u, (w) => GERUND[w.toLowerCase()] ?? w));
+}
+
+/**
+ * One clause as a player sentence, or null when it can't be one (decision 3; the owner edits the draft anyway):
+ *   running text kept when it has a touch word or a verb;
+ *   "Phone: hold the left half" and "Play: tap grass" lose the label;
+ *   a touch input and a verb become "<input> to <verb>" ("Tap: jump" → "Tap to jump", "Screen tap: jump" → "Tap the
+ *   screen to jump"); "again in mid-air: double jump" after a tap → "Tap again in mid-air to double jump";
+ *   a button name and a verb become "Tap <button> to <verb>" ('"Next wave" = send next wave' → "Tap Next wave to send
+ *   next wave");
+ *   a verb and a tap become "Tap to <verb>" ("Start or restart: a tap" → "Tap to start or restart");
+ *   a screen's name and a touch sentence keep the sentence ("Map: tap an open level" → "Tap an open level");
+ *   a touch input and a noun ("Tap a tower: range circle + info panel", "release early: lower jump") is dropped.
+ * `lastVerb`: the touch verb of the sentence before ("Tap"), for a clause that starts with "again".
+ */
+function sentenceOf(c: Clause, lastVerb: string | null, first: boolean): string | null {
+  const plain = (text: string): string | null => {
+    const t = text.trim().replace(/^(?:or|and|then)\s+(?=\S)/i, "");
+    const bare = BARE_TAP.exec(t);
+    if (bare && NO_PURPOSE.test(bare[1])) return null;
+    // Only inputs ("swipe, or tap"), or a touch named and not used ("a press that starts on it"): no instruction.
+    if (/^(?:(?:tap|swipe|drag|hold|press|touch|tilt|pinch)\b[\s,]*(?:\b(?:or|and)\b\s*)?)+$/i.test(t) || /^(?:a|an|one|any|the)\s+\p{L}+\s+(?:that|which|who)\b/iu.test(t)) return null;
+    // A sentence has a verb ("Floating joystick in left half, BITE / UP buttons" is a list of parts); the line's first
+    // one names a touch.
+    if (!hasVerb(t) || (first && !TOUCH.test(t))) return null;
+    return tidy(t);
+  };
+  if ("text" in c) return plain(c.text);
+  const label = c.inputs.join(" or ");
+  const action = c.action;
+  // "Space / touch = jump": touching is the input.
+  if (/^touch(?:screen)?$/i.test(label) && verbFirst(action) && !TOUCH_START.test(action)) return tidy(`Tap to ${verbPart(action)}`);
+  if (DEVICE.test(label) || IN_PLAY.test(label)) return plain(action);
+  // A button: its name in quotes or in capitals ('"Next wave"', "PLAY").
+  const button = /^["“'‘](.+)["”'’]$/u.exec(label)?.[1] ?? (/^\p{Lu}[\p{Lu}\s']+$/u.test(label) && /\p{Lu}{2}/u.test(label) ? label : null);
+  if (button) return verbFirst(action) ? tidy(`Tap ${tidy(button)} to ${verbPart(action)}`) : null;
+  if (/^again\b/i.test(label)) return lastVerb && verbFirst(action) ? tidy(`${lastVerb} ${label} to ${verbPart(action)}`) : null;
+  if (TOUCH_START.test(label)) return verbFirst(action) ? tidy(`${inputWords(label)} to ${verbPart(action)}`) : null;
+  const bare = BARE_TAP.exec(action.trim());
+  if (bare && verbFirst(label)) return tidy(`Tap${bare[1].replace(/\s+$/, "")} to ${label.toLowerCase()}`);
+  if (TOUCH_START.test(action.trim())) return plain(action);
+  return null;
 }
 
 /**
  * The touch controls from NOTES.md's "## Controls" section, in player words (decision 3): only lines that name a touch
  * input; keyboard keys, mouse buttons and directions dropped from each input list; developer details (anything in
- * brackets, numbers with units, file names) left out; a line that still reads like code is dropped. At most 5 lines.
+ * brackets, numbers with units, file names) left out; each clause a player sentence (sentenceOf: no "Phone:" label, no
+ * "+", "/" or ALL-CAPS button names); a line that still reads like code is dropped. At most 5 lines.
  */
 export function touchControls(notes: string | null): string[] {
   if (!notes) return [];
@@ -340,18 +447,23 @@ export function touchControls(notes: string | null): string[] {
       .map((s) => s.trim().replace(/[.!?]+$/, ""))
       .filter(Boolean);
     const kept: string[] = [];
+    let lastVerb: string | null = null;
     for (const s of sentences) {
       if (/^(keyboard|keys|desktop|computer|pc|on a computer)\b/i.test(s) || (/^mouse\b/i.test(s) && !TOUCH.test(s))) continue;
-      const c = cleanClause(s);
-      // An "=" left after the inputs were turned into "Tap: …" is a key table the cleaning couldn't read.
-      if (!c || c.includes("=") || TECHNICAL.test(c) || descriptionWords(c).length) continue;
+      const clause = cleanClause(s);
+      const c: string | null = clause ? sentenceOf(clause, lastVerb, !kept.length) : null;
+      // An "=" or a ":" left is a key table the cleaning couldn't read.
+      if (!c || /[=:]/.test(c) || TECHNICAL.test(c) || descriptionWords(c).length) continue;
       // From the line's first touch clause on ("Tap = jump; again in mid-air = double jump"): what comes before it is
       // about another input.
       if (!kept.length && !TOUCH.test(c)) continue;
       kept.push(c.replace(/\s+/g, " ").replace(/\s+([,.:;!?])/g, "$1").replace(/^[,.:;/+\s]+/, "").replace(/[\s,;:/+]+$/, ""));
+      const verb = TOUCH_START.exec(c)?.[1]?.toLowerCase();
+      if (verb) lastVerb = capital(GERUND[verb] ?? verb.replace(/s$/, ""));
     }
     if (!kept.length) continue;
-    const line = ended(capital(kept.join("; ")));
+    // Each clause its own sentence: "Tap to jump. Tap again in mid-air to double jump."
+    const line = kept.map((k) => ended(capital(k))).join(" ");
     if (letters(line) > 200 || EMOJI.test(line)) continue;
     out.push(line);
     if (out.length >= 5) break;
@@ -764,11 +876,18 @@ export function parseStoreLine(line: string): StoreLine | null {
   return { ok: true, orientation: j.orientation, shots, feature: { name: f.name, width: Number(f.width) || 0, height: Number(f.height) || 0 }, ms: Number(j.ms) || 0 };
 }
 
-/** The screenshots in the listing's order: the owner's pick (when every name is still in the set), else the set's own. */
+/** The pick before the owner picks: the set's own order without its start screen (a title panel with "Tap or press
+ * Space" on it) when 2 or more play screenshots are left, at most 8. */
+export function defaultShots(shots: readonly PlayPicture[]): PlayPicture[] {
+  const play = shots.filter((s) => !s.start);
+  return (play.length >= SHOTS_MIN ? play : shots).slice(0, SHOTS_MAX);
+}
+
+/** The screenshots in the listing's order: the owner's pick (when every name is still in the set), else the default. */
 export function pickedShots(shots: readonly PlayPicture[], pick: readonly string[] | null): PlayPicture[] {
   const byName = new Map(shots.map((s) => [s.name, s]));
   if (pick && pick.length >= SHOTS_MIN && pick.every((n) => byName.has(n))) return pick.map((n) => byName.get(n)!);
-  return shots.slice(0, SHOTS_MAX);
+  return defaultShots(shots);
 }
 
 /** The shots with the picked ones first (PlayAssets.shots). */
@@ -823,16 +942,19 @@ export function checksOf(f: WizardFacts): PlayCheckItem[] {
   else if (i && i.package !== f.app.packageName) add("package", "file", "fail", `The Play package says ${i.package}, not ${f.app.packageName}: build it again.`, "aab");
   else add("package", "file", "ok", `Package name ${f.app.packageName}. It can't change once it is on Google Play.`);
   if (!aab || !i) {
+    // One line for the eight file checks (build number, target SDK, permissions, size, 64-bit, 16 KB pages, debuggable,
+    // signing): they all wait for the same file.
+    const checked = "its build number, target SDK, permissions, size and signing are checked here";
     const why = !aab
       ? f.olderAab
-        ? `Version ${f.currentVersion} has no Play package (.aab) yet; the last one is of version ${f.olderAab.versionN}. Build it again.`
-        : "Build the Play package (.aab) first."
+        ? `Version ${f.currentVersion} has no Play package (.aab) yet; the last one is of version ${f.olderAab.versionN}. Build it again: ${checked}.`
+        : `Build the Play package (.aab) first: ${checked} once it is built.`
       : aab.status === "expired" || aab.status === "done"
-        ? "This version's Play package is gone (files are kept 30 days). Build it again."
+        ? `This version's Play package is gone (files are kept 30 days). Build it again: ${checked}.`
         : aab.status === "failed" || aab.status === "cancelled"
-          ? "This version's Play package didn't build. Build it again."
-          : "The Play package is being built.";
-    for (const id of ["versionCode", "targetSdk", "permissions", "size", "arm64", "pages16k", "debuggable", "signed"] as const) add(id, "file", "todo", why, "aab");
+          ? `This version's Play package didn't build. Build it again: ${checked}.`
+          : `The Play package is being built: ${checked} once it is done.`;
+    add("aab", "file", "todo", why, "aab");
   } else {
     // R12: the version code goes up on every upload.
     const code = i.versionCode;
@@ -868,10 +990,14 @@ export function checksOf(f: WizardFacts): PlayCheckItem[] {
   // -- the listing.
   const a = f.assets;
   // R14: the icon.
-  if (!a.icon) add("icon", "listing", "todo", "No icon yet: it is made from the game's start screen once it has one, or upload your own.", "key");
+  if (!a.icon) add("icon", "listing", "todo", "No icon yet: it is made from the game's start screen once it has one, or upload your own.", "pictures");
   else {
     const okIcon = a.icon.width === ICON_SIZE && a.icon.height === ICON_SIZE && a.icon.format === "png" && a.icon.alpha && a.icon.bytes <= ICON_MAX_BYTES;
-    add("icon", "listing", okIcon ? "ok" : "fail", okIcon ? `Icon 512×512, 32-bit PNG, ${Math.ceil(a.icon.bytes / 1024)} KB.` : "The icon isn't a 512×512 32-bit PNG under 1 MB.", "pictures");
+    // Cut from the start screen (the owner uploaded none): its words and buttons may be cut in half, and at Play's 48 px
+    // it reads as a screenshot. Allowed, so a warning.
+    if (!okIcon) add("icon", "listing", "fail", "The icon isn't a 512×512 32-bit PNG under 1 MB.", "pictures");
+    else if (!f.app.hasIcon) add("icon", "listing", "warn", "The icon is cut from your start screen, so words on it may be cut off: upload a square icon of your own.", "pictures");
+    else add("icon", "listing", "ok", `Icon 512×512, 32-bit PNG, ${Math.ceil(a.icon.bytes / 1024)} KB, your own picture.`, "pictures");
   }
   const older = a.versionN !== null && a.versionN < f.currentVersion;
   // R15: the feature graphic.
@@ -937,9 +1063,10 @@ export function checksOf(f: WizardFacts): PlayCheckItem[] {
   const dw = [...new Set([...descriptionWords(short), ...descriptionWords(full)])];
   const repeat = mostRepeated(full);
   const titleRepeat = (title.toLowerCase().match(/\p{L}{3,}/gu) ?? []).find((w, n, all) => all.indexOf(w) !== n);
-  if (tw.refused.length) add("words", "listing", "fail", `Take ${tw.refused.map((w) => `"${w}"`).join(", ")} out of the title: Google Play refuses ranking, price and brand words there.`, "text");
-  else if (tw.doubtful.length) add("words", "listing", "warn", `"${tw.doubtful[0]}" in the title is fine only as part of the game's name, never as a claim.`, "text");
-  else if (dw.length) add("words", "listing", "warn", `The description has ${dw.map((w) => `"${w}"`).join(", ")}: Google Play refuses claims, prices, calls to action and other brands.`, "text");
+  if (tw.refused.length) add("words", "listing", "fail", `Take ${quoted(tw.refused)} out of the title: Google Play refuses rankings, prices, promotions and calls to action in a title.`, "text");
+  else if (tw.brands.length) add("words", "listing", "warn", `${quoted(tw.brands)} in the title may be another company's name: Google Play refuses other brands unless you have their permission.`, "text");
+  else if (tw.doubtful.length) add("words", "listing", "warn", `${quoted(tw.doubtful.slice(0, 1))} in the title is fine only as part of the game's name, never as a claim.`, "text");
+  else if (dw.length) add("words", "listing", "warn", `The description says ${quoted(dw)}. Google Play may refuse claims, prices, calls to action and other companies' names there.`, "text");
   else if (titleRepeat) add("words", "listing", "warn", `"${titleRepeat}" is twice in the title: Google Play refuses repeated keywords.`, "text");
   else if (repeat && repeat.n > 10) add("words", "listing", "warn", `"${repeat.word}" is ${repeat.n} times in the description: Google Play refuses repeated keywords.`, "text");
   else add("words", "listing", "ok", "No words Google Play refuses (rankings, prices, calls to action, other brands).");

@@ -813,6 +813,9 @@ export interface PlayPicture {
   bytes: number;
   format: "png" | "jpeg";
   alpha: boolean;
+  /** A screenshot of the game's start screen (its title panel, often with "Tap or press Space"): left out of the
+   * default pick while the set has 2 or more play screenshots; the owner can still pick it. */
+  start?: boolean;
 }
 
 /** The store pictures. The icon is there as soon as the game has a picture; the rest after a pictures job. */
@@ -861,10 +864,11 @@ export interface PlayRating {
   basis: string;
 }
 
-/** One line of the pre-upload check. */
+/** One line of the pre-upload check. Without a usable AAB of the current version the file group is "package" and one
+ * "aab" line (todo) in place of the eight file checks. */
 export interface PlayCheckItem {
   id:
-    | "package" | "versionCode" | "targetSdk" | "permissions" | "size" | "arm64" | "pages16k" | "debuggable" | "signed"
+    | "package" | "aab" | "versionCode" | "targetSdk" | "permissions" | "size" | "arm64" | "pages16k" | "debuggable" | "signed"
     | "icon" | "feature" | "shots" | "title" | "short" | "full" | "words" | "category" | "email" | "privacy" | "rating";
   group: "file" | "listing" | "declarations";
   /** ok; fail: Play would refuse it; warn: allowed, worth a look; todo: nothing to check yet (no AAB, no pictures). */

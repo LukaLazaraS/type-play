@@ -113,7 +113,7 @@ npm run test:android -w @typeplay/server      # Android export's pure parts: pre
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
 npm run test:android:real -w @typeplay/server # the real Godot export, Gradle and signer on this PC: a real APK and AAB of one of our games (needs scripts/android-setup-win.mjs; "Android export")
 npm run test:play -w @typeplay/server         # the Play wizard's pure parts: drafts, check, rating, steps, validator, the store icon (243 checks, no database)
-npm run test:play:e2e -w @typeplay/server     # the Play wizard end to end with a fake pictures job (114 checks, a fake R2 bucket included; starts its own API)
+npm run test:play:e2e -w @typeplay/server     # the Play wizard end to end with a fake pictures job (129 checks, a fake R2 bucket included; starts its own API)
 npm run test:play:real -w @typeplay/server    # one real store pictures set of Rooftop Ninja on this PC (needs the Android toolchain; "The Google Play publish wizard")
 ```
 
@@ -1396,17 +1396,21 @@ credits: every text is drafted by code.
 - `logic.ts` (pure, no Nest, no database; each rule's R-number from the wizard's research in a comment): the drafts (title
   ≤ 30 from the app name, emoji out; short ≤ 80: the game's public line when it fits and makes no claim, else the genre's
   line + "Plays offline, no ads."; full ≤ 4,000: the line, the genre, "How to play" from NOTES.md's `## Controls` touch
-  lines only (keys, mouse and developer notes taken out), and the true facts: offline, no ads, no purchases, no sign-in,
+  lines only (keys, mouse and developer notes taken out; each line rewritten as player sentences: no `Phone:` label, "/"
+  as "or", ALL-CAPS buttons capitalised, a line it can't make a sentence of left out), and the true facts: offline, no ads, no purchases, no sign-in,
   nothing collected), the category by genre, the privacy policy (only what is true of an exported game: no permissions,
   no internet, no ads, accounts, analytics or third parties; the owner's name and email, or `[your name]` /
   `[your email]` until typed), the content-rating answers by genre and tags, the pre-upload check (20 items: the AAB's
-  9 file facts, 10 listing items, the rating), the 7 step statuses, and the strict PATCH validator (unknown keys and bad
+  9 file facts, 10 listing items, the rating; without a usable AAB the file group is the package and one `aab` todo line
+  saying why; the icon a warning while it is cut from the start screen; a sure claim in the title fails, a possible
+  brand is a warning that says "may"), the 7 step statuses, and the strict PATCH validator (unknown keys and bad
   values: 400 `bad_request`, the message starting `<field>: `; objects merge one level deep, `null` clears).
 - `pictures.ts`: the **store icon** made on request from the launcher icon's source (`AndroidService.iconFor`: the owner's
   PNG, else the start screen): the centre square, 512×512 32-bit PNG on its edge colour, ≤ 1024 KB (quantised if a noisy
   picture needs it), cached by the source's sha256 (64 kept). Never stored.
 - **The pictures job** `POST …/play/pictures` (202): the feature graphic (1024×500) and 2-8 screenshots (exactly
-  1080×1920 or 1920×1080, PNG, no alpha) of the current version, made by `packages/agent/tools/store-shots.mjs`. On the
+  1080×1920 or 1920×1080, PNG, no alpha) of the current version, made by `packages/agent/tools/store-shots.mjs`. The
+  start screen's shot carries `start: true` and is left out of the default pick while 2 or more play shots exist. On the
   live server the runner's job `store` (`runner/runner.mjs`: git archive → Godot import → web export → the capture tool →
   `export/store/<setId>/` in the game folder; flags checked by `storeArgs`, no secret, 7 minutes at most, the same
   one-at-a-time turn as Android builds); on this PC the same steps as child processes (`job.ts` `startLocal`, a stop
@@ -1437,11 +1441,12 @@ credits: every text is drafted by code.
 **Env keys**: `PLAY_PRIVACY_PAGES` (`1` in `.env.development` and `.env.autotest`; off on the live server until Luka says
 yes), `PLAY_PICTURES_TIMEOUT_MIN` (6), `SITE_URL`.
 
-**Tests**: `npm run test:play` (`test/play.mjs`, 243 checks, no database: drafts for every genre and odd names, the touch
-lines from NOTES.md, every way the check fails, rating, steps, every 400, the privacy facts, the icon on fixture PNGs, the
-runner's flags against the API's); `npm run test:play:e2e` (`test/play-e2e.mjs`, 114 checks, its own API and database:
-who may on every route, state, PATCH after a restart, the job and its limits, files, the zip without the key, the privacy
-page on and off, the R2 store with a folder for the bucket, delete); `npm run test:play:real` (`test/play-real.mjs`, needs the Android toolchain: one real set of
+**Tests**: `npm run test:play` (`test/play.mjs`, 280 checks, no database: drafts for every genre and odd names, the touch
+lines from NOTES.md (8 real `## Controls` sections from 6 genres in `test/play-controls.mjs`), every way the check fails, rating, steps, every 400, the privacy facts, the icon on fixture PNGs, the
+runner's flags against the API's); `npm run test:play:e2e` (`test/play-e2e.mjs`, 129 checks, its own API and database:
+who may on every route, state, PATCH after a restart, the job and its limits, files, the zip without the key, the owner's
+icon from the same PATCH as the Android page, the words check, How to play from a real NOTES.md, an AAB past its 30 days
+before the sweep (expired, 410), the privacy page on and off, the R2 store with a folder for the bucket, delete); `npm run test:play:real` (`test/play-real.mjs`, needs the Android toolchain: one real set of
 Rooftop Ninja through the API, the pictures and `summary.json` into `data/play-real/<time>/`).
 
 **Measured 11-22 on this PC** (Rooftop Ninja, landscape, through `cpu.mjs`): 71.7 s (capture 50 s, 3 screenshots) and

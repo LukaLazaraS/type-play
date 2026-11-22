@@ -69,7 +69,7 @@ interface Active {
   finished: Promise<void>;
 }
 
-const toPicture = (p: StoredPicture): PlayPicture => ({ name: p.name, kind: p.kind, width: p.width, height: p.height, bytes: p.bytes, format: p.format, alpha: p.alpha });
+const toPicture = (p: StoredPicture): PlayPicture => ({ name: p.name, kind: p.kind, width: p.width, height: p.height, bytes: p.bytes, format: p.format, alpha: p.alpha, ...(p.start ? { start: true } : {}) });
 const storedOf = (json: Prisma.JsonValue | null): StoredPicture[] => (Array.isArray(json) ? (json as unknown as StoredPicture[]) : []);
 
 @Injectable()
@@ -351,8 +351,8 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
     }
     const line = r.store;
     // Every file read like any file the game folder could hold (no links, a size cap) and checked by its own bytes.
-    const made: { name: string; kind: "feature" | "shot"; data: Buffer }[] = [];
-    for (const s of line.shots) made.push({ name: s.name, kind: "shot", data: readGameFile(dir, `export/store/${setId}/${s.name}`, SHOT_MAX_BYTES + 1) });
+    const made: { name: string; kind: "feature" | "shot"; data: Buffer; start?: boolean }[] = [];
+    for (const s of line.shots) made.push({ name: s.name, kind: "shot", data: readGameFile(dir, `export/store/${setId}/${s.name}`, SHOT_MAX_BYTES + 1), start: s.moment === "start" });
     made.push({ name: line.feature.name, kind: "feature", data: readGameFile(dir, `export/store/${setId}/${line.feature.name}`, FEATURE_MAX_BYTES) });
     const files: StoredPicture[] = [];
     for (const m of made) {
@@ -370,6 +370,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
         bytes: m.data.length,
         format: facts!.format === "jpeg" ? "jpeg" : "png",
         alpha: facts!.alpha,
+        ...(m.start ? { start: true } : {}),
         sha256: "",
         path: "",
         ...(m.kind === "feature" ? await pictureTone(m.data) : {}),
@@ -516,7 +517,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
       "   Default language, Game, Free, your contact email, then the declarations.",
       "2. Policy > App content (or Monitor and improve > Policy and programs > App content):",
       `   Privacy policy: ${privacy}`,
-      "   App access: all of it is available without special access. Ads: no ads.",
+      "   Sign-in details (called App access before): all of it is available without special access. Ads: no ads.",
       `   Content rating: answer the questionnaire (likely ${s.rating.likely}).`,
       "   Target audience: 13 and over. Data safety: no data collected or shared.",
       "   Government apps, financial features, health: none.",

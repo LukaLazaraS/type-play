@@ -89,6 +89,10 @@ export type PhoneTarget = { redirect: string } | { stream: Readable; bytes: numb
 
 type BuildRow = AndroidBuild;
 
+/** A done build past its 30 days: expired everywhere it shows, before the hourly sweep writes it (the Play wizard said
+ * "Ready to upload" in between, tester r1 m12). */
+const pastExpiry = (b: BuildRow) => b.status === "done" && !!b.expiresAt && b.expiresAt.getTime() <= Date.now();
+
 /** The last 4 KB of a build's output, ANSI stripped. */
 function tailOf(file: string): string {
   try {
@@ -226,15 +230,17 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
   private toBuild(b: BuildRow, extra: { position?: number; packageName?: string; certSha256?: string } = {}): AndroidBuildView {
     const inspect = (b.checks ?? null) as Inspect | null;
     const expect: Expected = { format: b.format, packageName: extra.packageName ?? inspect?.package ?? "", versionCode: b.versionCode, versionName: b.versionName, certSha256: extra.certSha256 };
+    // Past its 30 days the file is gone for the site even before the hourly sweep writes "expired".
+    const status = pastExpiry(b) ? "expired" : b.status;
     const v: AndroidBuildView = {
       id: b.id,
       versionN: b.versionN,
       format: b.format,
       versionCode: b.versionCode,
       versionName: b.versionName,
-      status: b.status,
+      status,
       icon: b.icon as AndroidBuildView["icon"],
-      checks: inspect && b.status === "done" ? checksOf(expect, inspect) : [],
+      checks: inspect && status === "done" ? checksOf(expect, inspect) : [],
       godotVersion: b.godotVersion,
       queuedAt: b.queuedAt.toISOString(),
     };
@@ -671,7 +677,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     const project = await this.ownGame(user, projectId);
     const row = await this.prisma.androidBuild.findFirst({ where: { id: buildId, projectId } });
     if (!row) throw notFound("We couldn't find that build.");
-    if (row.status === "expired") throw new ApiException(410, "not_found", "This build's file is gone (files are kept for 30 days). Build it again.");
+    if (row.status === "expired" || pastExpiry(row)) throw new ApiException(410, "not_found", "This build's file is gone (files are kept for 30 days). Build it again.");
     if (row.status !== "done" || !row.path) throw notFound("This build has no file to download.");
     return { project, row, filename: `${fileSlug(project.name)}-v${row.versionCode}.${row.format}` };
   }

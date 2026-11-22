@@ -16,6 +16,7 @@ import {
 } from "../dist/play/logic.js";
 import { fakePicture, makeStoreIcon, pictureFacts, pictureTone, storeIconFor } from "../dist/play/pictures.js";
 import { storeArgsOf } from "../dist/play/job.js";
+import { CONTROLS } from "./play-controls.mjs";
 
 const here = resolve(import.meta.dirname, "..");
 let failures = 0;
@@ -31,7 +32,7 @@ const NOW = new Date("2026-11-22T12:00:00Z");
 // ---- drafts -------------------------------------------------------------------------------------------------------
 section("drafts: every genre, long and odd names and lines");
 const KEYBOARD = /\b(space|spacebar|enter|esc|escape|shift|ctrl|wasd|arrow keys|click|mouse|keyboard)\b/i;
-const ROOFTOP_NOTES = readFileSync(join(here, "../../packages/agent/output/fix-show-runner/NOTES.md"), "utf8");
+const ROOFTOP_NOTES = CONTROLS["fix-show-runner"].notes;
 const names = ["Rooftop Ninja", "A".repeat(30), "Sky 🚀 Stack ✨", "ROOFTOP NINJA", "Ñandú Rush: Café", "  spaced   out  ", "🚀🚀🚀", "x", "Quote \"Run\" 'it'"];
 const pitches = [
   null,
@@ -71,19 +72,43 @@ ok(draftShort({ ...g0, pitch: pitches[2] }) === "Run, jump and dodge as far as y
 ok(draftShort({ ...g0, pitch: pitches[3] }).startsWith("Run, jump"), "short: a public line with a claim Play refuses is not used");
 ok(draftShort({ ...g0, genre: null, pitch: null }) === "A quick game to pick up and play. Plays offline, no ads.", "short: no genre, its own line");
 const full0 = draftFull(g0);
-ok(full0.startsWith("Dodge falling crates") && full0.includes("Rooftop Ninja is a runner game you play right on your phone.") && full0.includes("How to play\n• Tap: jump;"), "full: the line, the genre, how to play by touch");
+ok(full0.startsWith("Dodge falling crates") && full0.includes("Rooftop Ninja is a runner game you play right on your phone.") && full0.includes("How to play\n• Tap to jump. Tap again in mid-air to double jump.\n"), "full: the line, the genre, how to play by touch");
 ok(draftFull({ ...g0, genre: "arcade" }).includes("is an arcade game") && draftFull({ ...g0, genre: "adventure" }).includes("is an adventure game"), "full: 'an' before a vowel");
 ok(draftFull({ ...g0, orientation: "landscape" }).includes("held sideways") && full0.includes("held upright"), "full: the orientation");
 ok(!draftFull({ ...g0, notes: notesSet[2] }).includes("How to play"), "full: a keyboard-only Controls section gives no How to play");
 
 section("touch controls from NOTES.md");
 const tc = (s) => touchControls(`# Notes\n\n## Controls\n${s}\n\n## Scripts\n- main.gd\n`);
-ok(JSON.stringify(touchControls(ROOFTOP_NOTES)) === JSON.stringify(["Tap: jump; again in mid-air: double jump; release early: lower jump.", "Tap starts from the title and restarts after game over."]), "Rooftop Ninja: the tap lines, the keys gone");
-ok(JSON.stringify(tc("Space / Up / W / Enter, left click or screen tap = jump (hold = higher, release early = short hop).")) === JSON.stringify(["Screen tap: jump."]), "an input list: only the touch input, the brackets gone");
-ok(JSON.stringify(tc("- Tap / left click / Space / Up / W / Enter: start, jump, restart.")) === JSON.stringify(["Tap: start, jump, restart."]), "a bullet with a colon");
-ok(JSON.stringify(tc("Jump: tap / Up / W.")) === JSON.stringify(["Jump: tap."]), "an action that is a list of inputs");
-ok(JSON.stringify(tc("- Title: tap or Space to open the map.")) === JSON.stringify(["Title: tap to open the map."]), "a key inside running text");
-ok(JSON.stringify(tc("- Keyboard: arrows/WASD move a cursor, Space picks.\n- Touch: drag a friend one cell.")) === JSON.stringify(["Touch: drag a friend one cell."]), "a keyboard line dropped");
+ok(JSON.stringify(touchControls(ROOFTOP_NOTES)) === JSON.stringify(["Tap to jump. Tap again in mid-air to double jump.", "Tap starts from the title and restarts after game over."]), "Rooftop Ninja: the tap lines as sentences, the keys gone, 'release early = lower jump' (no verb) dropped");
+ok(JSON.stringify(tc("Space / Up / W / Enter, left click or screen tap = jump (hold = higher, release early = short hop).")) === JSON.stringify(["Tap the screen to jump."]), "an input list: only the touch input, as a sentence, the brackets gone");
+ok(JSON.stringify(tc("- Tap / left click / Space / Up / W / Enter: start, jump, restart.")) === JSON.stringify(["Tap to start, jump, restart."]), "a bullet with a colon");
+ok(JSON.stringify(tc("Jump: tap / Up / W.")) === JSON.stringify(["Tap to jump."]), "an action that is a list of inputs");
+ok(JSON.stringify(tc("- Title: tap or Space to open the map.")) === JSON.stringify(["Tap to open the map."]), "a key inside running text; the screen's label dropped");
+ok(JSON.stringify(tc("- Keyboard: arrows/WASD move a cursor, Space picks.\n- Touch: drag a friend one cell.")) === JSON.stringify(["Drag a friend one cell."]), "a keyboard line dropped; the 'Touch:' label too");
+ok(JSON.stringify(tc("Start or restart: a tap.")) === JSON.stringify(["Tap to start or restart."]) && JSON.stringify(tc("Space / touch = jump")) === JSON.stringify(["Tap to jump."]), "a verb and a tap: 'Tap to …'");
+ok(tc("Tap a tower: range circle + info panel (Upgrade / Sell 70%).").length === 0 && tc("Title: tap.").length === 0 && tc("Arrows/WASD, swipe (>=30 px), or tap.").length === 0, "a tap and a noun, a bare tap, only inputs: dropped (no sentence to make)");
+ok(JSON.stringify(tc('Tap a tower to pick it. Space or "Next wave" = send next wave early.')) === JSON.stringify(["Tap a tower to pick it. Tap Next wave to send next wave early."]), "a button in quotes: 'Tap <button> to …', no quotes");
+ok(JSON.stringify(tc("Touch: tap on the screen; the player steps toward the tapped side; Undo/Restart buttons bottom corners.")) === JSON.stringify(["The player steps toward the tapped side."]), "a tap with no purpose and a list of button names (no verb) dropped");
+
+section("touch controls: real NOTES.md Controls sections, every genre's way of writing them (test/play-controls.mjs)");
+const REAL = {
+  "fix-show-runner": ["Tap to jump. Tap again in mid-air to double jump.", "Tap starts from the title and restarts after game over."],
+  "ab-high-haiku": ["Tap the screen to jump."],
+  "show-racer-polished": ["Hold the left or right half of the screen to steer. The car accelerates by itself. Tap the round Nitro button when its ring is full.", "Tap starts or restarts."],
+  "car3d-assets-haiku": ["Tap the screen to start, and tap after a round ends to carry on or try again."],
+  "fix-show-td": ["Tap grass then a card to build, or tap a card then grass tiles.", "Tap Next wave to send next wave."],
+  "edit-show-match3": ["Swipe a flower or tap it then tap a neighbour.", "Tap the hammer button, then tap a flower."],
+  "steps3-match3-haiku-medium": ["Drag a fruit one cell to swap it, or tap a fruit then a neighbour.", "Tap starts or restarts."],
+  "cap-build-2d": ["Tap starts and restarts."],
+};
+for (const [game, { genre, notes }] of Object.entries(CONTROLS)) {
+  const got = touchControls(notes);
+  ok(JSON.stringify(got) === JSON.stringify(REAL[game]), `${game} (${genre}): ${JSON.stringify(got)}`);
+  // Player sentences: a capital first, a full stop last, no "Phone:" label, no "=", "+", "/" or ALL-CAPS button name.
+  const notation = got.filter((l) => !/^\p{Lu}/u.test(l) || !/[.!?]["”]?$/u.test(l) || /^[\p{L} ]+:/u.test(l) || /[=+/:]/.test(l) || /\b\p{Lu}{3,}\b/u.test(l));
+  ok(notation.length === 0, `${game}: sentences, no NOTES.md notation (${notation.join(" | ")})`);
+}
+ok(Object.values(CONTROLS).map((c) => c.genre).filter((g, i, all) => all.indexOf(g) === i).length >= 5, "the real sections cover 5 or more genres");
 ok(tc("Floating joystick: touch below the top 14 %, drag = direction/speed.").length === 0, "developer notes (a percentage) dropped");
 ok(tc("No on-screen buttons, so no touch_controls node.").length === 0, "code words dropped");
 ok(tc("Arrows/WASD move+push; Z/U undo; R restart level.").length === 0, "single key letters: nothing to keep");
@@ -92,7 +117,8 @@ ok(tc(Array.from({ length: 9 }, (_, i) => `- Tap the button ${i + 1} to go.`).jo
 ok(tc("- Tap the best button now: play now!").length === 0, "a line with a call to action dropped");
 
 section("words Play refuses");
-ok(titleWords("Best Runner").refused.includes("Best") && titleWords("#1 Racer").refused.includes("#1") && titleWords("Tetris Drop").refused.length === 1, "title: Best, #1, another brand refused");
+ok(titleWords("Best Runner").refused.includes("Best") && titleWords("#1 Racer").refused.includes("#1") && titleWords("Tetris Drop").refused.length === 0 && titleWords("Tetris Drop").brands.join() === "Tetris", "title: Best and #1 refused; another brand only a possible one");
+ok(JSON.stringify(titleWords("best BEST Runner").refused) === JSON.stringify(["best"]) && JSON.stringify(descriptionWords("Like Mario and mario, the best game ever")) === JSON.stringify(["the best", "Mario"]), "the words as written, each once");
 ok(titleWords("Popular Pop").refused.includes("Popular") && titleWords("Runner Sale").refused.length && titleWords("Play now Run").refused.length, "title: popular, a promotion, a call to action refused");
 ok(titleWords("New York Run").refused.length === 0 && titleWords("New York Run").doubtful.includes("New") && titleWords("Rooftop Ninja").refused.length === 0 && titleWords("Rooftop Ninja").doubtful.length === 0, "title: 'New' only a doubt; 'Rooftop' is not 'top'");
 ok(descriptionWords("Beat your best time on every new level.").length === 0, "descriptions: 'best' and 'new' as plain words pass");
@@ -112,7 +138,7 @@ const base = () => {
   progress.consoleDone = [...CONSOLE_STEPS];
   const draft = draftsFor(g0, { appName: "Rooftop Ninja", packageName: "app.typeplay.rooftop_abc", developer: "Luka", email: "luka@example.com", date: NOW });
   return {
-    app: { packageName: "app.typeplay.rooftop_abc", appName: "Rooftop Ninja", versionCode: 4, packageLocked: true, hasIcon: false, createdAt: NOW.toISOString() },
+    app: { packageName: "app.typeplay.rooftop_abc", appName: "Rooftop Ninja", versionCode: 4, packageLocked: true, hasIcon: true, createdAt: NOW.toISOString() },
     key: { certSha256: "ab".repeat(32), createdAt: NOW.toISOString(), downloadedAt: NOW.toISOString(), downloads: 1 },
     currentVersion: 2,
     aab: { id: "p-a4", versionN: 2, format: "aab", versionCode: 4, versionName: "2.4", status: "done", bytes: 27_000_000, icon: "poster", checks: [], godotVersion: "4.7.2", queuedAt: NOW.toISOString(), expiresAt: new Date(NOW.getTime() + 20 * 86_400_000).toISOString() },
@@ -158,6 +184,7 @@ const fails = [
   ["icon", "listing", (f) => (f.assets.icon = pic("icon.png", "icon", 512, 512, { alpha: false })), "fail"],
   ["icon", "listing", (f) => (f.assets.icon = pic("icon.png", "icon", 512, 512, { bytes: 1024 * 1024 + 1 })), "fail"],
   ["icon", "listing", (f) => (f.assets.icon = null), "todo"],
+  ["icon", "listing", (f) => (f.app.hasIcon = false), "warn"],
   ["feature", "listing", (f) => (f.assets.feature = pic("feature.jpg", "feature", 1000, 500)), "fail"],
   ["feature", "listing", (f) => (f.assets.feature = pic("feature.png", "feature", 1024, 500, { format: "png", alpha: true })), "fail"],
   ["feature", "listing", (f) => (f.featureTone = { luma: 250, chroma: 3 }), "warn"],
@@ -186,7 +213,9 @@ const fails = [
   ["full", "listing", (f) => (f.progress.listing.full = " "), "fail"],
   ["full", "listing", (f) => (f.progress.listing.full = "f".repeat(4001)), "fail"],
   ["words", "listing", (f) => (f.progress.listing.title = "Best Ninja"), "fail"],
-  ["words", "listing", (f) => (f.progress.listing.title = "Mario Rooftop"), "fail"],
+  ["words", "listing", (f) => (f.progress.listing.title = "Mario Rooftop"), "warn"],
+  ["words", "listing", (f) => (f.progress.listing.title = "Best Mario Run"), "fail"],
+  ["words", "listing", (f) => (f.progress.listing.full = "Like Minecraft, the best game ever."), "warn"],
   ["words", "listing", (f) => (f.progress.listing.title = "New Rooftop Ninja"), "warn"],
   ["words", "listing", (f) => (f.progress.listing.full = "The #1 runner. Download now."), "warn"],
   ["words", "listing", (f) => (f.progress.listing.title = "Ninja Ninja Run"), "warn"],
@@ -203,14 +232,30 @@ for (const [id, group, mutate, want] of fails) {
   ok(c?.status === want && c.group === group && typeof c.text === "string" && c.text.length > 5 && (want === "ok" || !!c.step), `${id}: ${want} (${c?.status}: ${c?.text})`);
 }
 {
+  // m4 (tester r1): one line for the file group while there is no usable AAB, never the same sentence eight times.
   const { checks } = run((f) => (f.aab = null));
-  ok(checks.filter((c) => c.group === "file" && c.id !== "package").every((c) => c.status === "todo" && c.step === "aab" && /Build the Play package/.test(c.text)), "no AAB: every file item todo, pointing at the aab step");
+  const file = checks.filter((c) => c.group === "file");
+  ok(file.map((c) => c.id).join() === "package,aab" && item(checks, "aab").status === "todo" && item(checks, "aab").step === "aab" && /Build the Play package/.test(item(checks, "aab").text), `no AAB: the package line and one todo line for the file (${file.map((c) => c.id).join()})`);
+  ok(checks.length === 13 && new Set(checks.map((c) => c.text)).size === checks.length, "no AAB: 13 lines, no sentence twice");
   const older = run((f) => ((f.aab = null), (f.olderAab = { ...base().aab, versionN: 1 })));
-  ok(/version 1/.test(item(older.checks, "targetSdk").text), "an older AAB only: says which version it is of");
+  ok(/version 1/.test(item(older.checks, "aab").text) && older.checks.filter((c) => c.group === "file").length === 2, "an older AAB only: one line, says which version it is of");
   const expired = run((f) => ((f.aab.status = "expired"), (f.inspect = null)));
-  ok(item(expired.checks, "signed").status === "todo" && /gone/.test(item(expired.checks, "signed").text), "an expired AAB: todo, the file is gone");
+  ok(item(expired.checks, "aab").status === "todo" && /gone/.test(item(expired.checks, "aab").text) && !item(expired.checks, "signed"), "an expired AAB: one todo line, the file is gone");
   const past = run((f) => (f.aab.expiresAt = new Date(NOW.getTime() - 1000).toISOString()));
-  ok(item(past.checks, "debuggable").status === "todo", "an AAB past its 30 days (not swept yet): todo");
+  ok(item(past.checks, "aab").status === "todo" && /gone/.test(item(past.checks, "aab").text) && !item(past.checks, "debuggable"), "an AAB past its 30 days (not swept yet): gone, todo");
+  const building = run((f) => ((f.aab.status = "running"), (f.inspect = null)));
+  ok(/being built/.test(item(building.checks, "aab").text), "an AAB being built: one line that says so");
+  // M2 (tester r1): the icon cut from the start screen is a warning, with the upload in the pictures step.
+  const cut = item(run((f) => (f.app.hasIcon = false)).checks, "icon");
+  ok(cut.status === "warn" && cut.step === "pictures" && /start screen/.test(cut.text) && /upload/.test(cut.text), `an icon cut from the start screen: worth a look (${cut.text})`);
+  // m5 (tester r1): the status matches the words; one level of quotes.
+  const words = (mutate) => item(run(mutate).checks, "words");
+  const sure = words((f) => (f.progress.listing.title = "Best Ninja"));
+  ok(sure.status === "fail" && /refuses/.test(sure.text) && sure.text.includes('"Best"'), `a sure claim in the title: fail, "refuses" (${sure.text})`);
+  const brand = words((f) => (f.progress.listing.title = "Sonic Ninja"));
+  ok(brand.status === "warn" && /\bmay\b/.test(brand.text) && brand.text.includes('"Sonic"'), `a possible brand: warn that says "may" (${brand.text})`);
+  const desc = words((f) => (f.progress.listing.full = "The best game ever. Like Minecraft. Download now!"));
+  ok(desc.status === "warn" && /\bmay\b/.test(desc.text) && (desc.text.match(/"/g) ?? []).length === 6 && desc.text.includes('"The best"') && desc.text.includes('"Minecraft"'),`claims in the description: warn that says "may", each in one level of quotes (${desc.text})`);
   const up = run((f) => (f.progress.uploadedVersionCode = 3));
   ok(item(up.checks, "versionCode").status === "ok" && /higher than 3/.test(item(up.checks, "versionCode").text), "a build number higher than the uploaded one: ok");
 }
@@ -233,7 +278,8 @@ const steps = (mutate) => {
   ok(steps((f) => (f.progress.uploadedVersionCode = 9)).aab === "attention", "aab: a file check fails (build number not higher), attention");
   ok(steps((f) => (f.currentVersion = 3)).pictures === "attention" && steps((f) => ((f.assets.feature = null), (f.assets.shots = []))).pictures === "todo", "pictures: of an older version attention; none todo");
   ok(steps((f) => (f.progress.listing.title = "Best Ninja")).text === "attention" && steps((f) => (f.progress.listing.email = null)).text === "todo" && steps((f) => (f.progress.listing.privacyUrl = null)).text === "todo", "text: a refused title attention; no email or privacy yet todo");
-  ok(steps((f) => (f.progress.listing.title = "New Rooftop Ninja")).text === "done", "text: a warning still done");
+  ok(steps((f) => (f.progress.listing.title = "New Rooftop Ninja")).text === "done" && steps((f) => (f.progress.listing.title = "Mario Rooftop")).text === "done", "text: a warning (a doubtful word, a possible brand) still done");
+  ok(steps((f) => (f.app.hasIcon = false)).pictures === "done", "pictures: an icon cut from the start screen is a warning, still done");
   ok(steps((f) => (f.progress.ratingConfirmed = false)).check === "todo" && steps((f) => (f.inspect.targetSdk = 30)).check === "attention" && steps((f) => ((f.inspect.targetSdk = 30), (f.progress.ratingConfirmed = false))).check === "todo", "check: unconfirmed todo; a fail after confirming attention");
   ok(steps((f) => (f.assets.icon = null)).check === "todo", "check: a todo item keeps it todo");
   ok(steps((f) => (f.progress.consoleDone = CONSOLE_STEPS.filter((x) => x !== "testers"))).console === "todo", "console: testers missing for a new personal account, todo");
@@ -408,6 +454,16 @@ section("the capture tool's line, the picked shots, the day's limit");
   ok(pickedShots(shots, null).length === 4 && pickedShots(shots, ["shot-4.png", "shot-2.png"]).map((s) => s.name).join() === "shot-4.png,shot-2.png", "picked: the owner's order, else the set's");
   ok(pickedShots(shots, ["shot-9.png", "shot-1.png"]).length === 4, "a pick naming a shot no longer there: the set's own order");
   ok(shotsInOrder(shots, ["shot-3.png", "shot-1.png"]).map((s) => s.name).join() === "shot-3.png,shot-1.png,shot-2.png,shot-4.png", "the picked first, then the rest");
+  // m11 (tester r1): the start screen (a title panel with "Tap or press Space") is not in the default pick while 2 or
+  // more play shots are left; the owner can still pick it.
+  const withStart = [1, 2, 3].map((n) => ({ name: `shot-${n}.png` })).concat({ name: "shot-4.png", start: true });
+  ok(pickedShots(withStart, null).map((s) => s.name).join() === "shot-1.png,shot-2.png,shot-3.png", "default pick: the start screen left out");
+  ok(shotsInOrder(withStart, null).map((s) => s.name).join() === "shot-1.png,shot-2.png,shot-3.png,shot-4.png", "the start screen listed after the picked ones");
+  ok(pickedShots(withStart, ["shot-4.png", "shot-1.png"]).map((s) => s.name).join() === "shot-4.png,shot-1.png", "the start screen still pickable");
+  const oneplay = [{ name: "shot-1.png", start: true }, { name: "shot-2.png" }];
+  ok(pickedShots(oneplay, null).length === 2, "only 1 play shot: the start screen stays in (Play needs 2)");
+  const nine = Array.from({ length: 9 }, (_, n) => ({ name: `shot-${n + 1}.png`, start: n === 0 }));
+  ok(pickedShots(nine, null).length === 8 && !pickedShots(nine, null).some((s) => s.start), "9 shots with a start screen: 8 play ones");
   const day = (h) => new Date(NOW.getTime() - h * 3_600_000);
   ok(setsLeft([], NOW) === 6 && setsLeft([day(1), day(2), day(3)], NOW) === 3 && setsLeft([day(1), day(2), day(3), day(4), day(5), day(6)], NOW) === 0 && setsLeft([day(25), day(30)], NOW) === 6, "6 sets a day per game, a rolling 24 hours");
 }

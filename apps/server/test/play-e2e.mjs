@@ -10,16 +10,19 @@
 // a set of the wrong size refused, the day's 429; an interrupted set failed at the next start; the files and the
 // listing zip (its file list and sizes, never the key); the public privacy page (404, its fields once on, 404 again
 // when off, 404 on a server without privacy pages); the R2 store (a folder standing in for the bucket); delete during a
-// pictures job stops it and removes the row and the stored pictures (as delete does with an Android build).
+// pictures job stops it and removes the row and the stored pictures (as delete does with an Android build). Tester r1's
+// fixes: one aab line without an AAB, the cut icon a warning until the owner's own (the Android page's PATCH), the start
+// screen out of the default pick, the words check's status, How to play from a real NOTES.md, an AAB past its 30 days.
 // The fake job's app-name words: FAIL (a failed capture), BADSIZE (a shot 80 px narrow), SLOW (8 s instead of 2.5).
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import pg from "pg";
 import sharp from "sharp";
 import { freePort } from "../../../scripts/test-run.mjs";
+import { CONTROLS } from "./play-controls.mjs";
 import { useTestDatabase } from "./test-db.mjs";
 
 const here = resolve(import.meta.dirname, "..");
@@ -243,7 +246,9 @@ try {
   ok(st.progress.account.kind === null && st.progress.consoleDone.length === 0 && st.progress.listing.title === null, "progress: the defaults");
   ok(st.draft.title === "A cat that jumps over boxes" && st.draft.short.length <= 80 && st.draft.full.length <= 4000 && /Privacy policy for A cat that jumps over boxes/.test(st.draft.privacy), `drafts: the title from the app name, a short and full text, the privacy text (short "${st.draft.short}")`);
   ok(st.assets.status === "none" && st.assets.icon?.width === 512 && st.assets.icon.alpha === true && st.assets.feature === null && st.assets.shots.length === 0 && st.assets.leftToday === 6, "assets: none yet but the icon (512, alpha); 6 sets left today");
-  ok(st.checks.length === 20 && st.checks.filter((c) => c.group === "file").every((c) => c.status === "todo" || c.id === "package"), "checks: 20 items, the file ones todo without an AAB");
+  ok(st.checks.length === 13 && st.checks.filter((c) => c.group === "file").map((c) => c.id).join() === "package,aab" && st.checks.find((c) => c.id === "aab").status === "todo" && new Set(st.checks.map((c) => c.text)).size === 13, "checks: 13 items without an AAB, the file group one todo line (no sentence 8 times, tester r1 m4)");
+  const cutIcon = st.checks.find((c) => c.id === "icon");
+  ok(st.app.hasIcon === false && cutIcon.status === "warn" && cutIcon.step === "pictures" && /start screen/.test(cutIcon.text), `the icon cut from the start screen: worth a look, fixed in the pictures step (tester r1 M2: ${cutIcon.text})`);
   ok(st.rating.answers.length === 15 && /PEGI/.test(st.rating.likely), `rating: 15 answers, likely ${st.rating.likely}`);
   ok(st.testersLink === `https://play.google.com/apps/testing/${st.app.packageName}`, "the testers' link");
   ok(st.privacyPage?.url === `${SITE}/privacy/${p.id}` && st.privacyPage.live === false, `privacyPage: ${JSON.stringify(st.privacyPage)}`);
@@ -326,13 +331,17 @@ try {
   const [W, H] = portrait ? [1080, 1920] : [1920, 1080];
   ok(s1.assets.status === "done" && s1.assets.versionN === 1 && Date.parse(s1.assets.madeAt) > 0, `done in ${secs.toFixed(1)} s: of version 1`);
   ok(s1.assets.feature?.name === "feature.jpg" && s1.assets.feature.width === 1024 && s1.assets.feature.height === 500 && s1.assets.feature.format === "jpeg" && s1.assets.feature.alpha === false, "the feature graphic: 1024×500 JPEG, no alpha");
-  ok(s1.assets.shots.length === 3 && s1.assets.shots.every((x, i) => x.name === `shot-${i + 1}.png` && x.width === W && x.height === H && x.format === "png" && x.alpha === false && x.bytes > 0), `3 screenshots of exactly ${W}×${H}, PNG without alpha`);
-  ok(s1.steps.find((x) => x.id === "pictures").status === "done" && ["feature", "shots", "icon"].every((id) => s1.checks.find((c) => c.id === id).status === "ok"), "the pictures step done; icon, feature and shots checks ok");
+  const shotOf = (s, name) => s.assets.shots.find((x) => x.name === name);
+  ok(s1.assets.shots.length === 3 && [1, 2, 3].every((n) => { const x = shotOf(s1, `shot-${n}.png`); return x && x.width === W && x.height === H && x.format === "png" && x.alpha === false && x.bytes > 0; }), `3 screenshots of exactly ${W}×${H}, PNG without alpha`);
+  // The fake capture's shot-1 is the start screen: out of the default pick while 2 play shots are left (tester r1 m11).
+  ok(shotOf(s1, "shot-1.png").start === true && !shotOf(s1, "shot-2.png").start && s1.assets.shots.map((x) => x.name).join() === "shot-2.png,shot-3.png,shot-1.png", `the start screen marked and listed after the default pick (${s1.assets.shots.map((x) => `${x.name}${x.start ? "*" : ""}`).join(",")})`);
+  const shotsCheck = s1.checks.find((c) => c.id === "shots");
+  ok(s1.steps.find((x) => x.id === "pictures").status === "done" && s1.checks.find((c) => c.id === "feature").status === "ok" && shotsCheck.status === "warn" && /^2 screenshots/.test(shotsCheck.text) && s1.checks.find((c) => c.id === "icon").status === "warn", `the pictures step done; the feature ok, 2 screenshots picked by default (a warning: 3 for the big spots), the cut icon a warning (${shotsCheck.text})`);
   const feat = await raw(A, `/projects/${p.id}/play/files/feature.jpg`);
   const featMeta = await sharp(feat.buf).metadata();
   ok(feat.status === 200 && feat.headers.get("content-type") === "image/jpeg" && feat.buf.length === s1.assets.feature.bytes && featMeta.width === 1024 && featMeta.height === 500, "GET the feature graphic: image/jpeg, its bytes");
   const shot = await raw(A, `/projects/${p.id}/play/files/shot-2.png`);
-  ok(shot.status === 200 && shot.headers.get("content-type") === "image/png" && shot.buf.length === s1.assets.shots[1].bytes && shot.headers.get("cache-control") === "private, no-store", "GET a screenshot: image/png, its bytes, no-store");
+  ok(shot.status === 200 && shot.headers.get("content-type") === "image/png" && shot.buf.length === shotOf(s1, "shot-2.png").bytes && shot.headers.get("cache-control") === "private, no-store", "GET a screenshot: image/png, its bytes, no-store");
   ok((await raw(B, `/projects/${p.id}/play/files/shot-2.png`)).status === 404 && (await raw(M, `/projects/${p.id}/play/files/shot-2.png`)).status === 403, "another user 404, a member 403 on the pictures");
   const rowDone = (await db.query('select "setId", "setFiles", "setStarts" from "PlayListing" where "projectId" = $1', [p.id])).rows[0];
   ok(rowDone.setFiles.length === 4 && rowDone.setFiles.every((f) => f.path === `data/play/${p.id}/${rowDone.setId}/${f.name}` && /^[0-9a-f]{64}$/.test(f.sha256)) && filesUnder(playDir(p.id)) === 4, "the row: 4 files with their store paths and sha256, in data/play/<game>/<set>/");
@@ -346,12 +355,40 @@ try {
   const names = [...files.keys()];
   ok(z.status === 200 && z.headers.get("content-type") === "application/zip" && z.headers.get("content-disposition") === 'attachment; filename="a-cat-that-jumps-over-boxes-play-listing.zip"' && z.headers.get("cache-control") === "private, no-store", "200 zip, the game's name, no-store");
   ok(names.join() === "icon.png,feature.jpg,screenshot-1.png,screenshot-2.png,title.txt,short-description.txt,full-description.txt,privacy-policy.txt,README.txt", `the files: ${names.join(", ")}`);
-  ok(files.get("icon.png")?.length === icon.buf.length && files.get("feature.jpg")?.length === s1.assets.feature.bytes && files.get("screenshot-1.png")?.length === s1.assets.shots[2].bytes && files.get("screenshot-2.png")?.length === s1.assets.shots[0].bytes, "the sizes: the icon, the feature graphic, the picked screenshots in their order");
+  ok(files.get("icon.png")?.length === icon.buf.length && files.get("feature.jpg")?.length === s1.assets.feature.bytes && files.get("screenshot-1.png")?.length === shotOf(s1, "shot-3.png").bytes && files.get("screenshot-2.png")?.length === shotOf(s1, "shot-1.png").bytes, "the sizes: the icon, the feature graphic, the picked screenshots in their order");
   ok(files.get("title.txt")?.toString() === "Cat Jump\r\n" && files.get("privacy-policy.txt")?.toString().includes("Luka Test") && /\r\n/.test(files.get("README.txt")?.toString() ?? ""), "the texts: the typed title, the privacy text, Windows line ends");
   const readme = files.get("README.txt")?.toString() ?? "";
   ok(readme.includes(st.app.packageName) && readme.includes(`${SITE}/privacy/${p.id}`) && readme.includes("12 testers"), "README: the package, the hosted privacy page, the 12 testers rule");
   const all = Buffer.concat([...files.values(), Buffer.from(names.join("\n"))]);
   ok(!names.some((n) => /\.(jks|keystore|p12|pfx)$/i.test(n)) && !all.includes("FAKE-PKCS12") && !/password/i.test(readme), "never the key: no keystore, no password");
+  ok(readme.includes("Sign-in details (called App access before)"), "README: Play's section name today, Sign-in details (tester r1 m2)");
+
+  console.log("the owner's own icon, from the pictures step (tester r1 M2)");
+  const ownPng = await sharp({ create: { width: 600, height: 600, channels: 4, background: { r: 240, g: 90, b: 40, alpha: 1 } } }).png().toBuffer();
+  const upIcon = await api(A, "PATCH", `/projects/${p.id}/android`, { iconPng: ownPng.toString("base64") });
+  const sIcon = await state(A, p.id);
+  const ownIcon = await raw(A, `/projects/${p.id}/play/files/icon.png`);
+  const ownMeta = await sharp(ownIcon.buf).metadata();
+  const px = await sharp(ownIcon.buf).raw().toBuffer();
+  ok(upIcon.status === 200 && sIcon.app.hasIcon === true && sIcon.checks.find((c) => c.id === "icon").status === "ok" && /your own picture/.test(sIcon.checks.find((c) => c.id === "icon").text), `the same PATCH as the Android page: the icon check ok (${sIcon.checks.find((c) => c.id === "icon").text})`);
+  ok(ownIcon.status === 200 && ownMeta.width === 512 && ownMeta.height === 512 && ownMeta.channels === 4 && px[0] === 240 && px[1] === 90 && px[2] === 40 && sIcon.assets.icon.bytes === ownIcon.buf.length && !ownIcon.buf.equals(icon.buf), "the store icon is now cut from the upload: 512×512 RGBA, its colour");
+  ok((await api(A, "PATCH", `/projects/${p.id}/android`, { iconPng: (await sharp({ create: { width: 600, height: 400, channels: 4, background: "#fff" } }).png().toBuffer()).toString("base64") })).status === 400, "a picture that isn't square: 400, the Android page's rule");
+
+  console.log("words: the status matches the sentence (tester r1 m5)");
+  const sure = (await api(A, "PATCH", `/projects/${p.id}/play`, { listing: { title: "Best Cat Jump" } })).body.checks.find((c) => c.id === "words");
+  ok(sure.status === "fail" && /refuses/.test(sure.text) && sure.text.includes('"Best"'), `a claim in the title: fail (${sure.text})`);
+  const maybe = (await api(A, "PATCH", `/projects/${p.id}/play`, { listing: { title: "Sonic Cat Jump" } })).body.checks.find((c) => c.id === "words");
+  ok(maybe.status === "warn" && /\bmay\b/.test(maybe.text) && (maybe.text.match(/"/g) ?? []).length === 2, `a possible brand: a warning that says "may", one level of quotes (${maybe.text})`);
+  ok((await api(A, "PATCH", `/projects/${p.id}/play`, { listing: { title: "Cat Jump" } })).body.checks.find((c) => c.id === "words").status === "ok", "the title back: ok");
+
+  console.log("How to play from a real NOTES.md Controls section (tester r1 m9)");
+  const notesFile = join(DATA, "projects", p.id, "NOTES.md");
+  const notesBefore = existsSync(notesFile) ? readFileSync(notesFile) : null;
+  writeFileSync(notesFile, `# A cat that jumps\n\n${CONTROLS["show-racer-polished"].notes}\n## Scripts\n- main.gd\n`);
+  const howTo = (await state(A, p.id)).draft.full;
+  ok(howTo.includes("How to play\n• Hold the left or right half of the screen to steer. The car accelerates by itself. Tap the round Nitro button when its ring is full.\n• Tap starts or restarts.\n") && !/Phone:|Keys:|NITRO|\//.test(howTo), "the draft's How to play: player sentences, no 'Phone:' label, no keys, no capitals, no '/'");
+  if (notesBefore) writeFileSync(notesFile, notesBefore);
+  else rmSync(notesFile, { force: true });
 
   console.log("failed sets keep the set before");
   await api(A, "PATCH", `/projects/${p.id}/android`, { appName: "Cat Jump FAIL" });
@@ -392,6 +429,18 @@ try {
   ok(s5.aab?.id === aab.body.id && s5.aab.status === "done" && s5.olderAab === null, "the state: this version's AAB, done");
   ok(s5.checks.filter((c) => c.group === "file").every((c) => c.status !== "todo"), `the file checks ran on it (${s5.checks.filter((c) => c.group === "file").map((c) => `${c.id}:${c.status}`).join(" ")})`);
   ok(s5.steps.find((x) => x.id === "aab").status !== "todo", `the aab step: ${s5.steps.find((x) => x.id === "aab").status}`);
+
+  console.log("an AAB past its 30 days before the hourly sweep: expired everywhere (tester r1 m12)");
+  const until = (await db.query('select "expiresAt" from "AndroidBuild" where id = $1', [aab.body.id])).rows[0].expiresAt;
+  await db.query(`update "AndroidBuild" set "expiresAt" = now() - interval '1 minute' where id = $1`, [aab.body.id]);
+  const past = await state(A, p.id);
+  const pastDl = await raw(A, `/projects/${p.id}/android/builds/${aab.body.id}/download`);
+  ok(past.aab?.status === "expired" && past.aab.checks.length === 0 && (await androidBuild(p.id, aab.body.id))?.status === "expired", `the wizard's AAB and the Android page's list: expired (${past.aab?.status})`);
+  ok(past.steps.find((x) => x.id === "aab").status === "attention" && past.checks.filter((c) => c.group === "file").map((c) => c.id).join() === "package,aab" && /gone/.test(past.checks.find((c) => c.id === "aab").text), "the aab step needs a look; one 'gone' line for the file");
+  ok(pastDl.status === 410, `its download: 410 gone (${pastDl.status})`);
+  ok((await db.query('select status from "AndroidBuild" where id = $1', [aab.body.id])).rows[0].status === "done", "the row itself waits for the sweep (only the view says expired)");
+  await db.query('update "AndroidBuild" set "expiresAt" = $2 where id = $1', [aab.body.id, until]);
+  ok((await state(A, p.id)).aab?.status === "done", "its 30 days back: done again");
 
   console.log("an API restart: the progress read back, an interrupted set failed");
   const kept = JSON.stringify(s5.progress);
