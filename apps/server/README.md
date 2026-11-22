@@ -59,6 +59,8 @@ it starts inherit that.
   `JAVA_HOME`, `ANDROID_HOME`, `BUNDLETOOL_JAR`, `ANDROID_BUILD_TOOLS`, `GRADLE_SEED`, `ANDROID_ICONS`; `ANDROID_FAKE=1`
   (dev/tests; with it `ANDROID_LINK_SECONDS` shortens the phone link's life, and `ANDROID_STORE=r2` keeps the "bucket" in a
   folder): section "Android export" below
+- The Google Play publish wizard: `PLAY_PRIVACY_PAGES` (`1`: the hosted privacy pages), `PLAY_PICTURES_TIMEOUT_MIN` (6),
+  `SITE_URL` (the privacy page's address): section "The Google Play publish wizard" below
 - Notifications: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (the pair every push is signed with; both or neither),
   `VAPID_SUBJECT` (mailto:hello@typeplay.app), `PUSH_ALLOW_LOCAL=1` (tests only): section "Notifications" below
 
@@ -110,6 +112,9 @@ npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
 npm run test:android:real -w @typeplay/server # the real Godot export, Gradle and signer on this PC: a real APK and AAB of one of our games (needs scripts/android-setup-win.mjs; "Android export")
+npm run test:play -w @typeplay/server         # the Play wizard's pure parts: drafts, check, rating, steps, validator, the store icon (243 checks, no database)
+npm run test:play:e2e -w @typeplay/server     # the Play wizard end to end with a fake pictures job (109 checks; starts its own API)
+npm run test:play:real -w @typeplay/server    # one real store pictures set of Rooftop Ninja on this PC (needs the Android toolchain; "The Google Play publish wizard")
 ```
 
 ## Account, game management, share pages (added 2026-10-18)
@@ -1378,6 +1383,73 @@ in `deploy/api/android/steps.sh`, **to confirm on the first `deploy.mjs api`**),
 (`api-setup --yes` creates it): the redirect, the presigned URL's shape and its SigV4 signature are tested here against a
 fake bucket; **to confirm on the first deploy**: that R2 accepts the presigned GET, and an upload and a delete. Admin:
 `npm run admin -- android builds <projectId>` and `android toolchain`.
+
+## The Google Play publish wizard (2026-11-22)
+
+HQ job `typeplay-play-wizard-20261122`; the contract is the block "Added 2026-11-22" in `packages/shared/src/index.ts`
+(routes and types), the site's side is `apps/web` (`/games/<id>/android/play`, `/privacy/<id>`). Owner only, paid plans
+(Free: 403 `plan_no_export`), Android set up first (else 404), 503 `android_off` where Android export is off. No AI, no
+credits: every text is drafted by code.
+
+**What happens** (`src/play/`):
+
+- `logic.ts` (pure, no Nest, no database; each rule's R-number from the wizard's research in a comment): the drafts (title
+  ≤ 30 from the app name, emoji out; short ≤ 80: the game's public line when it fits and makes no claim, else the genre's
+  line + "Plays offline, no ads."; full ≤ 4,000: the line, the genre, "How to play" from NOTES.md's `## Controls` touch
+  lines only (keys, mouse and developer notes taken out), and the true facts: offline, no ads, no purchases, no sign-in,
+  nothing collected), the category by genre, the privacy policy (only what is true of an exported game: no permissions,
+  no internet, no ads, accounts, analytics or third parties; the owner's name and email, or `[your name]` /
+  `[your email]` until typed), the content-rating answers by genre and tags, the pre-upload check (20 items: the AAB's
+  9 file facts, 10 listing items, the rating), the 7 step statuses, and the strict PATCH validator (unknown keys and bad
+  values: 400 `bad_request`, the message starting `<field>: `; objects merge one level deep, `null` clears).
+- `pictures.ts`: the **store icon** made on request from the launcher icon's source (`AndroidService.iconFor`: the owner's
+  PNG, else the start screen): the centre square, 512×512 32-bit PNG on its edge colour, ≤ 1024 KB (quantised if a noisy
+  picture needs it), cached by the source's sha256 (64 kept). Never stored.
+- **The pictures job** `POST …/play/pictures` (202): the feature graphic (1024×500) and 2-8 screenshots (exactly
+  1080×1920 or 1920×1080, PNG, no alpha) of the current version, made by `packages/agent/tools/store-shots.mjs`. On the
+  live server the runner's job `store` (`runner/runner.mjs`: git archive → Godot import → web export → the capture tool →
+  `export/store/<setId>/` in the game folder; flags checked by `storeArgs`, no secret, 7 minutes at most, the same
+  one-at-a-time turn as Android builds); on this PC the same steps as child processes (`job.ts` `startLocal`, a stop
+  kills the whole tree); with `ANDROID_FAKE=1` a stub (app-name words `FAIL`, `BADSIZE`, `SLOW` for the tests). Then
+  every file is read back with `readGameFile` (no links, a size cap), checked by its own bytes with sharp, stored, and
+  the set before deleted. A failed set keeps the set before (`assets.status` `failed` + one sentence why).
+- **Limits**: one set at a time per game (409 `busy`), 6 a day per game (rolling 24 hours, 429 `too_many`), not while
+  the game is being built or an Android build of it is queued or running (409). The job holds the game like an Android
+  build (`ProjectSummary.status` `exporting`; chat and restore 409 with the pictures' own sentence); an AAB asked for
+  meanwhile waits in line and starts when the set is done; deleting the game stops the job and removes everything. It
+  times out after `PLAY_PICTURES_TIMEOUT_MIN` (6); a set left `making` by a stopped server is failed at the next start
+  ("interrupted by a restart"). `{ type: "play" }` on the game's event stream when a set starts, ends or fails.
+- **Storage**: one `PlayListing` row per game (migration `20261122000000_play_wizard`: the progress JSON and the set:
+  status, version, commit, orientation, files with size, format, alpha, bytes, sha256 and store path, made at, fail
+  message, the day's starts), cascade-deleted with the game. The pictures go where Android builds go (`ANDROID_STORE`):
+  `data/play/<projectId>/<setId>/<name>` (folders 0700, files 0600) or R2 `play/<projectId>/<setId>/<name>` (private,
+  `no-store`); the bucket's 30-day rule now covers `android/` only (`deploy/deploy.mjs`), so a set stays until the next
+  replaces it or the game is deleted.
+- `GET …/play/files/<name>` (`icon.png`, `feature.jpg`, `shot-N.png`): `private, no-store`, `Vary: Authorization`,
+  `nosniff`, inline. `GET …/play/listing.zip`: the icon, the feature graphic, the picked screenshots as `screenshot-N`,
+  the three texts, `privacy-policy.txt` and `README.txt` (the Play Console steps in order, Windows line ends); never the
+  key (that stays `GET …/android/key`).
+- **The hosted privacy page** `GET /public/privacy/:projectId` (no sign-in): only with `PLAY_PRIVACY_PAGES=1` and the
+  owner's `hostedPrivacy` on with a developer name and an email; else 404. `public, max-age=60`, `X-Robots-Tag:
+  noindex`; it stays up after a downgrade (the owner's live listing points at it). `privacyPage.url` is
+  `${SITE_URL}/privacy/<projectId>` (`SITE_URL`, else https://typeplay.app live and http://localhost:3000 here).
+
+**Env keys**: `PLAY_PRIVACY_PAGES` (`1` in `.env.development` and `.env.autotest`; off on the live server until Luka says
+yes), `PLAY_PICTURES_TIMEOUT_MIN` (6), `SITE_URL`.
+
+**Tests**: `npm run test:play` (`test/play.mjs`, 243 checks, no database: drafts for every genre and odd names, the touch
+lines from NOTES.md, every way the check fails, rating, steps, every 400, the privacy facts, the icon on fixture PNGs, the
+runner's flags against the API's); `npm run test:play:e2e` (`test/play-e2e.mjs`, 109 checks, its own API and database:
+who may on every route, state, PATCH after a restart, the job and its limits, files, the zip without the key, the privacy
+page on and off, delete); `npm run test:play:real` (`test/play-real.mjs`, needs the Android toolchain: one real set of
+Rooftop Ninja through the API, the pictures and `summary.json` into `data/play-real/<time>/`).
+
+**Measured 11-22 on this PC** (Rooftop Ninja, landscape, through `cpu.mjs`): 71.7 s (capture 50 s, 3 screenshots) and
+73.1 s (capture 62 s, 6 screenshots); 321 CPU-seconds in 39 processes for the second (the software-rendered hidden
+browser is most of it); 0.56-1.0 MB stored per set. **What each step costs us**: drafts, check, rating and privacy text
+are code (no AI); a picture set is about 5 CPU-minutes, at most 6 a day per game; storage is one set per game, about
+1 MB (8 MB × 8 + the feature graphic at the very worst). Not run yet: the `store` job in the live runner image (its
+browser and fonts) and the R2 store against the real bucket: **to confirm on the first deploy**.
 
 ## Security review 10-20 (what beta 1 shows the internet)
 
