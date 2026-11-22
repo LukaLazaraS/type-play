@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { AndroidLogo, ArrowClockwise, ChatCircleText, DeviceRotate, X } from "@phosphor-icons/react";
+import { AndroidLogo, ArrowClockwise, ChatCircleText, DeviceRotate, SlidersHorizontal, X } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { BuildLayers } from "@/components/BuildingIcon";
 import { FullScreenPill, GameFrame, NewTabPill, type GameFrameHandle } from "@/components/GameFrame";
@@ -13,7 +13,7 @@ import { InkPill, InkPillLink } from "@/components/ui/InkPill";
 import { Tabs } from "@/components/ui/PillBar";
 import { Pulse } from "@/components/ui/Pulse";
 import { android } from "@/content/android";
-import { assets as assetWords, fitHint, inLine, questions, update } from "@/content/app";
+import { assets as assetWords, fitHint, inLine, questions, tune as tuneWords, update } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
 import { api } from "@/lib/api";
 import { aheadWord, clock, placeWords, playsWord, tooLong, waitWord, whenParts } from "@/lib/format";
@@ -24,6 +24,7 @@ import { NotifyAsk } from "./NotifyAsk";
 import { TOUCH, useMedia } from "./PlatformSwitch";
 import { ReadyLine } from "./ReadyLine";
 import { ShareMenu } from "./ShareMenu";
+import { TunePanel, useTune } from "./Tune";
 import { UpdateBar } from "./UpdateBar";
 import { Versions } from "./Versions";
 import { useWaitGames, WhileYouWait, type WaitGame } from "./WhileYouWait";
@@ -291,11 +292,45 @@ export function Stage({
     />
   );
 
+  // The Tune panel (2026-11-22): the game's numbers as sliders beside it (under it on an upright phone). Numbers being
+  // tried restart the game in its frame (play.html `tune`), no AI and nothing kept; they keep playing when it closes.
+  const [tuneOpen, setTuneOpen] = useState(false);
+  const tune = useTune(project, tuneOpen, onChange);
+  const tunePill = useRef<HTMLButtonElement>(null);
+  const tuneHeading = useRef<HTMLHeadingElement>(null);
+  const [tried, setTried] = useState(tune.param);
+  // The frame restarts whenever the numbers tried change; it says "with your numbers" only while there are some (after
+  // Keep or Undo it loads the game's own).
+  const [restarting, setRestarting] = useState(false);
+  if (tune.param !== tried) {
+    setTried(tune.param);
+    setRestarting(true);
+    setTouched(false); // a restarted game hasn't been played yet: a new version may load in it by itself
+    // A version waiting behind the update bar: the numbers are the current version's, so it plays that one now.
+    if (waitingVersion != null) {
+      setShown(project.buildId);
+      setLater(null);
+    }
+  }
+  // Numbers tried before Play start the game where it is (never full screen: the panel stays in view).
+  useEffect(() => {
+    if (restarting) frame.current?.start();
+  }, [restarting]);
+  const openTune = () => {
+    setTuneOpen(true);
+    requestAnimationFrame(() => tuneHeading.current?.focus({ preventScroll: true }));
+  };
+  const closeTune = () => {
+    tune.flush();
+    setTuneOpen(false);
+    requestAnimationFrame(() => tunePill.current?.focus({ preventScroll: true }));
+  };
   const readyLine = <ReadyLine name={project.name} onPlay={playOwn} />;
   const bar = useFit();
   // The assets show in place of the game (2026-11-04): the pills that act on the game's frame go meanwhile.
   const listing = pane === "assets" && !!assetsPanel;
   const framed = (project.buildId || waiting) && !listing;
+  const tunable = !!project.buildId && !waiting && !listing;
 
   return (
     <section className="stage" aria-label="Your game">
@@ -344,6 +379,25 @@ export function Stage({
           </>
         )}
         <div className="stage__actions">
+          {tunable && (
+            <InkPill
+              ref={tunePill}
+              className="stage__tune"
+              expanded={tuneOpen}
+              aria-controls={tuneOpen ? "ws-tune" : undefined}
+              title={tuneWords.pillLabel(tuneOpen)}
+              onClick={tuneOpen ? closeTune : openTune}
+              icon={<SlidersHorizontal size={18} weight="bold" aria-hidden="true" />}
+              label={tuneWords.pill}
+            >
+              {tune.unkept && (
+                <>
+                  <span className="stage__tunedot" aria-hidden="true" />
+                  <span className="sr-only">{tuneWords.unkept}</span>
+                </>
+              )}
+            </InkPill>
+          )}
           {framed && <DeviceMenu id={project.id} value={device} onChange={setDevice} />}
           {framed && turns && (
             <InkPill
@@ -478,148 +532,169 @@ export function Stage({
         </div>
       )}
 
-      {/* Under the assets the game keeps running in its frame, hidden (a game in play loses nothing). */}
-      <div ref={screen} id="ws-screen" className="stage__screen" hidden={listing}>
-        {waiting ? (
-          <div {...fitProps}>
-            <div {...frameProps(waiting.orientation)}>
-              <GameFrame
-                ref={frame}
-                key={`wait-${waiting.slug}`}
-                slug={waiting.slug}
-                poster={waiting.poster}
-                name={waiting.name}
-                orientation={waiting.orientation}
-                fits={!!waiting.fits}
-                mode="click"
-                autoStart
-                returnFocus={full}
-                notice={ready ? readyLine : undefined}
-              />
-            </div>
-          </div>
-        ) : project.buildId ? (
-          <>
+      {/* Under the assets the game keeps running in its frame, hidden (a game in play loses nothing). The split around it is
+          always there, so the Tune panel opening beside it never moves the frame in the page (that would reload it). */}
+      <div className="stage__split" data-tune={(tuneOpen && tunable) || undefined} hidden={listing}>
+        <div ref={screen} id="ws-screen" className="stage__screen" hidden={listing}>
+          {waiting ? (
             <div {...fitProps}>
-              <div {...frameProps(shape.orientation)}>
-                {/* One frame for every version: a new one loads in it, so full screen stays full screen. */}
+              <div {...frameProps(waiting.orientation)}>
                 <GameFrame
                   ref={frame}
-                  key="game"
-                  slug={shown ?? project.buildId}
-                  poster={project.poster && waitingVersion == null ? posterUrl(project.buildId) : undefined}
-                  name={project.name}
-                  orientation={shape.orientation}
-                  fits={shape.platform === "fill"}
+                  key={`wait-${waiting.slug}`}
+                  slug={waiting.slug}
+                  poster={waiting.poster}
+                  name={waiting.name}
+                  orientation={waiting.orientation}
+                  fits={!!waiting.fits}
                   mode="click"
-                  autoStart={played || startOwn}
-                  onReady={onPlayed}
-                  onInput={(slug) => slug === shown && setTouched(true)}
-                  onEscape={updateBar ? toBar : undefined}
+                  autoStart
                   returnFocus={full}
-                  bar={updateBar}
+                  notice={ready ? readyLine : undefined}
                 />
               </div>
             </div>
-            {/* Over the top of the game on the page, at its own size and as wide as the stage allows: a device preview may
-                draw the game small (scaled, or an upright phone a few hundred pixels wide). */}
-            {updateBar && (
-              <div ref={updateBox} className="stage__update">
-                {updateBar}
+          ) : project.buildId ? (
+            <>
+              <div {...fitProps}>
+                <div {...frameProps(shape.orientation)}>
+                  {/* One frame for every version: a new one loads in it, so full screen stays full screen. */}
+                  <GameFrame
+                    ref={frame}
+                    key="game"
+                    slug={shown ?? project.buildId}
+                    poster={project.poster && waitingVersion == null ? posterUrl(project.buildId) : undefined}
+                    name={project.name}
+                    orientation={shape.orientation}
+                    fits={shape.platform === "fill"}
+                    mode="click"
+                    autoStart={played || startOwn}
+                    onReady={() => {
+                      onPlayed();
+                      setRestarting(false);
+                    }}
+                    tune={tune.param}
+                    loadingLabel={restarting && tune.param ? tuneWords.restarting : undefined}
+                    onInput={(slug) => slug === shown && setTouched(true)}
+                    onEscape={updateBar ? toBar : undefined}
+                    returnFocus={full}
+                    bar={updateBar}
+                  />
+                </div>
               </div>
-            )}
-          </>
-        ) : running ? (
-          <div className="stage__empty stage__empty--wait">
-            <AppTile building landed={waited} className="stage__build">
-              <BuildLayers />
-            </AppTile>
-            {/* Only the step is announced: the clock ticking inside the live region was read out every second. */}
-            <p className="stage__line">
-              <span role="status">{live?.text || "Getting started"}</span>
-              {since && <span className="figures"> {clock(since, now)}</span>}
-            </p>
-            {/* Said once the build is under way: while the idea is read the AI may still ask first (2026-11-04), and then
-                it waits for the player instead of building. */}
-            {live?.text && live.text !== "Reading your idea" && <p className="stage__note">This takes a few minutes. You can leave this page: it keeps building.</p>}
-            <NotifyAsk tone="ink" />
-            <WhileYouWait
-              projectId={project.id}
-              games={waitGames}
-              onPlay={(g) => {
-                setWaiting(g);
-                setGoFull((n) => n + 1);
-              }}
-            />
-          </div>
-        ) : queued ? (
-          <div className="stage__empty stage__empty--wait">
-            {/* The sky and the ground, standing still: nothing more is built until its turn; then the sun and the robot paste in. */}
-            <AppTile waiting className="stage__build">
-              <BuildLayers />
-            </AppTile>
-            {/* The state, and its place on a line of its own (the page's announcer reads the place out when it changes). */}
-            <p className="stage__line">
-              {inLine.state}
-              {place && <span className="figures stage__place">{placeWords(place)}</span>}
-            </p>
-            <p className="stage__note">
-              {place && tooLong(place) ? inLine.long(whenParts(place.leavesAt).time) : inLine.note}
-              {place?.lane === "free" && ` ${inLine.paidFirst}`}
-            </p>
-            <NotifyAsk tone="ink" />
-            <WhileYouWait
-              projectId={project.id}
-              games={waitGames}
-              onPlay={(g) => {
-                setWaiting(g);
-                setGoFull((n) => n + 1);
-              }}
-            />
-          </div>
-        ) : onQuestions ? (
-          <div className="stage__empty stage__empty--wait">
-            {/* The AI asks before it builds (2026-11-04): the questions are in the chat; nothing is built until Build it. The
-                sky and the ground stand still, as for a build waiting its turn: paused, the player's move. The way to the
-                chat only where it is another tab (phones); beside the chat its line says where they are. */}
-            <AppTile waiting className="stage__build">
-              <BuildLayers />
-            </AppTile>
-            <p className="stage__line">{questions.stageLine}</p>
-            <p className="stage__note">{questions.stageNote}</p>
-            <Button className="stage__toquestions" onClick={onQuestions}>
-              <ChatCircleText size={18} weight="bold" aria-hidden="true" />
-              {questionCount === 1 ? questions.goOne : questions.go}
-            </Button>
-          </div>
-        ) : (
-          <div className="stage__empty">
-            <p className="stage__line">No game yet.</p>
-            <p className="stage__note">
-              {neverStarted ? inLine.firstNotStarted : "The first build didn't work. Nothing was charged. Try again, or say it in other words in the chat."}
-            </p>
-            {retryError && retryError.after === project.messages.length && <ErrorLine tone="sky">{retryError.text}</ErrorLine>}
-            {onRetry && (
-              <Button
-                busy={retrying}
-                onClick={() => {
-                  setRetryError(null);
-                  setRetrying(true);
-                  const after = project.messages.length;
-                  onRetry()
-                    .catch((e: Error) => setRetryError({ text: e.message, after }))
-                    .finally(() => setRetrying(false));
+              {/* Over the top of the game on the page, at its own size and as wide as the stage allows: a device preview may
+                  draw the game small (scaled, or an upright phone a few hundred pixels wide). */}
+              {updateBar && (
+                <div ref={updateBox} className="stage__update">
+                  {updateBar}
+                </div>
+              )}
+            </>
+          ) : running ? (
+            <div className="stage__empty stage__empty--wait">
+              <AppTile building landed={waited} className="stage__build">
+                <BuildLayers />
+              </AppTile>
+              {/* Only the step is announced: the clock ticking inside the live region was read out every second. */}
+              <p className="stage__line">
+                <span role="status">{live?.text || "Getting started"}</span>
+                {since && <span className="figures"> {clock(since, now)}</span>}
+              </p>
+              {/* Said once the build is under way: while the idea is read the AI may still ask first (2026-11-04), and then
+                  it waits for the player instead of building. */}
+              {live?.text && live.text !== "Reading your idea" && <p className="stage__note">This takes a few minutes. You can leave this page: it keeps building.</p>}
+              <NotifyAsk tone="ink" />
+              <WhileYouWait
+                projectId={project.id}
+                games={waitGames}
+                onPlay={(g) => {
+                  setWaiting(g);
+                  setGoFull((n) => n + 1);
                 }}
-              >
-                <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
-                {retrying ? "Starting…" : "Try again"}
+              />
+            </div>
+          ) : queued ? (
+            <div className="stage__empty stage__empty--wait">
+              {/* The sky and the ground, standing still: nothing more is built until its turn; then the sun and the robot paste in. */}
+              <AppTile waiting className="stage__build">
+                <BuildLayers />
+              </AppTile>
+              {/* The state, and its place on a line of its own (the page's announcer reads the place out when it changes). */}
+              <p className="stage__line">
+                {inLine.state}
+                {place && <span className="figures stage__place">{placeWords(place)}</span>}
+              </p>
+              <p className="stage__note">
+                {place && tooLong(place) ? inLine.long(whenParts(place.leavesAt).time) : inLine.note}
+                {place?.lane === "free" && ` ${inLine.paidFirst}`}
+              </p>
+              <NotifyAsk tone="ink" />
+              <WhileYouWait
+                projectId={project.id}
+                games={waitGames}
+                onPlay={(g) => {
+                  setWaiting(g);
+                  setGoFull((n) => n + 1);
+                }}
+              />
+            </div>
+          ) : onQuestions ? (
+            <div className="stage__empty stage__empty--wait">
+              {/* The AI asks before it builds (2026-11-04): the questions are in the chat; nothing is built until Build it. The
+                  sky and the ground stand still, as for a build waiting its turn: paused, the player's move. The way to the
+                  chat only where it is another tab (phones); beside the chat its line says where they are. */}
+              <AppTile waiting className="stage__build">
+                <BuildLayers />
+              </AppTile>
+              <p className="stage__line">{questions.stageLine}</p>
+              <p className="stage__note">{questions.stageNote}</p>
+              <Button className="stage__toquestions" onClick={onQuestions}>
+                <ChatCircleText size={18} weight="bold" aria-hidden="true" />
+                {questionCount === 1 ? questions.goOne : questions.go}
               </Button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="stage__empty">
+              <p className="stage__line">No game yet.</p>
+              <p className="stage__note">
+                {neverStarted ? inLine.firstNotStarted : "The first build didn't work. Nothing was charged. Try again, or say it in other words in the chat."}
+              </p>
+              {retryError && retryError.after === project.messages.length && <ErrorLine tone="sky">{retryError.text}</ErrorLine>}
+              {onRetry && (
+                <Button
+                  busy={retrying}
+                  onClick={() => {
+                    setRetryError(null);
+                    setRetrying(true);
+                    const after = project.messages.length;
+                    onRetry()
+                      .catch((e: Error) => setRetryError({ text: e.message, after }))
+                      .finally(() => setRetrying(false));
+                  }}
+                >
+                  <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
+                  {retrying ? "Starting…" : "Try again"}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        {tuneOpen && tunable && (
+          <TunePanel
+            tune={tune}
+            project={project}
+            restarting={restarting && !!tune.param}
+            headingRef={tuneHeading}
+            onClose={closeTune}
+            onAsk={(text) => {
+              onAsk(text);
+              if (window.matchMedia("(pointer: fine)").matches) requestAnimationFrame(() => document.getElementById("say")?.focus());
+            }}
+          />
         )}
+        {/* In the split too: on a computer the panel runs down beside the versions, which stay under the game. */}
+        {!listing && <Versions versions={project.versions} current={project.currentVersion} playing={playingVersion} running={running || queued} onRestore={onRestore} />}
       </div>
-
-      {!listing && <Versions versions={project.versions} current={project.currentVersion} playing={playingVersion} running={running || queued} onRestore={onRestore} />}
     </section>
   );
 }

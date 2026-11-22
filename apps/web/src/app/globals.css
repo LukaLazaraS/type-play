@@ -316,7 +316,8 @@ a {
   user-select: none;
   transition:
     transform 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
 }
 .inkpill:active {
   transform: scale(0.97);
@@ -342,6 +343,16 @@ a {
 .inkpill[data-on] {
   background: var(--hot);
   color: var(--ink);
+}
+/* Its panel is open (InkPill expanded: the stage's Tune): paper with ink words, as a picked pill on ink. */
+.inkpill[data-expanded] {
+  background: var(--paper);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .inkpill[data-expanded]:not(:disabled):hover {
+    background: var(--field);
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .inkpill[data-on]:not(:disabled):hover {
@@ -1125,7 +1136,19 @@ q {
   font: 500 13px var(--font-ui);
   padding: 8px 14px;
   border-radius: 999px;
-  white-space: nowrap;
+  /* As wide as its words, and inside the frame: a narrow one (a phone's game above the Tune panel) wraps them. */
+  width: max-content;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  text-align: center;
+  text-wrap: balance;
+}
+/* A frame too narrow for the words (a phone's game above the Tune panel): the loader's own line inside says it. A failed
+   load keeps its pill, with Try again. */
+@container (max-width: 179px) {
+  .gameframe__loading:not(.gameframe__failed) {
+    display: none;
+  }
 }
 /* The loader could not load the game: the same pill, with a Try again that reads like a link. */
 .gameframe__failed .textbutton {

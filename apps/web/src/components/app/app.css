@@ -353,8 +353,14 @@ body:has(.ws) .ground-band {
   background: transparent;
   color: var(--on-sky-muted);
 }
-.iconbutton--ghost:active {
+.iconbutton--ghost:not(:disabled):active {
   background: var(--ink-2);
+}
+.iconbutton:disabled {
+  cursor: not-allowed;
+}
+.iconbutton--ghost:disabled {
+  color: #8a80a3;
 }
 .iconbutton--scrim {
   background: rgb(23 13 51 / 0.6);
@@ -365,7 +371,7 @@ body:has(.ws) .ground-band {
   background: var(--ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .iconbutton--ghost:hover {
+  .iconbutton--ghost:not(:disabled):hover {
     background: var(--ink-2);
     color: var(--on-sky);
   }
@@ -410,12 +416,16 @@ body:has(.ws) .ground-band {
     transform 160ms var(--ease-out),
     color 160ms var(--ease-out);
 }
-.textbutton--sky:active {
+.textbutton--sky:not(:disabled):active {
   transform: scale(0.97);
   color: var(--on-sky);
 }
+.textbutton--sky:disabled {
+  color: #8a80a3;
+  cursor: not-allowed;
+}
 @media (hover: hover) and (pointer: fine) {
-  .textbutton--sky:hover {
+  .textbutton--sky:not(:disabled):hover {
     color: var(--on-sky);
   }
 }
@@ -6812,4 +6822,516 @@ body:has(main.explore) > .ground-band {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* ---- The Tune panel (2026-11-22; components/app/Tune.tsx, ui/Slider.tsx and ui/NumberBox.tsx, words in content/app.ts
+   `tune`): the game's numbers as sliders on the ink stage, beside the game (a computer, a phone held sideways) or under
+   it (an upright phone, a narrow window), the game always in view and playable. Ink Recess like the versions cards; its
+   tracks and number boxes ink, as the cards' pills are (no third surface tone). ---- */
+
+/* The Tune pill in the game's bar: the hot dot while numbers are being tried and not kept. */
+.stage__tune {
+  position: relative;
+}
+.stage__tunedot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hot);
+}
+
+/* The game's screen and the panel: one grid, measured as a box of its own, so the panel goes beside the game when the
+   room is wider than tall and under it when it is upright (or under 640px wide). The screen keeps its place either way,
+   so the game never reloads when the panel opens. */
+.stage__split {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  container: tunesplit / size;
+}
+.stage__split[hidden] {
+  display: none;
+}
+.stage__split > .stage__screen {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.stage__split > .versions {
+  grid-area: 2 / 1;
+  min-width: 0;
+}
+/* Beside the game it runs from the bar down past the versions (a 768px laptop shows three numbers and Keep). */
+.tune {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: clamp(288px, 40cqw, 392px);
+  max-height: calc(100% - 16px);
+  min-height: 0;
+  margin-right: 16px;
+  padding: 10px 16px 16px;
+  border-radius: var(--r-field);
+  background: var(--ink-2);
+  color: var(--on-sky);
+  container: tune / inline-size;
+}
+/* Under the game (upright): the panel takes the versions' place while it is open; they come back when it closes. */
+@container tunesplit (orientation: portrait) or (max-width: 639px) {
+  .tune {
+    grid-area: 2 / 1 / 3 / -1;
+    width: auto;
+    max-height: 58cqh;
+    margin: 10px 16px 0;
+  }
+  .stage__split[data-tune] > .versions {
+    display: none;
+  }
+}
+.tune__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-right: -10px;
+}
+.tune__title {
+  margin: 0 auto 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.tune__title:focus {
+  outline: none;
+}
+.tune__title:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: var(--focus-inner);
+  border-radius: 6px;
+}
+.tune__resetall {
+  font-size: 14px;
+}
+/* On Ink Recess the ghost button and the ink pill take ink to be seen (Ink Recess on Ink Recess has no edge). */
+.tune .iconbutton--ghost:not(:disabled):active {
+  background: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tune .iconbutton--ghost:not(:disabled):hover {
+    background: var(--ink);
+    color: #fff;
+  }
+}
+.tune .inkpill {
+  background: var(--ink);
+}
+.tune__lead,
+.tune__note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--on-sky-muted);
+  text-wrap: pretty;
+}
+.tune__note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.tune__note .pulse,
+.tune__busy .pulse {
+  align-self: center;
+}
+.tune__busy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.tune__dropped {
+  font-size: 14px;
+}
+.tune__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px 0 4px;
+}
+.tune__line {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.tune__state .tune__note {
+  display: block;
+  padding: 0;
+}
+/* The numbers scroll inside the panel; room round them for the focus rings. */
+.tune__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  margin: 0 -10px 0 -4px;
+  padding: 4px 10px 4px 4px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8a80a3 transparent;
+}
+.tune__row {
+  display: flex;
+  flex-direction: column;
+}
+/* The words, then the number and its reset; when the words don't fit beside them on one line the number goes under
+   them (a short name stays beside its box; a long one, or large text, gets the line to itself). A word breaks only when
+   it is wider than its whole line: the Large Text Rule. */
+.tune__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.tune__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: keep-all; /* a Japanese or Korean name stays whole beside its number, or goes onto a line of its own */
+}
+.tune__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--hot);
+  vertical-align: 1px;
+}
+.tune__value {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+/* The reset keeps its place when there is nothing to reset, so nothing moves as a number comes and goes from the AI's. */
+.tune__reset[data-off] {
+  visibility: hidden;
+}
+.tune__range {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-sky-muted);
+}
+.tune__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tune__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tune__free {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--on-sky-muted);
+}
+.tune__kept {
+  font-size: 14px;
+}
+/* A phone: the panel takes the screen's 10px sides. */
+@media (max-width: 959px) {
+  .tune {
+    margin-right: 10px;
+  }
+  @container tunesplit (orientation: portrait) or (max-width: 639px) {
+    .tune {
+      margin: 10px 10px 0;
+    }
+  }
+}
+/* Under the game: Keep takes the row's room (the thumb's reach), Undo beside it while they fit. */
+@container tunesplit (orientation: portrait) or (max-width: 639px) {
+  .tune__actions .button {
+    flex: 1 1 auto;
+  }
+}
+/* A short room beside the game (a phone held sideways, a laptop's window under 480px; in em, so large text counts as a
+   shorter room): the versions make way while the panel is open, so the game keeps the height. */
+@container tunesplit (max-height: 30em) {
+  .stage__split[data-tune] > .versions {
+    display: none;
+  }
+}
+/* Under the game, or beside it in a short room: the whole panel scrolls as one (on a phone the numbers had no room left
+   under the words and Keep), with the foot staying at its bottom, so Keep is always in reach. Its band covers the
+   panel's sides, so nothing scrolls past it there. */
+@container tunesplit (orientation: portrait) or (max-width: 639px) or (max-height: 30em) {
+  .tune {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #8a80a3 transparent;
+  }
+  .tune__rows {
+    flex: none;
+    overflow: visible;
+  }
+  .tune__foot {
+    position: sticky;
+    bottom: -16px; /* the panel's own bottom padding: a sticky box keeps out of its scroller's padding */
+    z-index: 1;
+    margin: auto -16px -16px;
+    padding: 6px 16px 16px;
+    background: var(--ink-2);
+  }
+  /* A number reached by Tab scrolls to above the foot, never under it (WCAG 2.4.11). */
+  .tune:has(.tune__actions) {
+    scroll-padding-bottom: 100px;
+  }
+}
+/* A short room: the lead goes (the line under Keep says it is free). Shorter still (a phone held sideways, large text
+   at 320px): the foot scrolls with the numbers, at their end, since a foot that stayed left no room for one number. */
+@container tunesplit (max-height: 30em) {
+  .tune__lead {
+    display: none;
+  }
+}
+@container tunesplit (max-height: 22.4em) {
+  .tune__foot {
+    position: static;
+  }
+}
+.tune__undo-short {
+  display: none;
+}
+/* A narrow panel (a 280-360px phone, the side panel on a computer or a phone held sideways): Keep and "Undo" stay on one
+   row (Keep's words take two lines on a 280px phone). */
+@container tune (max-width: 21.2em) {
+  /* Keep from its longest word up (a button keeps its one-line width by default, globals.css): "Undo" goes under it
+     only when even that leaves no room (200% text at 320px). */
+  .tune__actions .button {
+    flex: 1 1 0;
+    min-width: min-content;
+  }
+  .tune__undo-long {
+    display: none;
+  }
+  .tune__undo-short {
+    display: inline;
+  }
+}
+
+/* A slider (ui/Slider.tsx): a native range with its own look. The track is ink, the part up to the thumb paper, the
+   thumb a 28px paper circle in a 44px row; the AI's number a short tick across the track. The two-tone focus ring sits
+   round the thumb (a ring round the whole row would read as a box). */
+.slider {
+  --thumb: 28px;
+  position: relative;
+  height: 44px;
+  forced-color-adjust: none;
+}
+.slider__track {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 999px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.slider__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p));
+  border-radius: inherit;
+  background: var(--paper);
+}
+.slider__mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--m) - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: #8a80a3; /* seen on the ink track and on the paper part alike */
+}
+.slider input {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slider input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.slider input::-webkit-slider-runnable-track {
+  height: 44px;
+  border: 0;
+  background: transparent;
+}
+.slider input::-moz-range-track {
+  height: 44px;
+  border: 0;
+  background: transparent;
+}
+.slider input::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((44px - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  transition: transform 160ms var(--ease-out);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slider input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 999px;
+  background: var(--paper);
+  transition: transform 160ms var(--ease-out);
+}
+/* Pressed: the thumb a little bigger under the finger (a slider's press feedback, where a button scales down). */
+.slider input:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+.slider input:active::-moz-range-thumb {
+  transform: scale(1.1);
+}
+.slider input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 6px var(--sun);
+}
+.slider input:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 6px var(--sun);
+}
+.slider input:disabled {
+  cursor: not-allowed;
+}
+.slider[data-disabled] .slider__fill {
+  background: #8a80a3;
+}
+.slider input:disabled::-webkit-slider-thumb {
+  background: #8a80a3;
+}
+.slider input:disabled::-moz-range-thumb {
+  background: #8a80a3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slider input::-webkit-slider-thumb {
+    transition: none;
+  }
+  .slider input::-moz-range-thumb {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .slider__track {
+    background: GrayText;
+  }
+  .slider__fill,
+  .slider__mark {
+    background: Highlight;
+  }
+  .slider input::-webkit-slider-thumb {
+    background: ButtonText;
+  }
+  .slider input::-moz-range-thumb {
+    background: ButtonText;
+  }
+  .slider input:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 3px Canvas,
+      0 0 0 6px Highlight;
+  }
+}
+
+/* A number typed in (ui/NumberBox.tsx): ink on Ink Recess at the button radius (the name box on ink's shape), 44px tall,
+   17px figures (a phone doesn't zoom in) as wide as the longest number, the unit after them. */
+.numberbox {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-button);
+  background: var(--ink);
+  cursor: text;
+}
+.numberbox:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: var(--focus-inner);
+}
+.numberbox input {
+  width: calc(var(--chars) * 1ch + 2px);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: right;
+  outline: none;
+  box-shadow: none;
+  caret-color: var(--hot);
+}
+.numberbox__unit {
+  align-self: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--on-sky-muted);
+  white-space: nowrap;
+}
+.numberbox[data-disabled] {
+  cursor: not-allowed;
+}
+.numberbox[data-disabled] input {
+  color: var(--on-sky-muted);
 }

@@ -706,6 +706,44 @@ made, kept and checked): `apps/server/README.md` "The Assets tab".
   the worst real data (a fake build with German, Japanese and emoji names, a long key, 2048×64, 64×1024 and 1×1 pictures,
   24 frames, 3 minutes of music, 115 assets: the search, the viewer within the screen); no sideways scrolling anywhere.
 
+### The Tune panel (2026-11-22)
+
+A game's own numbers (speed, gravity, lives…, the agent's `tuning.json`) as sliders beside the game: trying numbers
+restarts the game with them, keeping them is a new version; neither uses the AI or credits. The API's side (the clamp,
+the save, the export): `apps/server/README.md`; the file's rules: `packages/agent/tools/tuning.mjs`.
+
+- **Where:** the **Tune** pill (`SlidersHorizontal`) first in the game's bar for the owner and members whenever the game
+  has a build (on a phone, the Play tab's bar; it loses its word with the bar's other pills). Open, it is paper (InkPill
+  `expanded`); numbers tried and not kept put the hot dot on it. The panel (`components/app/Tune.tsx`, Ink Recess on the
+  ink stage) sits in `.stage__split` with the game's screen: beside the game when that box is wider than tall and at
+  least 640 px (a computer, a phone held sideways), under it otherwise (an upright phone, a narrow window, at most 58% of
+  the height; the versions give it their room under 960 px). The split is always there, so opening the panel never moves
+  the frame in the tree (that would reload the game). Escape closes it and the keyboard goes back to the pill. Under the
+  game, and beside it in a short room (under 30em tall: a phone sideways), the whole panel scrolls with Keep in a foot
+  that stays at its bottom (under 22.4em it scrolls along: large text); a panel under 21.2em wide shows Undo as its arrow
+  alone, beside Keep. Measured in em so 200% text counts as a smaller room.
+- **Each number:** its words, a typed number (`ui/NumberBox.tsx`: Enter or leaving keeps it, Escape puts it back, the
+  arrows step it; the panel clamps and snaps it as the API does, `lib/tune.ts` = `tuning.mjs clampValue`, and says the
+  range and steps under it when it had to), its unit, a slider (`ui/Slider.tsx`, a native range: keyboard, screen readers,
+  `aria-valuetext` with the unit; a tick at the AI's number), a reset to the AI's number while it differs, a Sun Amber dot
+  on the ones not kept yet. Reset all (the AI's numbers), Undo changes (the kept ones), **Keep these numbers**
+  (`PUT /projects/:id/tuning`): busy while the game is exported again, then "Kept as version 6. No credits used.", the
+  frame on the new build, the version in the list ("Tuned: …"; Restore rolls back as for any version). No balance is read
+  again and no message is added.
+- **Trying numbers:** every move shows its number; 300 ms after the last release (the range's own `change` event, or a
+  number typed) the frame restarts with them: `GameFrame` `tune` → `play.html?…&tune=<JSON>` in a new iframe (a new src in
+  the old one would add a step to the browser's Back), the loading pill saying "Restarting with your numbers…". Numbers
+  tried before Play start the game in place (`GameFrameHandle.start`, never full screen). A version waiting behind the
+  update bar is loaded by a try (the numbers are the current version's). Closing the panel keeps the numbers playing.
+- **States:** the numbers are asked for when the panel first opens and again for every new version (an AI change, a
+  restore, a keep); while a build, a change in line or an Android build holds the game nothing is asked (the API answers
+  busy) and the last numbers stay, off, under one line why; a new version keeps the tried numbers it still has, in its
+  ranges, and says so when some are gone. A game with no numbers says so, with **Ask for sliders** (the ready sentence in
+  the chat box; a phone opens the Chat tab). Errors are the API's sentence (`ErrorLine`).
+- Words: `content/app.ts` `tune`. Walk-through: `scripts/shot-tune.mjs` (its own stack and database, the fake agent's
+  `TUNE` game; shots and contact sheets in `.impeccable/review/tune/`): the flow on a 1366x768 computer against the real
+  API, then every phone shape, a phone sideways, a tablet and 200% text at 320 px, with the real game and the worst case.
+
 ### Pair developing (2026-11-04)
 
 The owner invites someone by email to build the game with them; what a member sends is paid from the owner's credits

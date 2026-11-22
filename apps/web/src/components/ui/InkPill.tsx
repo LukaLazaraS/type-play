@@ -37,10 +37,32 @@ function Content({ icon, iconAfter, label, children }: Pick<InkPillLook, "icon" 
 /**
  * The pill on ink (DESIGN.md: the launcher's and the stage's Ink Recess pills): 44px tall, Ink Recess with white 600
  * 15px words, #33245f under a pointer, a press scale, disabled muted. A <button type="button">.
+ * `expanded` (2026-11-22): it shows or hides a panel of its own (the stage's Tune): `aria-expanded`, and while the panel
+ * is open the pill is paper with ink words, the picked look of a pill on ink.
  */
-export function InkPill({ size, on, float, icon, iconAfter, label, className, type = "button", children, ...rest }: InkPillLook & Omit<ComponentPropsWithRef<"button">, "className">) {
+export function InkPill({
+  size,
+  on,
+  float,
+  expanded,
+  icon,
+  iconAfter,
+  label,
+  className,
+  type = "button",
+  children,
+  ...rest
+}: InkPillLook & { expanded?: boolean } & Omit<ComponentPropsWithRef<"button">, "className">) {
   return (
-    <button {...rest} type={type} className={inkPillClass(size, className)} data-on={on || undefined} data-float={float || undefined}>
+    <button
+      {...rest}
+      type={type}
+      className={inkPillClass(size, className)}
+      data-on={on || undefined}
+      data-float={float || undefined}
+      aria-expanded={expanded}
+      data-expanded={expanded || undefined}
+    >
       <Content icon={icon} iconAfter={iconAfter} label={label}>
         {children}
       </Content>

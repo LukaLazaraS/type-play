@@ -472,3 +472,52 @@ export const assets = {
   /** The update while the list is open: a new version is ready (said on the Play switch). */
   fresh: ", new version ready",
 } as const;
+
+/** The Tune panel (2026-11-22, PLAN.md "Better than the competitors" #6): a game's own numbers as sliders beside it. Trying
+ * numbers restarts the game with them; keeping them is a new version. Neither uses the AI or credits. */
+export const tune = {
+  pill: "Tune",
+  /** The pill's words for screen readers: what it opens, and that numbers are being tried. */
+  pillLabel: (open: boolean) => (open ? "Close Tune" : "Tune the game's numbers"),
+  unkept: ", numbers not kept yet",
+  title: "Tune",
+  lead: "Move a slider and the game restarts with that number. Free: no AI, no credits.",
+  close: "Close Tune",
+  loading: "Reading the game's numbers…",
+  failed: "The numbers couldn't be read.",
+  retry: "Try again",
+  emptyTitle: "No numbers to tune yet.",
+  emptyNote: "Ask the AI to add sliders: a change like any other, with its credits. Then you change them here as often as you like, for free.",
+  emptyButton: "Ask for sliders",
+  /** The ready sentence the empty state's button puts into the chat box (the player still sends it). */
+  emptyAsk: "Add sliders for the main numbers in my game, like speed, jump height, gravity, enemies and lives, so I can tune them myself.",
+  /** Why the sliders are off: one plain line. */
+  busy: {
+    running: "The AI is changing your game. Tune it when the new version is ready.",
+    queued: "A change is waiting its turn. Tune the game when it's done.",
+    exporting: "An Android build is running. Tune the game when it's done.",
+    saving: "Saving the game with your numbers. This can take a minute.",
+  },
+  /** After a number's words, for screen readers: it is being tried and not kept. */
+  changed: "not kept yet",
+  /** The reset arrow: back to the AI's number. */
+  reset: (label: string, value: string) => `${label}: back to the AI's number, ${value}`,
+  resetAll: "Reset all",
+  resetAllHint: "Back to the AI's numbers",
+  undo: "Undo changes",
+  /** Undo in a narrow panel (a phone; the side panel on a laptop), beside Keep on one row. */
+  undoShort: "Undo",
+  keep: "Keep these numbers",
+  keeping: "Keeping…",
+  free: "Free. Uses no AI and no credits.",
+  kept: (n: number) => `Kept as version ${n}. No credits used.`,
+  nothingNew: "These are the numbers your game already has.",
+  restarting: "Restarting with your numbers…",
+  /** Said once a try loads (the frame's own pill shows it). */
+  restarted: "The game restarted with your numbers.",
+  /** Under a typed number the panel had to change: the range and the steps it keeps to. */
+  between: (min: string, max: string, step: string) => `From ${min} to ${max}, in steps of ${step}.`,
+  number: (label: string, unit: string) => (unit ? `${label}, the number in ${unit}` : `${label}, the number`),
+  /** A draft dropped because a new version has other numbers. */
+  dropped: "The new version has other numbers: the ones you hadn't kept are gone.",
+} as const;

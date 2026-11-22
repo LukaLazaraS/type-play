@@ -7,7 +7,7 @@
 /** Raw elements, and the pieces that render them. */
 const ELEMENTS = {
   button: "Button, InkPill, TextButton, IconButton, Chip, or Pressable (a card that is a button)",
-  input: "TextField, SearchField, Checkbox, Segmented, ChoiceRows or FileButton",
+  input: "TextField, SearchField, Checkbox, Segmented, ChoiceRows, FileButton, Slider or NumberBox",
   textarea: "TextArea",
   select: "Select",
   dialog: "Dialog",
@@ -58,6 +58,8 @@ const OWNED = [
   [/^thumb(--[a-z-]+|__[a-z-]+)?$/, "Thumb"],
   [/^filebutton(__[a-z-]+)?$/, "FileButton"],
   [/^viewer(__[a-z-]+)?$/, "PictureViewer"],
+  [/^slider(__[a-z-]+)?$/, "Slider"],
+  [/^numberbox(__[a-z-]+)?$/, "NumberBox"],
 ];
 const ownerOf = (cls) => OWNED.find(([re]) => re.test(cls))?.[1] ?? null;
 

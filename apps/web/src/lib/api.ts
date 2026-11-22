@@ -34,6 +34,9 @@ import type {
   SetupAndroidBody,
   SharedGame,
   StartAndroidBuildBody,
+  TuneRequest,
+  TuneResult,
+  TuningView,
   UpdateAndroidBody,
   UpdateMeBody,
   UpdateProjectBody,
@@ -59,7 +62,7 @@ const SIGNED_OUT = "Please sign in again.";
  * a local condition, unlike a 401 the API answered. Only the latter signs the user out (session.ts). */
 const noToken = () => new ApiFailure("unauthorized", SIGNED_OUT, 0);
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** Sends the request with the sign-in token; a non-2xx answer becomes an ApiFailure. `file`: a file sent as it is (a
  * picture's upload), instead of a JSON body. */
@@ -176,6 +179,13 @@ export const api = {
       picture(`/projects/${id(projectId)}/assets/${encodeURIComponent(buildId)}/${encodeURIComponent(assetId)}/picture`),
     thumb: (projectId: string, buildId: string, assetId: string) =>
       picture(`/projects/${id(projectId)}/assets/${encodeURIComponent(buildId)}/${encodeURIComponent(assetId)}/thumb`),
+  },
+  /** The Tune panel (2026-11-22): the current version's numbers, and keeping some (a new version made with no AI and no
+   * credits; 409 busy while a build, restore, Android build or another save of the game goes on). */
+  tuning: {
+    get: (projectId: string) => call<TuningView>(`/projects/${id(projectId)}/tuning`),
+    keep: (projectId: string, values: Record<string, number>) =>
+      call<TuneResult>(`/projects/${id(projectId)}/tuning`, { method: "PUT", body: { values } satisfies TuneRequest }),
   },
   /** Pair developing (2026-11-04): a game's people and invitations (the owner), leaving one (a member), the games shared
    * with you, and your invitations. */

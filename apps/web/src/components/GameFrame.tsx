@@ -19,9 +19,10 @@ import { site } from "@/content/site";
 import type { Orientation } from "@/content/games";
 import { RotateHint } from "./RotateHint";
 
-/** `quiet`: a Free build's mark starts small, without its few seconds of "Made with" (play.html `mark=quiet`). */
-export const playUrl = (slug: string, auto = false, quiet = false) =>
-  `${site.gamesOrigin}/play.html?g=${encodeURIComponent(slug)}${auto ? "&auto=1" : ""}${quiet ? "&mark=quiet" : ""}`;
+/** `quiet`: a Free build's mark starts small, without its few seconds of "Made with" (play.html `mark=quiet`). `tune`:
+ * numbers to try, as JSON (the Tune panel, 2026-11-22: play.html starts the game with them, only inside the site). */
+export const playUrl = (slug: string, auto = false, quiet = false, tune?: string) =>
+  `${site.gamesOrigin}/play.html?g=${encodeURIComponent(slug)}${auto ? "&auto=1" : ""}${quiet ? "&mark=quiet" : ""}${tune ? `&tune=${encodeURIComponent(tune)}` : ""}`;
 
 
 const gamesOrigin = new URL(site.gamesOrigin).origin;
@@ -100,8 +101,9 @@ function unlockOrientation() {
 }
 
 /** What a parent can do with the frame: its own Full screen control calls `fullscreen`, in the click; `focus` gives the
- * game the keyboard again (after a control over it was used). */
-export type GameFrameHandle = { fullscreen: () => void; focus: () => void };
+ * game the keyboard again (after a control over it was used); `start` starts it where it is, never full screen (the Tune
+ * panel's numbers tried before Play). */
+export type GameFrameHandle = { fullscreen: () => void; focus: () => void; start: () => void };
 
 type Immersive = "fullscreen" | "layer" | null;
 
@@ -133,6 +135,8 @@ export function GameFrame({
   returnFocus,
   notice,
   bar,
+  tune,
+  loadingLabel,
   ref,
 }: {
   slug: string;
@@ -158,6 +162,11 @@ export function GameFrame({
   notice?: ReactNode;
   /** Over the top of the game while it is full screen (the app's update bar). Not a live region: the page reads it out. */
   bar?: ReactNode;
+  /** Numbers to play the game with, as JSON (the Tune panel): a new value restarts the game with them, in a new frame
+   * (not a navigation of this one, which would add a step to the browser's Back). */
+  tune?: string;
+  /** The loading pill's words in place of "Loading the game…" (the Tune panel: "Restarting with your numbers…"). */
+  loadingLabel?: string;
   ref?: Ref<GameFrameHandle>;
 }) {
   // Parents pass key={slug}, so a new game mounts a fresh frame; the game page keeps one frame for its versions instead
@@ -172,9 +181,11 @@ export function GameFrame({
   // The Free mark starts small (mark=quiet) in a game the player is already playing. Fixed when a game's frame is made:
   // a quiet that changed under a running frame would load the game again (the app's `played` turns on at its first frame).
   const [quiet, setQuiet] = useState(autoStart);
-  const [loading, setLoading] = useState(slug);
-  if (slug !== loading) {
-    setLoading(slug);
+  // The build and the numbers it plays with: either one new loads the game afresh.
+  const load = `${slug}|${tune ?? ""}`;
+  const [loading, setLoading] = useState(load);
+  if (load !== loading) {
+    setLoading(load);
     setReady(false);
     setFailed(false);
     setPosterGone(false);
@@ -268,6 +279,7 @@ export function GameFrame({
         enter(window.matchMedia(TOUCH).matches);
       },
       focus: focusGame,
+      start: () => setPlaying(true),
     }),
     [enter, focusGame],
   );
@@ -381,10 +393,10 @@ export function GameFrame({
         {playing && (
           <iframe
             ref={frame}
-            key={`${slug}-${attempt}`}
+            key={`${slug}-${attempt}-${tune ?? ""}`}
             className="gameframe__frame"
             // A new version of a game the player is already playing: the Free mark doesn't introduce itself again.
-            src={playUrl(slug, mode === "auto", quiet)}
+            src={playUrl(slug, mode === "auto", quiet, tune)}
             title={`${name}, playable`}
             allow="autoplay; fullscreen"
           />
@@ -401,7 +413,7 @@ export function GameFrame({
         </Pressable>
       )}
       {hint && <RotateHint to={orientation} onStay={() => setStay(true)} />}
-      {playing && !ready && !failed && <div className="gameframe__loading">Loading the game…</div>}
+      {playing && !ready && !failed && <div className="gameframe__loading">{loadingLabel ?? "Loading the game…"}</div>}
       {failed && (
         <div className="gameframe__loading gameframe__failed" role="alert">
           This game couldn&apos;t load.
