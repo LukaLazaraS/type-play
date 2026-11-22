@@ -1453,8 +1453,12 @@ Rooftop Ninja through the API, the pictures and `summary.json` into `data/play-r
 73.1 s (capture 62 s, 6 screenshots); 321 CPU-seconds in 39 processes for the second (the software-rendered hidden
 browser is most of it); 0.56-1.0 MB stored per set. **What each step costs us**: drafts, check, rating and privacy text
 are code (no AI); a picture set is about 5 CPU-minutes, at most 6 a day per game; storage is one set per game, about
-1 MB (8 MB × 8 + the feature graphic at the very worst). Not run yet: the `store` job in the live runner image (its
-browser and fonts) and the R2 store against the real bucket: **to confirm on the first deploy**.
+1 MB (8 MB × 8 + the feature graphic at the very worst). **Live 11-22** (a throwaway Medium test account's new Fast
+game "Berry Fox", landscape): the AAB in 62 s (8/8 checks), the `store` job in the live runner in 42 s and 43 s (6
+screenshots at 1920×1080 RGB, the feature graphic 1024×500 JPEG, the icon 512×512 RGBA; the zip 1.6-1.8 MB with the five
+picked shots, the texts and README, no key); no credit moved. Found there and fixed (7fca854): the feature graphic now
+carries the icon only when it is the owner's own PNG (a start-screen crop put a shrunken title panel on the banner).
+The live server stores in the folder; the R2 store is tested against a fake bucket only.
 
 ## Security review 10-20 (what beta 1 shows the internet)
 
