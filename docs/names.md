@@ -86,6 +86,25 @@ look premium, but the checkout price is final: if it's higher than the table, st
   name in a video and types "typetoplay.com" lands on someone else's site.
 - No app, game or AI product named TypePlay, Type2Play, PlayJuice or GameJuice found in a web search.
 
+## EU trademark search, done 2026-11-27 (HQ job `typeplay-launch-api-tier-20261127`)
+
+TMview (tmdn.org/tmview, every participating office: EUIPO, EU national offices, WIPO, UK, US, others), trade mark
+name "Contains", read off the screenshots (private, `E:\HQ\private\typeplay\`).
+
+- **"typeplay": 1 hit**, none in the EU in classes 9, 41 or 42: **型玩 TYPEPLAY**, China (CNIPA 26717076),
+  class 25 (clothing) only, registered 2017-09-29, owner 吴建猛. Different goods and territory: no conflict.
+- **"type play": 27 hits**; the only live marks close to TypePlay in classes 9, 41 or 42: **PLAYTYPE**, owner
+  **Playtype ApS** (Denmark): EUIPO 010783074 (class 42, registered 2012-04-03), UK00910783074 (class 42),
+  WIPO 1678086 (classes 9, 42, registered 2022-05-06), Denmark VA 2021 02514 (classes 9, 42, registered
+  2021-11-25; goods read in the Danish record: font software, typeface design and online font services). The same
+  words reversed, the same classes, but the goods are fonts and type design, not games or a game builder: **low
+  risk, worth knowing, not a block.** (WIPO 1255956, also PLAYTYPE, is expired.)
+- Other hits are not close or not live or not in these classes (a Japanese TYPE PLAYER in classes 15, 28, 9 for
+  sports gear and software, registered 2019: the words are the same, the product is a sports-association brand;
+  Canada's Play N' Type in classes 9, 28, registered 2010; the rest are ended US marks or other words).
+- **Not covered:** TMview's "similar" and phonetic search, WIPO's Global Brand Database, and spellings such as
+  "Type-Play". A lawyer's clearance would cover those; for a launch the result above is what a free search shows.
+
 ## Rechecked 2026-10-17 (Luka asked whether a coined name would be better)
 
 - **Trademarks:** Trademarkia (US records) shows **0 results for "typeplay"**.
