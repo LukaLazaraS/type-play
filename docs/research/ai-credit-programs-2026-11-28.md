@@ -47,6 +47,14 @@ game agent on the first-party Claude API (Start tier, $500 monthly spend cap: `d
   application then needs an AWS Builder ID (a personal profile, Luka's) and our domain's email (hello@typeplay.app,
   forwarded to his Gmail, `docs/cloudflare.md`); AWS reviews it in "usually 7-10 business days" (AWS's step-by-step
   guide). HQ adds a budget alert after the upgrade.
+- **11-28, applied:** account upgraded to Paid by Luka; Builder ID made by Luka; HQ filled the Activate profile and the
+  **Founders tier** application (TypePlay, Startup, Gaming, Tbilisi 0159, typeplay.app, founded 2026-11-20, 1-10
+  people, bootstrapped, no valuation, launch 2026-12-01, description naming Claude on Amazon Bedrock) and linked AWS
+  account 5178-2048-6776 ("Account linking successful"); Luka ticked the terms and submitted. AWS: "We will get back to
+  you in 5 to 7 business days" (by about 2026-12-09), by email to his Gmail.
+- **Budget alert:** AWS Budgets "TypePlay any AWS spend" (zero-spend template, $1 a month, any usage before credits,
+  email to hello@typeplay.app). When the game agent moves to Bedrock on credits, that job replaces it with a budget
+  that counts credits (or a higher amount), or it will email on every day of use.
 
 ## Free Ultra for the first months: HQ's view
 
