@@ -41,6 +41,12 @@ game agent on the first-party Claude API (Start tier, $500 monthly spend cap: `d
 - **Google: not applied.** Its credits don't cover third-party models (Claude); the big tier needs funding.
 - **AWS Activate Founders: applying.** The AWS sign-up page was left open for Luka in the automation Edge 11-28 (choose
   the Paid plan: Activate needs "AWS Account on Paid Tier Plan"); then HQ fills the Activate application.
+- **11-28:** Luka made the AWS account "TypePlay" (id 5178-2048-6776) on the **Free plan** ($100 sign-up credit,
+  182 days). AWS's docs: "Free account plans are not eligible for other promotional credits", so it must be upgraded to
+  Paid (no fee for the upgrade; pay-as-you-go beyond credits; the remaining credit carries over). The Activate
+  application then needs an AWS Builder ID (a personal profile, Luka's) and our domain's email (hello@typeplay.app,
+  forwarded to his Gmail, `docs/cloudflare.md`); AWS reviews it in "usually 7-10 business days" (AWS's step-by-step
+  guide). HQ adds a budget alert after the upgrade.
 
 ## Free Ultra for the first months: HQ's view
 
