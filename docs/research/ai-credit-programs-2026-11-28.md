@@ -28,6 +28,20 @@ game agent on the first-party Claude API (Start tier, $500 monthly spend cap: `d
   Activate Provider / Microsoft Investor Network member would unlock the big tiers (500 Global's Georgia program, Y
   Combinator: both equity decisions, Luka's).
 
+## Decision (HQ, 2026-11-28, after Luka: "if you think we should apply AWS, Microsoft or even google, let's do it")
+
+- **Microsoft, corrected:** its startups page (microsoft.com/startups, read 11-28) says "up to $150K USD in Startup
+  credits ... Unlock more credits as you grow on Azure": the path needs no investor (Luka was right), credits grow with
+  Azure use, the start without an investor is up to $5,000. **But Claude on Microsoft Foundry is a Marketplace product
+  and startup credits don't pay for it**: Microsoft Q&A answers ("no known exceptions"), The Register 2026-03-13
+  ("Founder finds Azure startup credits don't apply to Claude"), a $17,600 and a $1,600 surprise bill. They pay for
+  Azure's own models (OpenAI) and Azure hosting, which TypePlay doesn't use (Claude Agent SDK; Hetzner). **Not applied
+  for now.** It becomes worth it if TypePlay ever adds a cheap tier on OpenAI models through Azure (a different agent
+  harness than the Claude Agent SDK).
+- **Google: not applied.** Its credits don't cover third-party models (Claude); the big tier needs funding.
+- **AWS Activate Founders: applying.** The AWS sign-up page was left open for Luka in the automation Edge 11-28 (choose
+  the Paid plan: Activate needs "AWS Account on Paid Tier Plan"); then HQ fills the Activate application.
+
 ## Free Ultra for the first months: HQ's view
 
 Not recommended. Ultra is 600 credits a month, about $36 of API at full use (1 credit = $0.06 of API; `docs/pricing.md`);
