@@ -12,7 +12,8 @@ was dropped: Gameforge AG (Karlsruhe) is a game publisher with game software tra
 can't reach the site's logins. Both are bought at Cloudflare; typeplay.ai / .com can be added later.
 
 Luka owns the product and decides; Claude Code builds. Luka has shipped games before
-(`../../BlackHoleGalaxy`: Unity, Play Store + App Store, see its `IOS_RELEASE.md`), so store
+(Black Hole Galaxy: Unity, now Godot in `../../games/BlackHoleGalaxy-godot`, Play Store + App Store, see its
+`store/RELEASE.md`), so store
 publishing is known ground; he has both developer accounts (used to test our exports). He has
 made games with Opus + Unity + Blender before, so "can Claude make games" is proven; what's
 left is Godot, from one short prompt, with no developer steering. He works 8+ h/day on this;

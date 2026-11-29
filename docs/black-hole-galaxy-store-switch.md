@@ -1,7 +1,8 @@
 # Black Hole Galaxy: replacing the Unity app with the Godot build
 
 Researched 2026-10-21 (Builder). The Godot project is `games/BlackHoleGalaxy-godot` (its own git, no GitHub repo yet); it started from the agent's `packages/agent/output/black-hole-galaxy`.
-The Unity game is `../../games/BlackHoleGalaxy`.
+The Unity game was `../../games/BlackHoleGalaxy`; it left this PC 2026-11-29 (history on the private GitHub repo
+`LukaLazaraS/BlackHoleGalaxy` and in `E:\HQ\archive\BlackHoleGalaxy-unity-20261129\`).
 
 ## Status (2026-10-21 morning, Builder): ready to upload, pending Luka's three steps
 
