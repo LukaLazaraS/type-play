@@ -45,7 +45,7 @@ const HOMES = env.RUNNER_HOMES || '/home/runs';
 const AGENT = env.AGENT_SCRIPT || '/app/packages/agent/run.mjs';
 const GODOT = env.GODOT_EXE || '/opt/godot/godot';
 const TEMPLATES = env.GODOT_TEMPLATES || '/opt/godot/export_templates';
-const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm'];
+const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm', '/run/lock'];
 const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
 /** Android jobs at once (a Gradle JVM each; the API counts one as two run slots): MAX_ANDROID_JOBS. */
 const MAX_ANDROID = Number(env.MAX_ANDROID_JOBS || 1);
@@ -81,12 +81,20 @@ const PASS_ENV = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'AGENT_AUTH
  * can't take the runner-wide pids_limit (compose.yaml) from the other jobs. */
 const MAX_PROCS = Number(env.RUNNER_MAX_PROCS || 512);
 const PRLIMIT = existsSync('/usr/bin/prlimit') ? '/usr/bin/prlimit' : null;
+const FIND = existsSync('/usr/bin/find') ? '/usr/bin/find' : null;
 /** A game folder bigger than this after an agent job fails the job (the API resets the folder). */
 const MAX_PROJECT_BYTES = Number(env.RUNNER_MAX_PROJECT_MB || 512) * (1 << 20);
+/** What one job may have on disk while it runs (its game folder, its home, its files in the shared temp folders),
+ * counted every DISK_CHECK_MS; past it the job is stopped. Not a quota (the disk has none per user): it bounds how much one
+ * job fills before it is stopped, where before it could fill the disk until its time limit. An Android job's home needs
+ * ~2 GB (the seed copy and the Gradle build, README "Android export"). Every file counts at least 4 KB, so a million empty
+ * files (the disk's inodes) count too. */
+const MAX_JOB_DISK_BYTES = Number(env.RUNNER_MAX_JOB_DISK_MB || 4096) * (1 << 20);
+const DISK_CHECK_MS = Number(env.RUNNER_DISK_CHECK_MS || 10_000);
 /** A job's output: one line is at most this long, and past MAX_OUTPUT bytes the rest is dropped. */
 const MAX_LINE = 64 << 10;
 const MAX_OUTPUT = 50 << 20;
-const SECRET = /^(DATABASE_URL|DIRECT_URL|SUPABASE_\w+|R2_\w+|CLOUDFLARE_\w+|HETZNER_\w+|GOOGLE_\w+|ANTHROPIC_\w+|CLAUDE_CODE_OAUTH_\w+|ANDROID_KEY_\w+|GODOT_ANDROID_KEYSTORE_\w+|SIGNER_\w+|PADDLE_\w+)$/;
+const SECRET = /^(DATABASE_URL|DIRECT_URL|SUPABASE_\w+|R2_\w+|CLOUDFLARE_\w+|HETZNER_\w+|GOOGLE_\w+|ANTHROPIC_\w+|CLAUDE_CODE_OAUTH_\w+|ANDROID_KEY_\w+|GODOT_ANDROID_KEYSTORE_\w+|SIGNER_\w+|PADDLE_\w+|VAPID_\w+|TELEGRAM_\w+|HEALTHCHECKS_\w+)$/;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const die = (msg) => { console.error(`runner: ${msg}`); process.exit(1); };
@@ -97,6 +105,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (process.getuid?.() !== 0) die('must run as root: it switches every job to a throwaway user');
 const leaked = Object.keys(env).filter((k) => SECRET.test(k));
 if (leaked.length) die(`refusing to start: ${leaked.join(', ')} must not be in the runner's environment`);
+// On the server a job never runs without its process limit or its disk count (both from Debian's required packages).
+if (env.TYPEPLAY_SERVER && !PRLIMIT) die('prlimit (util-linux) is missing: jobs would run without their process limit');
+if (env.TYPEPLAY_SERVER && !FIND) die('find (findutils) is missing: jobs would run without their disk count');
 
 // /data and /data/projects: the API's, traversable (not listable) by the slot users, who reach only
 // the folder they own during their job.
@@ -198,6 +209,21 @@ function readLines(stream, onLine, onOverflow) {
     if (buf.length > MAX_LINE) { onLine(buf.slice(0, MAX_LINE) + '…[cut]'); buf = ''; dropping = true; }
   });
   stream.on('end', () => { buf += dec.end(); if (buf && !dropping && total <= MAX_OUTPUT) onLine(buf); });
+}
+
+/** The disk every file `uid` owns under `paths` takes (find as root, symlinks not followed; each file at least 4 KB);
+ * null when find could not run. */
+function diskOf(uid, paths) {
+  const roots = paths.filter((p) => existsSync(p));
+  if (!FIND || !roots.length) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const p = spawn(FIND, [...roots, '-user', String(uid), '-printf', '%b\\n'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let total = 0, rest = '';
+    const add = (l) => { if (l) total += Math.max((Number(l) || 0) * 512, 4096); };
+    p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(add); });
+    p.on('error', () => resolve(null));
+    p.on('close', () => { add(rest); resolve(total); });
+  });
 }
 
 /** What the user left in the shared temp folders (the hidden-browser lock, browser profiles…). */
@@ -567,6 +593,7 @@ async function runJob(job, req, res) {
   const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
   // The answer goes out only after the clean-up: when the API hears "done", the folder is its own again.
   let refusal = null, exit = null;
+  let diskWatch = null, diskOver = false;
   try {
     if (gone) return;
     let steps;
@@ -583,12 +610,27 @@ async function runJob(job, req, res) {
     // as the API's own timer gives it (runs.service).
     const maintenance = job.kind === 'agent' && Array.isArray(job.args) && job.args.includes('--maintenance');
     const deadline = Date.now() + LIMIT_MS[job.kind] * (maintenance ? 2 : 1);
+    let counting = false;
+    diskWatch = setInterval(async () => {
+      if (counting || diskOver) return;
+      counting = true;
+      const used = await diskOf(uid, [dir, home, ...TMP_DIRS]);
+      counting = false;
+      if (used === null || used <= MAX_JOB_DISK_BYTES || diskOver) return;
+      diskOver = true;
+      send({ e: `stopped: the job used more than ${MAX_JOB_DISK_BYTES >> 20} MB of disk (${used >> 20} MB)\n` });
+      stop?.();
+    }, DISK_CHECK_MS);
     for (const step of steps) {
-      if (gone) break;
+      if (gone || diskOver) break;
       ({ code, signal } = await runStep(step, slot, home, job.env, send, deadline, (fn) => (stop = fn), job.kind));
       if (code !== 0) break;
     }
     if (gone) return;
+    if (diskOver) {
+      refusal = [500, `the job used more than ${MAX_JOB_DISK_BYTES >> 20} MB of disk: stopped`];
+      return;
+    }
     // A game folder that grew past the limit fails the job (the API then resets the folder): there
     // is no disk quota per job, so this is what keeps one run from filling the disk for good.
     if (job.kind === 'agent' && code === 0) {
@@ -600,6 +642,7 @@ async function runJob(job, req, res) {
     }
     exit = { x: code, s: signal };
   } finally {
+    clearInterval(diskWatch);
     stop = null;
     const clean = await killUser(uid);
     cleanTemp(uid);
@@ -624,7 +667,8 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
   return new Promise((resolve) => {
     const uid = uidOf(slot);
     // prlimit (util-linux, in the image) caps the user's process count, then runs the step.
-    const [cmd, args] = PRLIMIT ? [PRLIMIT, [`--nproc=${MAX_PROCS}`, '--', step.cmd, ...step.args]] : [step.cmd, step.args];
+    // --core=0: a crashing Godot or browser leaves no core file (a dump the size of its memory) on the disk.
+    const [cmd, args] = PRLIMIT ? [PRLIMIT, [`--nproc=${MAX_PROCS}`, '--core=0', '--', step.cmd, ...step.args]] : [step.cmd, step.args];
     const child = spawn(cmd, args, {
       cwd: step.cwd, env: jobEnv(slot, home, extraEnv, kind), uid, gid: uid, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     });

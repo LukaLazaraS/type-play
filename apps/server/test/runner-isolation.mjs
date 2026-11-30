@@ -1,0 +1,149 @@
+// The runner's isolation on a real runner (security review 11-30): root on Linux only, e.g. in WSL with a Linux Node 22:
+//   wsl -u root -e <linux node> apps/server/test/runner-isolation.mjs
+// Starts runner/runner.mjs with throwaway folders under /tmp (its own DATA_DIR, socket and homes; nothing of the server's)
+// and a probe as the agent script, which only reads and lists, then fills its own home past a small disk limit:
+//   - a job's user has no capabilities, at most 512 processes, no core files, and from the API only the run token,
+//     the proxy address and AGENT_AUTH (a DATABASE_URL in the job's env is dropped);
+//   - it can't list /data or the projects folder, enter another game's folder, read the API's folders (agent-logs,
+//     attachments, logs) or the runner's environment;
+//   - afterwards the folder is the API's (uid 1000, 0700), no process of the slot's user is left, the home is gone;
+//   - a job past RUNNER_MAX_JOB_DISK_MB is stopped within seconds, not at its time limit;
+//   - a job that names its own folder, and git push, are refused; a runner with DATABASE_URL in its env won't start.
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+let failures = 0;
+const ok = (cond, what) => {
+  console.log(`${cond ? '  ok  ' : '  FAIL'} ${what}`);
+  if (!cond) failures++;
+};
+if (process.platform !== 'linux' || process.getuid?.() !== 0) {
+  console.error('runner-isolation: run as root on Linux (WSL: wsl -u root -e <linux node> apps/server/test/runner-isolation.mjs)');
+  process.exit(1);
+}
+
+const RUNNER = join(dirname(fileURLToPath(import.meta.url)), '..', 'runner', 'runner.mjs');
+const T = mkdtempSync('/tmp/tp-runner-');
+chmodSync(T, 0o755);
+const DATA = join(T, 'data');
+const SOCK = join(T, 'run', 'runner.sock');
+const PROBE = join(T, 'app', 'probe.mjs');
+mkdirSync(join(DATA, 'projects', 'pb'), { recursive: true });
+writeFileSync(join(DATA, 'projects', 'pb', 'secret.txt'), "another player's game\n");
+mkdirSync(dirname(PROBE), { recursive: true });
+// The probe: with the prompt "read" it reports what it can reach; with "disk" it writes 64 MB into its own home, then waits.
+writeFileSync(PROBE, `
+import { readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
+const arg = (f) => process.argv[process.argv.indexOf(f) + 1];
+const dir = arg('--dir'), data = dir.replace(/\\/projects\\/[^/]+$/, '');
+if (readFileSync(arg('--prompt-file'), 'utf8') === 'disk') {
+  const mb = Buffer.alloc(1 << 20, 1);
+  writeFileSync(process.env.HOME + '/tmp/fill', '');
+  for (let i = 0; i < 64; i++) appendFileSync(process.env.HOME + '/tmp/fill', mb);
+  console.log('wrote 64 MB');
+  await new Promise((r) => setTimeout(r, 60_000));
+  process.exit(0);
+}
+const tryIt = (fn) => { try { fn(); return 'ALLOWED'; } catch (e) { return e.code ?? String(e.message); } };
+const status = readFileSync('/proc/self/status', 'utf8');
+const limits = readFileSync('/proc/self/limits', 'utf8');
+console.log(JSON.stringify({ probe: {
+  uid: process.getuid(),
+  capEff: /^CapEff:\\s+(\\S+)/m.exec(status)[1],
+  envNames: Object.keys(process.env).sort(),
+  nproc: /^Max processes\\s+(\\S+)/m.exec(limits)[1],
+  core: /^Max core file size\\s+(\\S+)/m.exec(limits)[1],
+  listData: tryIt(() => readdirSync(data)),
+  listProjects: tryIt(() => readdirSync(data + '/projects')),
+  listSibling: tryIt(() => readdirSync(data + '/projects/pb')),
+  readSibling: tryIt(() => readFileSync(data + '/projects/pb/secret.txt')),
+  agentLogs: tryIt(() => readdirSync(data + '/agent-logs')),
+  attachments: tryIt(() => readdirSync(data + '/attachments')),
+  logs: tryIt(() => readdirSync(data + '/logs')),
+  runnerEnv: tryIt(() => readFileSync('/proc/' + process.ppid + '/environ')),
+  ownFolder: tryIt(() => readdirSync(dir)),
+} }));
+`);
+chmodSync(join(T, 'app'), 0o755);
+chmodSync(PROBE, 0o644);
+
+const baseEnv = {
+  PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', DATA_DIR: DATA, RUNNER_SOCKET: SOCK, RUNNER_HOMES: join(T, 'homes'),
+  AGENT_SCRIPT: PROBE, RUNNER_SLOTS: '2', RUNNER_MAX_JOB_DISK_MB: '16', RUNNER_DISK_CHECK_MS: '500', TYPEPLAY_SERVER: '1',
+};
+const exitOf = (child) => new Promise((r) => child.on('exit', (code) => r(code)));
+
+/** POSTs a job; resolves to { status, lines } (the NDJSON lines, parsed), within `ms`. */
+function job(body, ms = 60_000) {
+  return new Promise((resolve) => {
+    const req = request({ socketPath: SOCK, path: '/jobs', method: 'POST', headers: { 'content-type': 'application/json' }, timeout: ms }, (res) => {
+      let text = '';
+      res.on('data', (d) => (text += d));
+      res.on('end', () => resolve({ status: res.statusCode, lines: text.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { raw: l }; } }) }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (e) => resolve({ status: 0, lines: [{ err: e.message }] }));
+    req.end(JSON.stringify(body));
+  });
+}
+const pidsOf = (uid) => readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filter((n) => {
+  try { return new RegExp(`^Uid:\\s+(\\d+\\s+)*${uid}\\b`, 'm').test(readFileSync(`/proc/${n}/status`, 'utf8')); } catch { return false; }
+});
+
+let runner;
+try {
+  console.log('a runner with a server secret in its environment');
+  const bad = spawn(process.execPath, [RUNNER], { env: { ...baseEnv, DATABASE_URL: 'postgres://test-only' }, stdio: 'ignore' });
+  ok((await exitOf(bad)) === 1, 'exits 1');
+
+  runner = spawn(process.execPath, [RUNNER], { env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  let runnerLog = '';
+  runner.stdout.on('data', (d) => (runnerLog += d));
+  runner.stderr.on('data', (d) => (runnerLog += d));
+  for (let i = 0; i < 100 && !existsSync(SOCK); i++) await new Promise((r) => setTimeout(r, 100));
+  ok(existsSync(SOCK), 'the runner starts (TYPEPLAY_SERVER=1: prlimit and find are there)');
+
+  console.log('an agent job: what its user can reach');
+  const read = await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'read'], env: { ANTHROPIC_API_KEY: 'tp-run-test', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', DATABASE_URL: 'postgres://must-not-pass' } });
+  const p = read.lines.map((l) => (l.o ? (() => { try { return JSON.parse(l.o).probe; } catch { return null; } })() : null)).find(Boolean);
+  ok(!!p, 'the probe ran');
+  if (p) {
+    ok(p.uid === 10001 || p.uid === 10002, `as a slot user (uid ${p.uid})`);
+    ok(/^0+$/.test(p.capEff), `no capabilities (CapEff ${p.capEff})`);
+    const allowed = new Set(['AGENT_LOG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ASSET_LIBRARY', 'BROWSER_ARGS', 'BROWSER_EXE', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+      'CLAUDE_CODE_TMPDIR', 'DISABLE_AUTOUPDATER', 'GODOT_EXE', 'GODOT_VERSION', 'HOME', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'TYPEPLAY_BROWSER_LOCK', 'TYPEPLAY_SERVER', 'USER']);
+    const extra = p.envNames.filter((k) => !allowed.has(k));
+    ok(extra.length === 0, `its environment: only the job's own names${extra.length ? ` (also: ${extra.join(', ')})` : ''}`);
+    ok(p.nproc === '512' && p.core === '0', `limits: ${p.nproc} processes, core files ${p.core}`);
+    for (const k of ['listData', 'listProjects', 'listSibling', 'readSibling', 'agentLogs', 'attachments', 'logs', 'runnerEnv']) ok(p[k] === 'EACCES', `${k}: ${p[k]}`);
+    ok(p.ownFolder === 'ALLOWED', 'its own game folder: allowed');
+  }
+  ok(read.lines.at(-1)?.x === 0, 'the job ends with exit 0');
+  const st = statSync(join(DATA, 'projects', 'pa'));
+  ok(st.uid === 1000 && (st.mode & 0o777) === 0o700, `afterwards the folder is the API's (uid ${st.uid}, mode ${(st.mode & 0o777).toString(8)})`);
+  ok(pidsOf(10001).length === 0 && pidsOf(10002).length === 0, 'no process of a slot user is left');
+  ok(readdirSync(join(T, 'homes')).length === 0, 'the homes are wiped');
+
+  console.log('a job that fills its home past RUNNER_MAX_JOB_DISK_MB (16 MB here)');
+  const t0 = Date.now();
+  const disk = await job({ kind: 'agent', project: 'pd', args: ['--prompt', 'disk'] }, 40_000);
+  const secs = (Date.now() - t0) / 1000;
+  const said = JSON.stringify(disk.lines);
+  ok(/MB of disk/.test(said), 'stopped for its disk use');
+  ok(secs < 20, `within seconds (${secs.toFixed(1)} s; the probe would wait 60 s)`);
+  ok(pidsOf(10001).length === 0 && pidsOf(10002).length === 0 && readdirSync(join(T, 'homes')).length === 0, 'nothing of it is left');
+
+  console.log('refused jobs');
+  ok((await job({ kind: 'agent', project: 'pa', args: ['--dir', '/'] })).status === 400, 'an agent job that names its folder: 400');
+  ok((await job({ kind: 'git', project: 'pa', args: ['push'] })).status === 400, 'git push: 400');
+  if (failures) console.log(`runner log:\n${runnerLog.split('\n').slice(-15).join('\n')}`);
+} finally {
+  runner?.kill('SIGTERM');
+  if (runner) await exitOf(runner);
+  rmSync(T, { recursive: true, force: true });
+}
+console.log(failures ? `\n${failures} FAILED` : '\nall passed');
+process.exit(failures ? 1 : 0);

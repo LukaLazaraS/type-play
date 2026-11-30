@@ -50,6 +50,28 @@ const MAX_BODY = 32 << 20;
 const METER_MAX = 8 << 20;
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
 
+/** Tools Anthropic runs on its side: web search and web fetch reach the internet for the caller, code execution and an
+ * MCP server run things elsewhere, and none is metered by tokens alone. The game agent has only its own 7 tools
+ * (packages/agent/tools/isolated.mjs), so a request that names one came from the agent's shell, not from Claude Code. */
+const SERVER_TOOL = /^(web_search|web_fetch|code_execution|mcp_toolset)/;
+
+/** Why a run's request body asks for more than a game build needs (null when it doesn't): a server tool, an MCP server or
+ * a container (the runner has no internet; these would be its way out), or fast mode (twice the price, metered at list). */
+export function refusedFeature(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const b = body as { tools?: unknown; mcp_servers?: unknown; container?: unknown; speed?: unknown };
+  if (b.mcp_servers !== undefined) return "mcp_servers";
+  if (b.container !== undefined) return "container";
+  if (b.speed !== undefined && b.speed !== "standard") return `speed ${String(b.speed).slice(0, 20)}`;
+  if (Array.isArray(b.tools)) {
+    for (const t of b.tools) {
+      const type = t && typeof t === "object" ? (t as { type?: unknown }).type : undefined;
+      if (typeof type === "string" && SERVER_TOOL.test(type)) return `tool ${type.slice(0, 40)}`;
+    }
+  }
+  return null;
+}
+
 const familyOf = (model: unknown): ModelFamily | null =>
   (typeof model === "string" ? /claude-(opus|sonnet|haiku)/i.exec(model)?.[1]?.toLowerCase() : null) as ModelFamily | null;
 
@@ -242,11 +264,17 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     };
     const body = await readBody(req);
     if (!body) return refuse(413, "request_too_large", "Request too large.");
-    let model: unknown;
+    let parsed: unknown;
     try {
-      model = (JSON.parse(body.toString("utf8")) as { model?: unknown }).model;
+      parsed = JSON.parse(body.toString("utf8"));
     } catch {
       return refuse(400, "invalid_request_error", "The body is not JSON.");
+    }
+    const model = parsed && typeof parsed === "object" ? (parsed as { model?: unknown }).model : undefined;
+    const feature = refusedFeature(parsed);
+    if (feature) {
+      this.log.warn(`${grant.label}: refused ${feature}`);
+      return refuse(403, "permission_error", "That feature is not available through TypePlay's proxy.");
     }
     const family = familyOf(model);
     if (!family || !grant.families.has(family)) {

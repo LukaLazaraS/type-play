@@ -104,6 +104,20 @@ ok(Math.abs(u.costUsd - expected) < 1e-12 && Math.abs(expected - 0.00308) < 1e-1
 ok(Math.abs(usageCostUsd("haiku", { input: 150_000, output: 0, cacheWrite: 0, cacheRead: 0 }) - 0.075) < 1e-12, "Haiku over 100K input tokens in one call: 5x");
 ok((await call({ model: "claude-opus-5-5", messages: [] })).status === 403, "a model outside the run's family: 403");
 ok((await call({ model: "claude-haiku-5-5", messages: [] }, "tp-run-nope")).status === 401, "an unknown token: 401");
+// Security review 11-30: the runner has no internet, so Anthropic's own server tools, an MCP server, a container or fast mode
+// would be a run's way around that (or past its meter). Refused before anything goes upstream; a custom tool still passes.
+const before = seenKeys.length;
+for (const [extra, what] of [
+  [{ tools: [{ type: "web_fetch_20260209", name: "web_fetch" }] }, "web fetch"],
+  [{ tools: [{ name: "Read", input_schema: { type: "object" } }, { type: "web_search_20250305", name: "web_search" }] }, "web search next to a custom tool"],
+  [{ tools: [{ type: "code_execution_20260521", name: "code_execution" }] }, "code execution"],
+  [{ mcp_servers: [{ type: "url", url: "https://example.invalid/mcp", name: "x" }], tools: [{ type: "mcp_toolset", mcp_server_name: "x" }] }, "an MCP server"],
+  [{ container: { skills: [] } }, "a container"],
+  [{ speed: "fast" }, "fast mode"],
+]) ok((await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [], ...extra })).status === 403, `${what}: 403`);
+ok(seenKeys.length === before, "none of them reached upstream");
+const custom = await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }], tools: [{ name: "Bash", description: "x", input_schema: { type: "object" } }] });
+ok(custom.status === 200 && seenKeys.length === before + 1, "custom tools only (Claude Code's own): passed through");
 proxy.revoke(token);
 ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 

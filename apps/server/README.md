@@ -1183,7 +1183,8 @@ live `/health` says `agent: "api"`.
 `ANTHROPIC_BASE_URL` to route model calls through a proxy that injects the key outside the container").
 The proxy swaps in our key. A token works only while its run lasts (≤ 45 min), only for
 `POST /v1/messages` (+ `count_tokens`), only for the run's model family plus Haiku, at most 4 calls at
-once and 1,000 in all. Tested with the real Claude Code binary against a mock Anthropic: it needs only
+once and 1,000 in all; a body that asks for Anthropic's server tools (web search, web fetch, code execution, an MCP
+server), a container or fast mode is a 403 (review 11-30: the runner's way to the internet, or past the meter). Tested with the real Claude Code binary against a mock Anthropic: it needs only
 `POST /v1/messages`, and only our key reached upstream.
 
 **Metering.** The proxy reads the `usage` of every answer it relays (a JSON answer's `usage`; a
@@ -1221,8 +1222,9 @@ PC the agent runs on the Max login and never goes through the proxy, so `metered
 - A Linux kernel bug: all jobs share the server's kernel. An exploit from the agent's shell could become
   root in the runner and then read every game folder (still no secrets: those are in the other container).
 - Runs crowding each other: they share the runner's 5.5 GB (the kernel kills game work first), so one
-  runaway run can fail another run, but not the API; and a job can fill the disk for as long as it
-  runs (no quota on its home).
+  runaway run can fail another run, but not the API; and there is no disk quota per job: the runner counts each job's
+  files (game folder, home, temp folders; every file at least 4 KB) every 10 s and stops it past 4 GB
+  (`RUNNER_MAX_JOB_DISK_MB`), so six jobs can still take ~24 GB before they are stopped (review 11-30).
 - A game running code in players' browsers: by design, on its own origin (typeplay.dev).
 
 Locally nothing changes: runs are child processes as before. With `AGENT_AUTH=api` and a key in the
@@ -1560,8 +1562,10 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
 - A container or VM per run (above). Until then: pin the api container's addresses per network
   (compose `ipam`) and bind the REST API to the web network's address only, so the runner reaches
   nothing but the key proxy.
-- **A test for the runner** (nothing checks it before a deploy; it was tried by hand in WSL on
-  10-17): `apps/server/test/runner.mjs`, run as root in WSL with a temporary `DATA_DIR`,
+- **A test for the runner**: built 11-30 as `npm run test:runner` (`test/runner-isolation.mjs`, root on Linux: `wsl -u
+  root -e <linux node> apps/server/test/runner-isolation.mjs`) and `npm run test:hardening` (the compose file and the
+  runner's limits, read as text, anywhere). The history: it was tried by hand in WSL on
+  10-17, planned as `apps/server/test/runner.mjs`, run as root in WSL with a temporary `DATA_DIR`,
   `RUNNER_SOCKET` and `RUNNER_HOMES` and a probe `AGENT_SCRIPT` that prints its environment and tries
   things: only `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` and `AGENT_AUTH` arrive from the job's env;
   reading `../<another project>` and `/data/agent-logs` fails with EACCES; after the job the folder is
