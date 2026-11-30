@@ -26,7 +26,7 @@ export const site = {
   minAge: 13,
   paidAge: 18,
   refundDays: 14,
-  updated: "19 November 2026",
+  updated: "1 December 2026",
 } as const;
 
 // Only the web build exists today. The others say "coming" until they do (Luka, 2026-10-14):
@@ -153,10 +153,9 @@ export const plans: Plan[] = [
     features: [
       `${credits.freePerMonth} credits a month, up to ${credits.freePerDay} a day: about ${about(credits.freePerMonth, t.fastGame)} Fast new games`,
       "Fast for new games and changes",
-      // page-copy-proposals.md B1: the share page needs no account, and the project download is on every plan (the API
-      // checks no plan; parked.md "For Luka's website review": allowed). Not "any time": the terms don't promise it (D1).
+      // page-copy-proposals.md B1: the share page needs no account. No project download (Luka, 2026-11-27, D1 declined:
+      // players take the Android files, never the whole project).
       "A share link anyone can open, no account needed",
-      "Download your project as a .zip",
       // On every plan: the app gives Restore to every plan, at no credits (page-copy-proposals.md A3, option A).
       "Every change is a version you can go back to",
       "A small TypePlay badge in your game",

@@ -14,12 +14,14 @@ Written 2026-10-19. Nothing here is on the site: every block is a proposal for y
 | A2 | Done another way (11-19): the home page's build times are beta 1's p10 to p90 with our own runs | `app/page.tsx` `ais` |
 | A3 | In, option A (the copy follows the app): Free's card says "Every change is a version you can go back to"; Medium's line is "No badge in your game" | `site.ts` `plans` |
 | A4 | In, the first version (Android, iOS and Steam "are coming"); the second waits for Android | `seo.ts` `description` |
-| B1 | In: "A share link anyone can open, no account needed" and "Download your project as a .zip" on Free (never "any time": D1) | `site.ts` `plans` |
+| B1 | In: "A share link anyone can open, no account needed" on Free. "Download your project as a .zip" was taken out 11-30 (D1 declined) | `site.ts` `plans` |
 | B2 | In, where the app is (the status bar's Games goes to the gallery too): "More games, made by people: explore the gallery." under the games strip | `app/page.tsx` |
 | B3 | Waits for D2 | |
 | B4 | Open: the share page and the gallery's "Make your own game." still say "in a few minutes" (not on these two pages) | `components/app/MakeYourOwn.tsx` |
-| B5 | In: "Can I download my game?" in the pricing FAQ, as proposed | `app/pricing/page.tsx` |
-| C1-C5, D1, D2 | Wait for Android and the terms | |
+| B5 | In 11-20; its answer rewritten 11-30 (D1 declined): the Android app on paid plans (APK, AAB, signing key), the play link on every plan, no project download | `app/pricing/page.tsx` |
+| C1-C5 | Wait for Android | |
+| D1 | **Declined** (Luka, 2026-11-27: "i don't like game download idea, players can download apks but not whole project"). The whole-project .zip is gone for users since 11-30: the game page's and /games' download, the Free card's line, the API (410; support keeps `admin game zip`). The terms' "exported first" now names the Android files and the play link | `legal.ts`, `site.ts`, `apps/server/src/projects/projects.service.ts` |
+| D2 | **In, 11-30, as proposed** (Luka's yes, 11-27): "Sharing your games" after "Your games are yours"; the legal pages dated 1 December 2026 | `legal.ts` `terms` |
 | E1 | In, for the eight genres /create has had since 10-27 (each with its own skill): "TypePlay is tuned for eight kinds of game ..." | `app/page.tsx` |
 | E2 | Superseded: /create picks a genre (eight pictures) instead of starter sentences | |
 
@@ -72,8 +74,8 @@ Fix round 2 (2026-11-20): the ship widget's one-click Google Play line says "Lat
 | C3 | Medium card, home teaser | Android apps, no credits to build them | With Android |
 | C4 | Pricing FAQ (new) | Can I put my game on Google Play? | With Android |
 | C5 | Android page (app) | Fix "as often as you like" | With Android |
-| D1 | Terms, then home and pricing | Download the whole project, in the terms first | Terms first |
-| D2 | Terms (new section) | Sharing your games | Terms first |
+| D1 | Terms, then home and pricing | Download the whole project, in the terms first | **Declined 11-27** |
+| D2 | Terms (new section) | Sharing your games | **In, 11-30** |
 | E1 | Home, "Made from one sentence each." | The kinds of game we are tuned for | With the app, then with racer + tower defence |
 | E2 | /create starters | Sentences for Racer and Tower defence | With racer + tower defence |
 
@@ -341,6 +343,8 @@ and the hub already says "That's today's builds for this game". "As often as you
 
 ### D1. Download the whole project: the terms, then the pages
 
+**Declined (Luka, 2026-11-27):** "players can download apks but not whole project". Taken out of the product 11-30 (see "What went in"). Kept below as written, for the record.
+
 **Page:** /terms, "Your games are yours" ([legal.ts](../../apps/web/src/content/legal.ts)); then the "Your game is yours." box on Home and
 Pricing (`ownership` in site.ts).
 
@@ -367,6 +371,8 @@ Gambo lesson in one line.
 **When:** Terms first, and your yes. Until then B5 and B1 say "download", never "any time".
 
 ### D2. Sharing your games: a new section in the terms
+
+**In, 2026-11-30, as proposed** (Luka's yes, 11-27).
 
 **Page:** /terms, a new section after "Your games are yours" (`legal.ts`).
 
@@ -439,7 +445,7 @@ For Claude, when you say the word. Each line is the set of proposals that flip t
 | Event | Switch | Also |
 |---|---|---|
 | Any time | A1, A2 | Re-check the numbers against RESULTS.md after the beta's real prompts |
-| Terms approved | D1 (terms sentence, then the ownership point) | B5 and B1 may then say "whenever you like" |
+| ~~Terms approved~~ | ~~D1~~ declined 11-27 | |
 | Before the share pages go public | D2 | |
 | The app opens (beta 1) | A3, A4 (first), B1, B4, B5, E1 (first) | (The Free-plan badge is built, 10-20) |
 | The gallery holds games by others | B2, B3 | "Explore" in the status bar; in search since 11-20 (parked "Done" #13) |

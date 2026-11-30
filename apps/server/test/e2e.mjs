@@ -227,11 +227,28 @@ async function securityChecks() {
       } catch {
         /* not JSON: no usage */
       }
+      // The spend stop (2026-11-30): max_tokens 429 is Anthropic's answer at the org's monthly spend cap.
+      if (tokens === 429) {
+        res.writeHead(429, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "enforced_spend_limit_reached: You have reached your specified API usage limits." } }));
+      }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: "msg_e2e", type: "message", role: "assistant", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 0, output_tokens: tokens, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }));
     });
   });
   await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  // HQ's alert path, mocked (the spend stop tells HQ through it), and a spend state of this API's own.
+  const hqAlerts = [];
+  const hq = createServer((req, res) => {
+    let b = "";
+    req.on("data", (c) => (b += c));
+    req.on("end", () => {
+      hqAlerts.push(b);
+      res.end("OK");
+    });
+  });
+  await new Promise((r) => hq.listen(0, "127.0.0.1", r));
+  const spendState = join(DATA, `e2e-spend-${stamp}.json`);
   const proxyPort = await freePort();
   const sec = await spawnApi({
     AGENT_AUTH: "api",
@@ -241,6 +258,8 @@ async function securityChecks() {
     KEY_PROXY_URL: `http://127.0.0.1:${proxyPort}`,
     FAKE_METER: "1",
     BILLING_JOBS: "0",
+    HQ_ALERT_URL: `http://127.0.0.1:${hq.address().port}/internal/api-alert`,
+    SPEND_STATE_FILE: spendState,
   });
   const M = `dev:e2e-${stamp}-m@test.local`;
   const call = async (method, path, body) => {
@@ -293,9 +312,41 @@ async function securityChecks() {
     const read = await post(1_200_000);
     ok(read.status === 400 && /under 500 letters/.test(read.body?.message ?? ""), "1.2 MB is read (a 1 MB icon is 1.4 MB as base64): the route's own 400");
     ok(!/PayloadTooLargeError/.test(sec.output()), "no error with a stack in the API's log for it");
+
+    // The spend stop (src/runs/spend-guard.ts): a build whose model call gets Anthropic's 429 enforced_spend_limit_reached
+    // stops at once, nothing charged, with one plain line; new builds are refused with it; HQ is told once.
+    console.log("the spend stop: a fake 429 enforced_spend_limit_reached");
+    // Past the Free plan's 5 a day by now: a paid plan with credits, so only the pause can refuse.
+    ok(admin("plan", M.slice(4), "high").status === 0 && admin("grant", M.slice(4), "50", "spend stop test").status === 0, "the account on High with 50 more credits");
+    const creditsBefore = (await call("GET", "/me")).body?.credits?.available;
+    const capped = (await call("POST", "/projects", { prompt: "METER:429 A runner when the money runs out", model: "fast" })).body;
+    if (capped?.id) projects.push(capped.id);
+    await idle(capped?.id);
+    const cappedRow = (await dbMain.query(`SELECT status, credits::float AS credits, text FROM "Message" WHERE "projectId" = $1 AND role = 'agent' ORDER BY "createdAt" DESC LIMIT 1`, [capped?.id])).rows[0];
+    ok(cappedRow?.status === "failed" && cappedRow.credits === 0 && /Builds are paused for now\. Your credits are safe/.test(cappedRow.text ?? ""), `the build stopped: failed, 0 credits, "${cappedRow?.text}"`);
+    ok((await call("GET", "/me")).body?.credits?.available === creditsBefore, `the credits are all back (${creditsBefore})`);
+    const refusedNew = await call("POST", "/projects", { prompt: "Another runner while paused", model: "fast" });
+    ok(refusedNew.status === 503 && refusedNew.body?.error === "builds_paused" && /Builds are paused for now/.test(refusedNew.body?.message ?? ""), `a new build: 503 builds_paused, the same line (${refusedNew.status} ${refusedNew.body?.error})`);
+    const refusedEdit = await call("POST", `/projects/${built?.id}/messages`, { text: "Make it night", model: "fast" });
+    ok(refusedEdit.status === 503 && refusedEdit.body?.error === "builds_paused", `a change to a built game: 503 builds_paused (${refusedEdit.status})`);
+    await sleep(300);
+    ok(hqAlerts.length === 1 && /monthly spend limit is reached/.test(hqAlerts[0]), `HQ told at once, once (${hqAlerts.length} alert)`);
+    const state = JSON.parse(readFileSync(spendState, "utf8"));
+    ok(state.paused?.kind === "spend_limit" && Date.parse(state.paused.until) === Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1), `paused until 00:00 UTC on the 1st (${state.paused?.until})`);
+    // `admin builds resume` (the cap raised mid-month) ends the pause; the API sees the file change.
+    const resumed = spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "builds", "resume"], { cwd: here, encoding: "utf8", env: { ...process.env, SPEND_STATE_FILE: spendState } });
+    ok(resumed.status === 0 && /pause ended/.test(resumed.stdout), `admin builds resume: "${resumed.stdout.trim()}"`);
+    const again = (await call("POST", "/projects", { prompt: "METER:1000 A runner after the resume", model: "fast" })).body;
+    if (again?.id) projects.push(again.id);
+    await idle(again?.id);
+    ok((await agentRow(again?.id))?.status === "done", "after the resume a build runs again");
+    await sleep(300);
+    ok(hqAlerts.length === 2 && /work again/.test(hqAlerts[1]), "HQ told builds work again");
   } finally {
     sec.kill();
     upstream.close();
+    hq.close();
+    rmSync(spendState, { force: true });
   }
 }
 
@@ -1363,7 +1414,7 @@ async function inviteChecks(db) {
     const left = (await db.query(`SELECT (SELECT count(*) FROM "User" WHERE id = $1) AS users, (SELECT count(*) FROM "CreditEntry" WHERE "userId" = $1) AS credits`, [devId(U)])).rows[0];
     ok(left.users === "0" && left.credits === "0", "no user row and no credits for the uninvited email");
     ok((await call(null, "GET", "/public/gallery")).status === 200 && (await call(null, "GET", "/me")).status === 401, "the public routes still answer everyone; no sign-in is still 401");
-    // The public surface (security review 10-20): @Public() only on the phone link, the Paddle webhook and /public/*, and
+    // The public surface (security review 10-20): @Public() only on the phone link, the Paddle webhook and /public/* (the Play wizard's hosted privacy page too, 11-22), and
     // main.ts's one route of its own is /health. A new @Public() fails here until it is looked at.
     const publicIn = [];
     const identityOnlyIn = [];
@@ -1385,7 +1436,7 @@ async function inviteChecks(db) {
     walk(join(here, "src"));
     const ownRoutes = readFileSync(join(here, "src/main.ts"), "utf8").match(/\)\.(get|post|put|patch|delete|all|use)\("[^"]*"/g) ?? [];
     ok(
-      publicIn.sort().join() === "android/android.controller.ts:1,billing/webhooks.controller.ts:1,public.controller.ts:1" && ownRoutes.join() === ').get("/health"',
+      publicIn.sort().join() === "android/android.controller.ts:1,billing/webhooks.controller.ts:1,play/play.controller.ts:1,public.controller.ts:1" && ownRoutes.join() === ').get("/health"',
       `the public surface: @Public() on ${publicIn.join(", ")}; main.ts's own route ${ownRoutes.join(", ")}`,
     );
     // Signed in but before the invite check (no user row): only the beta code's route and the waitlist's three. A new one
@@ -2212,8 +2263,6 @@ async function pictureChecks(db) {
   ok(got.length === 3 && got.map((g) => g.name).join() === "1.png,2.jpg,3.webp", `the run got 3 pictures in their order: ${got.map((g) => g.name).join(", ")}`);
   ok(got.every((g, i) => g.sha === want[i] && g.view > 0), "…each the clean picture byte for byte (SHA-256), with its AI view");
   ok(!existsSync(runDir), "after the run its picture folder is gone");
-  const zip = unzip((await raw(P, `/projects/${made.body.id}/download`)).buf);
-  ok(zip.size > 0 && [...zip.values()].every((b) => !want.includes(sha(b))), `the game's download (${zip.size} files) holds none of the pictures: references stay out of the game`);
   const inFolder = [];
   const walk = (dir) => {
     for (const f of readdirSync(dir, { withFileTypes: true })) {
@@ -2853,22 +2902,27 @@ async function main() {
   ok((await sharedAt()) === null, "database: sharedAt cleared when unshared");
   ok((await api(null, "GET", `/public/games/${p.id}`)).status === 404, "after unsharing: public page 404 at once");
 
-  console.log("download the project");
-  const zipRes = await raw(A, `/projects/${p.id}/download`);
-  ok(zipRes.status === 200 && zipRes.type === "application/zip" && /filename="my-cat-game\.zip"/.test(zipRes.disposition), "200 application/zip, my-cat-game.zip");
+  console.log("no project download for users; the support path (admin game zip)");
+  const goneDl = await raw(A, `/projects/${p.id}/download`);
+  const goneBody = JSON.parse(goneDl.buf.toString("utf8") || "{}");
+  ok(goneDl.status === 410 && goneBody.error === "gone" && /APK and AAB/.test(goneBody.message ?? ""), `the owner: 410 gone, pointing at the Android files (${goneDl.status} ${goneBody.error})`);
+  ok((await raw(B, `/projects/${p.id}/download`)).status === 404, "another user: 404, as before");
+  const zipOut = join(DATA, `e2e-zip-${stamp}.zip`);
+  const zipRun = admin("game", "zip", p.id, zipOut);
+  ok(zipRun.status === 0 && existsSync(zipOut), `admin game zip writes the file (exit ${zipRun.status}${zipRun.status ? `: ${zipRun.stderr.slice(-200)}` : ""})`);
   let files = new Map();
   try {
-    files = unzip(zipRes.buf);
+    files = unzip(existsSync(zipOut) ? readFileSync(zipOut) : Buffer.alloc(0));
   } catch (e) {
     ok(false, `zip reads: ${e.message}`);
   }
+  rmSync(zipOut, { force: true });
   const names = [...files.keys()];
   ok(names.includes("my-cat-game/project.godot") && names.includes("my-cat-game/main.tscn"), "has project.godot and the scenes");
   ok(!names.some((n) => /\/(\.git|\.godot|export)\//.test(n) || n.endsWith(".agent-log.jsonl")), "no .git, .godot, export or agent log");
   const readmeText = files.get("my-cat-game/README.txt")?.toString("utf8") ?? "";
   ok(readmeText.startsWith("My Cat Game") && readmeText.includes("Godot 4.7") && readmeText.includes("project.godot"), "README.txt: how to open it in Godot 4.7");
   ok(files.get("my-cat-game/FAKE.md")?.toString("utf8").trim().split("\n").length === 2, "files are the current version's (v4 = v1 + 1 change)");
-  ok((await raw(B, `/projects/${p.id}/download`)).status === 404, "another user can't download it (404)");
 
   console.log("credit history");
   const page1 = await api(A, "GET", "/me/usage?limit=2");

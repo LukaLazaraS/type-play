@@ -1463,6 +1463,8 @@ export type ApiErrorCode =
   | "code_wrong" // a beta code that isn't right, is used up, or this account used already (403, POST /beta/code)
   | "owner_only" // pair developing: a member asked for what only the game's owner does (share, invite, Android, delete) (403)
   | "wrong_account" // pair developing: the invitation is for another email than the one signed in (403; the message names it, half hidden)
+  | "builds_paused" // TypePlay's AI account is out of money for now (Anthropic's monthly spend limit or a low balance): no builds start until it clears (503)
+  | "gone" // a route that no longer serves users: the whole-project download (410)
   | "bad_request"
   | "server_error";
 

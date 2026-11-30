@@ -64,17 +64,10 @@ export class ProjectsController {
     return this.projects.remove(user, id);
   }
 
-  /** The Godot project as a .zip (the site fetches it with the sign-in header, then saves it). */
+  /** Gone for users (410; a stranger 404): no whole-project download (Luka, 2026-11-27). Support: `admin game zip`. */
   @Get(":id/download")
-  async download(@CurrentUser() user: User, @Param("id") id: string, @Res() res: Response) {
-    const { file, data } = await this.projects.download(user, id);
-    res.writeHead(200, {
-      "Content-Type": "application/zip",
-      "Content-Length": data.length,
-      "Content-Disposition": `attachment; filename="${file}"`,
-      "Cache-Control": "no-store",
-    });
-    res.end(data);
+  download(@CurrentUser() user: User, @Param("id") id: string): Promise<never> {
+    return this.projects.download(user, id);
   }
 
   /** The Tune panel: the game's tunable numbers (anyone in the game). */

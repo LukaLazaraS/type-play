@@ -9,13 +9,16 @@
 // message_delta events of a stream, priced per family (credits/prices.ts). The run's charge is the
 // larger of what the agent reports about itself and this count (runs.service.ts), so model calls
 // the agent's shell makes on its own are paid for too.
+// An error answer is read whole before it is passed on: one that says the Anthropic account is out of money (the monthly
+// spend cap's 429, a low balance's 400) trips the spend stop (spend-guard.ts) and reaches the agent as a 400 it won't retry.
 import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { StringDecoder } from "node:string_decoder";
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { addUsage, NO_USAGE, usageCostUsd, type TokenUsage } from "../credits/prices.js";
 import { config } from "../env.js";
+import { outOfMoney, PAUSED_FOR_AGENT, SpendGuard } from "./spend-guard.js";
 
 export type ModelFamily = "haiku" | "sonnet" | "opus";
 
@@ -153,6 +156,8 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
   private readonly grants = new Map<string, Grant>();
   private server: Server | null = null;
 
+  constructor(@Optional() private readonly spend?: SpendGuard) {}
+
   get enabled() {
     // FAKE_METER (tests only, env.ts): fake runs go through the proxy too, so the e2e can check what it meters.
     return config.agentAuth === "api" && (!config.agentFake || config.fakeMeter);
@@ -268,8 +273,34 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     const up = send(target, { method: "POST", headers }, (upRes) => {
       const out: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(upRes.headers)) if (v !== undefined && !HOP.has(k)) out[k] = v;
-      res.writeHead(upRes.statusCode ?? 502, out);
-      const ok = (upRes.statusCode ?? 0) >= 200 && (upRes.statusCode ?? 0) < 300;
+      const status = upRes.statusCode ?? 502;
+      if (status >= 400) {
+        // An error answer is small: read it whole, then pass it on, unless it says the account is out of money.
+        const chunks: Buffer[] = [];
+        let size = 0;
+        upRes.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size <= METER_MAX) chunks.push(c);
+        });
+        upRes.on("end", () => {
+          const body = Buffer.concat(chunks);
+          const broke = outOfMoney(status, body.toString("utf8"));
+          if (broke && this.spend) {
+            this.log.error(`upstream ${status}: out of money (${broke})`);
+            this.spend.trip(broke);
+            release();
+            return error(res, 400, "invalid_request_error", PAUSED_FOR_AGENT);
+          }
+          delete out["content-length"];
+          res.writeHead(status, { ...out, "content-length": String(body.length) });
+          res.end(body);
+        });
+        upRes.on("close", release);
+        return;
+      }
+      res.writeHead(status, out);
+      const ok = status >= 200 && status < 300;
+      if (ok) this.spend?.ok();
       const meter = ok ? new ResponseMeter(/text\/event-stream/i.test(String(upRes.headers["content-type"] ?? ""))) : null;
       if (meter) upRes.on("data", (c: Buffer) => meter.feed(c));
       upRes.pipe(res);

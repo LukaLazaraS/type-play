@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { DownloadSimple, PencilSimple, Trash } from "@phosphor-icons/react";
+import { PencilSimple, Trash } from "@phosphor-icons/react";
 import type { Project, ProjectSummary } from "@typeplay/shared";
 import { AppTile } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +10,7 @@ import { ErrorLine } from "@/components/ui/ErrorLine";
 import { TextField } from "@/components/ui/Field";
 import { inLine } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
-import { api, saveFile } from "@/lib/api";
+import { api } from "@/lib/api";
 import { ago, playsWord } from "@/lib/format";
 import { GameTile } from "./GameTile";
 
@@ -34,7 +34,7 @@ const summaryOf = (p: Project): ProjectSummary => ({
   ownerPitch: p.ownerPitch,
 });
 
-/** /games, "Manage": every game as a row with Rename, Download and Delete (which asks first). */
+/** /games, "Manage": every game as a row with Rename and Delete (which asks first). */
 export function ManageList({
   games,
   onChange,
@@ -55,7 +55,7 @@ export function ManageList({
 
 function Row({ game, onChange, onRemoved }: { game: ProjectSummary; onChange: (g: ProjectSummary) => void; onRemoved: (id: string) => void }) {
   const [mode, setMode] = useState<"idle" | "rename" | "delete">("idle");
-  const [busy, setBusy] = useState<"rename" | "download" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"rename" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState(game.name);
   const running = game.status === "running";
@@ -68,7 +68,7 @@ function Row({ game, onChange, onRemoved }: { game: ProjectSummary; onChange: (g
     .filter(Boolean)
     .join(" · ");
 
-  const run = async (what: "rename" | "download" | "delete", work: () => Promise<void>) => {
+  const run = async (what: "rename" | "delete", work: () => Promise<void>) => {
     setBusy(what);
     setError(null);
     try {
@@ -193,18 +193,6 @@ function Row({ game, onChange, onRemoved }: { game: ProjectSummary; onChange: (g
             >
               <PencilSimple size={16} weight="bold" aria-hidden="true" />
               Rename
-            </Button>
-            <Button
-              look="quiet"
-              size="small"
-              disabled={!game.buildId || running}
-              busy={busy === "download"}
-              title={!game.buildId ? "There is nothing to download yet." : running ? "When this build is done." : "A .zip to open in Godot 4.7"}
-              onClick={() => void run("download", async () => saveFile(await api.download(game.id)))}
-              aria-label={`Download ${game.name}`}
-            >
-              <DownloadSimple size={16} weight="bold" aria-hidden="true" />
-              {busy === "download" ? "Preparing…" : "Download"}
             </Button>
             <Button
               look="quiet"

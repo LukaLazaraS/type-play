@@ -9,6 +9,7 @@ import { PERSON, personOf } from "../access/access.service.js";
 import { ApiException } from "../common/api-error.js";
 import type { CreditEntry, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
+import { PAUSED_LINE, SpendGuard } from "../runs/spend-guard.js";
 import { estimate, FREE_DAILY_AI_USD, fromTenths, planModels, toTenths } from "./credits.js";
 import { LedgerService } from "./ledger.service.js";
 
@@ -47,6 +48,7 @@ export class CreditsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledger: LedgerService,
+    private readonly spend: SpendGuard,
   ) {}
 
   /** The balance (the ledger settles what is due first: expiry, the Free month). */
@@ -107,6 +109,8 @@ export class CreditsService {
   private async check(user: User, kind: "new" | "edit", model: ModelChoice, effort: Effort, opts: { confirm: boolean; own: CreditHold | null; paidBy?: string }): Promise<Estimate> {
     const plan = user.plan as PlanId;
     const owner = opts.paidBy ? `${opts.paidBy}'s` : null;
+    // TypePlay's AI account is out of money for now (spend-guard.ts): no build starts, whoever pays for it.
+    if (this.spend.pausedNow()) throw new ApiException(503, "builds_paused", PAUSED_LINE);
     // A disputed payment (chargeback) holds the account until an admin clears it: no builds, no buying.
     if (user.billingFlag === "chargeback") {
       throw new ApiException(

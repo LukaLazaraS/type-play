@@ -31,6 +31,7 @@ import { MeController } from "./me.controller.js";
 import { MembersController } from "./members/members.controller.js";
 import { MembersService } from "./members/members.service.js";
 import { NotifyController } from "./notify/notify.controller.js";
+import { HqAlert } from "./notify/hq-alert.js";
 import { PushService } from "./notify/push.service.js";
 import { PlayController } from "./play/play.controller.js";
 import { PlayService } from "./play/play.service.js";
@@ -41,6 +42,7 @@ import { TuningService } from "./projects/tuning.service.js";
 import { ProjectViews } from "./projects/views.js";
 import { PublicController } from "./public.controller.js";
 import { KeyProxy } from "./runs/key-proxy.js";
+import { SpendGuard } from "./runs/spend-guard.js";
 import { BuildQueue } from "./runs/queue.service.js";
 import { RunRegistry } from "./runs/registry.js";
 import { RunsService } from "./runs/runs.service.js";
@@ -74,6 +76,8 @@ import { RunsService } from "./runs/runs.service.js";
     AuthService,
     BetaCodeService,
     WaitlistService,
+    HqAlert,
+    SpendGuard,
     CreditsService,
     EventBus,
     PushService,

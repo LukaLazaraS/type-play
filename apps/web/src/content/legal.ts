@@ -31,6 +31,14 @@ export const terms: LegalDoc = {
         "You own the games you make: the descriptions you write, the code and art the agent produces for you, and the exported builds. We take no share of what your games earn. You can publish them under your own name on any platform, and you are responsible for them there, including app-store rules and the laws of the countries you publish in.",
         "Some parts of every game come from TypePlay: our templates, engine rules and bundled free assets (for example CC0 model packs). You may use those parts in your games without limit. You may not resell them on their own as asset packs.",
         "Games built on the free plan carry a small TypePlay badge. Paid plans remove it.",
+        `If you turn on the privacy page for your Android app, we host it at ${site.domain}/privacy/<id>; its words are yours, and so is keeping them true.`,
+      ],
+    },
+    {
+      heading: "Sharing your games",
+      paragraphs: [
+        `A game is private until you share it. When you share it, anyone with the link can play it, and we show its name, its start screen and its number of plays on its page and in link previews. If you also switch on the gallery, we list it on ${site.domain}/explore. You can switch either off at any time.`,
+        "You keep all rights in your game; you only let us host and show it for these purposes while it is shared. Anyone can report a game. We can take a game out of the gallery, or remove it, if it breaks these terms, for example after reports.",
       ],
     },
     {
@@ -64,7 +72,7 @@ export const terms: LegalDoc = {
       heading: "Availability and changes",
       paragraphs: [
         "We work to keep TypePlay up, but we do not promise uninterrupted service, and we may change or stop features. We will give reasonable notice of changes that affect what you pay for.",
-        "We can suspend or close accounts that break these terms. You can close your account at any time; your games can be exported first.",
+        "We can suspend or close accounts that break these terms. You can close your account at any time. Before you do, you can take your games with you as Android files (the APK, the AAB for Google Play and its signing key, on the plans that build Android apps); a shared game's play link works until the game or your account is deleted.",
       ],
     },
     {
@@ -128,6 +136,7 @@ export const privacy: LegalDoc = {
       paragraphs: [
         `When you share a game, its play page at ${site.domain}/play/<id> is public to anyone with the link (the game itself is served from ${site.gamesDomain}). Your projects and descriptions are private until you share them.`,
         `A shared game appears in the public gallery at ${site.domain}/explore only if you also switch that on, and we count its plays as a number per day, with nothing about who played.`,
+        "While a game is in the gallery, search engines such as Google may list its play page, with its name, a one-line description of the game, its picture and play count. A game shared only by link tells search engines not to list it. When you take a game out of the gallery or stop sharing it, search engines are told to drop it, which takes effect when they next visit the page.",
       ],
     },
     {

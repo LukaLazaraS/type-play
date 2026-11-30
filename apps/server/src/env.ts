@@ -52,6 +52,14 @@ export const config = {
     /** Where the proxy forwards to (a mock in tests). */
     upstream: (env.ANTHROPIC_UPSTREAM || "https://api.anthropic.com").replace(/\/+$/, ""),
   },
+  /** The Anthropic spend stop (src/runs/spend-guard.ts): where its state is kept (paused or not, the month's alert), the
+   * month's API spend that tells HQ once (the org's Start-tier cap is $500), and where HQ is told: on the live server
+   * the hq-heartbeat container's internal alert path (deploy/api/compose.yaml); unset: the API's log only. */
+  spend: {
+    stateFile: resolve(env.SPEND_STATE_FILE || join(env.DATA_DIR || join(ROOT, "data"), "api-spend.json")),
+    alertUsd: num(env.API_SPEND_ALERT_USD, 300),
+    hqAlertUrl: env.HQ_ALERT_URL || "",
+  },
   /** Set on the live server: game agent runs, Godot exports and git in game folders go to the runner
    * container through this Unix socket (apps/server/runner/runner.mjs). Unset: child processes here. */
   runnerSocket: env.RUNNER_SOCKET || "",

@@ -66,6 +66,11 @@ services:
       # The closed beta (beta 1; apps/server/README.md "The closed beta"): only invited emails (`admin invite add`) and
       # ADMIN_EMAILS get past the sign-in. On by default in production; "0" opens the app to everyone (then `api`).
       BETA_INVITE_ONLY: "1"
+      # The Anthropic spend stop (apps/server/src/runs/spend-guard.ts): HQ is told through the hq-heartbeat container's
+      # internal path (on the web network only; Caddy sends just /hq-heartbeat/* there). The $300 warning: API_SPEND_ALERT_USD.
+      HQ_ALERT_URL: http://hq-heartbeat:8788/internal/api-alert
+      # Hosted privacy page per Android game (typeplay.app/privacy/<gameId>; Luka's yes 2026-11-27, docs/parked.md row 29).
+      PLAY_PRIVACY_PAGES: "1"
     volumes:
       - ./data:/data
       - runner-socket:/run/typeplay

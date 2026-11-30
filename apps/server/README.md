@@ -63,6 +63,8 @@ it starts inherit that.
   `SITE_URL` (the privacy page's address): section "The Google Play publish wizard" below
 - Notifications: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (the pair every push is signed with; both or neither),
   `VAPID_SUBJECT` (mailto:hello@typeplay.app), `PUSH_ALLOW_LOCAL=1` (tests only): section "Notifications" below
+- The Anthropic spend stop: `HQ_ALERT_URL` (live: the hq-heartbeat container's internal path, set in `deploy/api/compose.yaml`;
+  unset: the log only), `API_SPEND_ALERT_USD` (300), `SPEND_STATE_FILE` (`data/api-spend.json`): section "The Anthropic spend stop"
 
 The game agent gets none of the `.env` keys (it runs shell commands) and never our API key: on this
 PC it runs on the Claude Code login (Luka's Max); with `AGENT_AUTH=api` it gets the key proxy's
@@ -128,10 +130,12 @@ Routes (all in the contract's endpoint list, `packages/shared/src/index.ts`):
   the game folder, its published builds (`builds/<id>-v*`, only that game's own, so their links stop
   working) and its run logs. The credit ledger keeps its charges (the balance depends on them); the
   history then says "A game you deleted".
-- `GET /projects/:id/download`: the Godot project at its current version as `<name>.zip` (no
-  `.git/`, `.godot/`, `export/`, agent log; symlinks and special files skipped; ≤ 5,000 files and
+- `GET /projects/:id/download`: **410 `gone` for every user** since 2026-11-30 (Luka, 11-27: players take the APK and AAB,
+  never the whole project; a stranger still gets 404). For support only, on the server:
+  `npm run admin -w @typeplay/server -- game zip <projectId> [file]` writes the Godot project at its current version as
+  `<name>.zip` (no `.git/`, `.godot/`, `export/`, agent log; symlinks and special files skipped; ≤ 5,000 files and
   256 MB), plus `README.txt` (open it in Godot 4.7; mentions `assets/CREDITS.md` when there is one).
-  409 while building. `src/games/download.ts`, `src/games/zip.ts` (no dependency).
+  `src/games/download.ts`, `src/games/zip.ts` (no dependency).
 - `GET /me/usage?cursor=&limit=`: the credit history, newest first, 25 a page (what, which game, the
   prompt that ran). `GET /me/export`: everything about the account as a JSON file.
 - `DELETE /me` `{ confirm: "DELETE" }`: closes the account: every game as above, then the user row
@@ -1032,6 +1036,33 @@ a pair made by the test): devices on and off, refused addresses and keys, one pu
 timed-out build to each device and none for a Stop, decrypted as a browser would and its VAPID signature checked, a 410
 removing the device, `Last-Event-ID` bringing back what a page missed, a device moving to another account, and a restart
 mid-build telling the device. The site's side: `apps/web/scripts/shot-notify.mjs`.
+
+## The Anthropic spend stop (2026-11-30)
+
+The org is on Anthropic's Start tier: at its monthly spend cap ($500) every model call answers HTTP 429
+`enforced_spend_limit_reached` until 00:00 UTC on the 1st; with no money on the account, 400 "credit balance is too low".
+The key proxy reads every error answer whole and, on either, trips `src/runs/spend-guard.ts`:
+
+- every build whose agent is still working stops at once and fails with "Builds are paused for now. Your credits are safe:
+  nothing was charged. Try again later." (its credits are only held, so nothing is charged); the agent itself gets a 400 it
+  won't retry;
+- new builds and changes, and queued builds at their turn, are refused: 503 `builds_paused`, the same line (the site shows
+  the API's sentence as it is);
+- HQ is told at once on Telegram (`src/notify/hq-alert.ts` → `HQ_ALERT_URL` → the hq-heartbeat container's
+  `POST /internal/api-alert`, `deploy/api/hq-heartbeat/heartbeat.mjs`), once per episode, and again when builds work again.
+
+It clears by itself: the spend cap's pause lasts until 00:00 UTC on the 1st (Anthropic's reset); a low balance's 15 minutes,
+then the next build tries (it works: the episode ends and HQ hears so; still empty: paused again, refunded, no second alert).
+`admin builds resume` ends a pause early (the cap raised mid-month); `admin builds status` shows it. The state is one small
+file (`SPEND_STATE_FILE`), so a pause survives a restart.
+
+The early warning: after each build's end (at most every 5 minutes) the month's API spend (UTC; per answer the larger of
+what the agent reported and what the proxy metered, as `admin stats` counts) is summed; past `API_SPEND_ALERT_USD` ($300)
+HQ is told once per month, to ask Anthropic for a higher tier before builds stop.
+
+Tests: `npm run test:proxy` (a fake 429 and a fake 400, pass-through of other errors, the clearing, the month warning) and
+`test/e2e.mjs` "the spend stop" (a fake 429 mid-build: failed with the line, credits back, 503 for new builds and changes,
+HQ told once, `admin builds resume`, a build works again).
 
 ## The build queue (2026-10-26)
 

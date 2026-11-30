@@ -4,6 +4,10 @@
 //   POST /hq-heartbeat/<secret>        a good ping: stores the time (if the PC was marked silent: "back online")
 //   POST /hq-heartbeat/<secret>/fail   HQ reports a problem: also stores the time (the PC is alive), then the text body
 //                                      (at most 10 KB) goes to Telegram at once
+//   POST /internal/api-alert           the TypePlay API tells HQ something (the Anthropic spend stop,
+//                                      apps/server/src/notify/hq-alert.ts): the text body goes to Telegram; NOT a ping.
+//                                      No secret: only the compose network reaches it (Caddy proxies /hq-heartbeat/* only),
+//                                      and anything Caddy forwarded (X-Forwarded-For) is refused. At most 30 an hour.
 //   any other path or a wrong secret   a plain 404
 //
 // Every 5 minutes: no good ping for 70 minutes -> one Telegram message, repeated every 60 minutes while it stays silent.
@@ -75,7 +79,18 @@ function readBody(req) {
 
 const notFound = (res) => { res.writeHead(404, { "content-type": "text/plain" }); res.end("Not found\n"); };
 
+let apiAlerts = [];
 const server = createServer(async (req, res) => {
+  if (req.url === "/internal/api-alert") {
+    if (req.method !== "POST" || req.headers["x-forwarded-for"] !== undefined) return notFound(res);
+    const body = (await readBody(req)).trim();
+    apiAlerts = apiAlerts.filter((t) => t > Date.now() - 3600_000);
+    if (apiAlerts.length >= 30) { res.writeHead(429, { "content-type": "text/plain" }); return res.end("Too many\n"); }
+    apiAlerts.push(Date.now());
+    const sent = await telegram(`🟠 ${body || "TypePlay API: (no details)"}`);
+    res.writeHead(sent ? 200 : 502, { "content-type": "text/plain" });
+    return res.end(sent ? "OK\n" : "Telegram failed\n");
+  }
   const m = /^\/hq-heartbeat\/([^/]+)(\/fail)?\/?$/.exec((req.url ?? "").split("?")[0]);
   if (!m || req.method !== "POST" || !same(m[1], SECRET)) return notFound(res); // the secret is URL-safe, so no decoding
   const body = await readBody(req);

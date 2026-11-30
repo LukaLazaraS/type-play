@@ -87,10 +87,10 @@ const faq: { q: string; a: ReactNode; wide?: boolean }[] = [
       </>
     ),
   },
-  // page-copy-proposals.md B5: the download is on every plan (no plan check in the API). Never "any time" (D1, terms first).
+  // What can be taken (Luka, 2026-11-27, D1 declined): the Android files on paid plans, never the whole project.
   {
     q: "Can I download my game?",
-    a: "Yes, on every plan. The project comes as one .zip with all its files, and it opens in Godot, a free game engine. It is the game as it is now; the version history stays here. It is yours: change it, publish it, keep what it earns.",
+    a: "As an Android app, on every paid plan: the APK to install on a phone and the AAB for Google Play, with its signing key. On every plan it plays in the browser, and Share gives you a link anyone can open. It is yours: publish it, keep what it earns.",
   },
   {
     q: "Who are you buying from?",

@@ -353,16 +353,10 @@ try {
   await page.locator(".stage__name", { hasText: "Cat Box Jumper" }).waitFor({ timeout: 10_000 });
   check("rename: the bar shows the new name", true);
 
-  // Download the project from the menu
+  // No whole-project download (Luka, 2026-11-27): the menu offers none.
   await openPop(page, page.getByRole("button", { name: /^More: rename/ }), `#game-menu-${gameId}`);
-  const [zip] = await Promise.all([
-    page.waitForEvent("download", { timeout: 30_000 }),
-    page.locator(".menu__list button", { hasText: "Download the project" }).click(),
-  ]);
-  const zipPath = await zip.path();
-  const zipBytes = zipPath ? readFileSync(zipPath) : Buffer.alloc(0);
-  check("download: cat-box-jumper.zip", zip.suggestedFilename() === "cat-box-jumper.zip" && zipBytes.subarray(0, 2).toString() === "PK", zip.suggestedFilename());
-  check("download: README.txt and project.godot inside", zipBytes.includes(Buffer.from("cat-box-jumper/README.txt")) && zipBytes.includes(Buffer.from("cat-box-jumper/project.godot")));
+  check("no project download in the menu", (await page.locator(".menu__list", { hasText: /Download the project/ }).count()) === 0);
+  await page.keyboard.press("Escape");
 
   // Share: private by default; turn it on, the link and the public page
   const shareButton = page.getByRole("button", { name: /^(Share this game|Shared: change sharing)$/ });

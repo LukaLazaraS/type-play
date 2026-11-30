@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowSquareOut, ChatCircleText, DotsThree, DownloadSimple, PencilSimple, SignOut, Trash } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChatCircleText, DotsThree, PencilSimple, SignOut, Trash } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { playUrl } from "@/components/GameFrame";
 import { Button } from "@/components/ui/Button";
@@ -11,11 +11,11 @@ import { InkPill } from "@/components/ui/InkPill";
 import { Menu, MenuAsk, MenuItem } from "@/components/ui/Menu";
 import { Popover, type PopoverHandle } from "@/components/ui/Popover";
 import { people as together } from "@/content/app";
-import { api, saveFile } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { FeedbackDialog, type FeedbackHandle } from "./Feedback";
 
-/** The game's own menu: rename, download the project, open in a new tab, send feedback about it, delete (asks first). A
+/** The game's own menu: rename, open in a new tab, send feedback about it, delete (asks first). A
  * member of someone else's game (pair developing) leaves it there instead of deleting it (asks first too). */
 export function GameMenu({ project, onRename, onLeft }: { project: Project; onRename: () => void; onLeft?: () => void }) {
   const router = useRouter();
@@ -23,7 +23,7 @@ export function GameMenu({ project, onRename, onLeft }: { project: Project; onRe
   const menu = useRef<PopoverHandle>(null);
   const feedback = useRef<FeedbackHandle>(null);
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState<"download" | "delete" | null>(null);
+  const [busy, setBusy] = useState<"delete" | null>(null);
   const member = project.access?.role === "editor";
   const ownerName = project.access?.owner.name ?? "";
   const [error, setError] = useState<string | null>(null);
@@ -33,20 +33,7 @@ export function GameMenu({ project, onRename, onLeft }: { project: Project; onRe
   }, []);
   const close = () => menu.current?.close();
   const running = project.status === "running";
-  const queued = project.status === "queued"; // its build waits for its turn (the files are as they were: it downloads)
-
-  const download = async () => {
-    setBusy("download");
-    setError(null);
-    try {
-      saveFile(await api.download(project.id));
-      close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const queued = project.status === "queued"; // its build waits for its turn
 
   const remove = async () => {
     setBusy("delete");
@@ -124,13 +111,6 @@ export function GameMenu({ project, onRename, onLeft }: { project: Project; onRe
                 close();
                 onRename();
               }}
-            />
-            <MenuItem
-              icon={<DownloadSimple size={18} weight="bold" aria-hidden="true" />}
-              label={busy === "download" ? "Preparing the download…" : "Download the project"}
-              hint={!project.buildId ? "There is nothing to download yet." : running ? "When this build is done." : "A .zip to open in Godot 4.7. It's yours."}
-              disabled={!project.buildId || running || busy === "download"}
-              onClick={() => void download()}
             />
             {project.buildId && (
               <MenuItem

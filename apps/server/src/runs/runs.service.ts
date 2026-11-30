@@ -28,6 +28,7 @@ import { MODEL_FLAG, runAgent, sweep, type AgentResult } from "./agent.js";
 import { runFakeAgent } from "./fake-agent.js";
 import { KeyProxy } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
+import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
 
 export const projectDir = (projectId: string) => join(config.dataDir, "projects", projectId);
 
@@ -74,6 +75,8 @@ export const FAILED_TEXT = {
   timedOut: "This took too long, so I stopped it. Your game is unchanged, and nothing was charged.",
   interrupted: "This build was interrupted. Your game is unchanged, and nothing was charged.",
   dirty: "Your game's files couldn't be put back in order after the last build, so nothing was built. Nothing was charged. Try again in a minute.",
+  /** The Anthropic account is out of money (spend-guard.ts): every running build stops. */
+  paused: PAUSED_LINE,
 };
 
 /** A Stop that landed after the agent had finished but before the version was saved: no charge. */
@@ -146,7 +149,20 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     private readonly keyProxy: KeyProxy,
     private readonly push: PushService,
     private readonly assets: AssetsService,
-  ) {}
+    private readonly spend: SpendGuard,
+  ) {
+    spend.onTrip(() => this.stopForPause());
+  }
+
+  /** The Anthropic account is out of money: every build whose agent is still working stops now; each fails with
+   * FAILED_TEXT.paused and nothing charged. A build already past its agent (exporting) needs no model and finishes. */
+  private stopForPause() {
+    for (const run of this.registry.active.values()) {
+      if (run.paused || run.cancelled) continue;
+      run.paused = true;
+      run.handle?.kill();
+    }
+  }
 
   /** Runs left "running" by a server that stopped mid-run: failed, nothing charged, folder reset, the player told. */
   async onModuleInit() {
@@ -223,6 +239,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
    * Never throws: the rows are written by now, and what can't be said is logged (a reload shows it).
    */
   async ended(e: Ended): Promise<void> {
+    void this.spend.checkMonth(); // the month's API spend against the $300 warning (at most every 5 minutes)
     let name: string | null = null;
     if (e.event) {
       try {
@@ -331,7 +348,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       }
     });
     if (result.error) this.log.warn(`run ${run.projectId}: ${result.error}`);
-    if ((result.ok || result.tooBig || result.asked) && !run.cancelled && !run.timedOut) {
+    if ((result.ok || result.tooBig || result.asked) && !run.cancelled && !run.timedOut && !run.paused) {
       try {
         return await (result.tooBig ? this.stopTooBig(run, result, metered, bigger) : result.asked ? this.stopAsked(run, result, metered) : this.succeed(run, result, metered));
       } catch (e) {
@@ -549,10 +566,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     if (this.stopping) return;
     const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId } });
     if (why !== "dirty") await this.settleOrMark(run.projectId, project.currentVersion);
-    const refused = !!result.refused && !run.cancelled && !run.timedOut;
+    const refused = !!result.refused && !run.cancelled && !run.timedOut && !run.paused;
     const text = why
       ? FAILED_TEXT[why]
-      : run.cancelled
+      : run.paused
+        ? FAILED_TEXT.paused
+        : run.cancelled
         ? FAILED_TEXT.cancelled
         : run.timedOut
           ? FAILED_TEXT.timedOut
@@ -578,7 +597,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     this.registry.active.delete(run.projectId);
     run.hold?.release();
     this.registry.free();
-    this.log.log(`run ${run.projectId} ${why ?? (run.cancelled ? "cancelled" : refused ? "refused" : "failed")}`);
+    this.log.log(`run ${run.projectId} ${why ?? (run.paused ? "paused (out of API money)" : run.cancelled ? "cancelled" : refused ? "refused" : "failed")}`);
     await this.ended({
       userId: run.senderId,
       projectId: run.projectId,

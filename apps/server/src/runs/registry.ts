@@ -45,6 +45,8 @@ export interface ActiveRun {
   export: ExportHandle | null;
   cancelled: boolean;
   timedOut: boolean;
+  /** Stopped because the Anthropic account is out of money (spend-guard.ts): failed, nothing charged, FAILED_TEXT.paused. */
+  paused?: boolean;
   lastProgress: Extract<RunEvent, { type: "progress" }> | null;
   /** When it started (ms): the queue's rough wait counts from it. */
   startedAt: number;

@@ -98,7 +98,7 @@ export class AccountService {
       notifications: await this.push.exportFor(user.id),
       shared,
       notes: [
-        "Your games' files (code, scenes and art) are not in this file: download each game as a .zip from its page on typeplay.app.",
+        "Your games' files (code, scenes and art) are not in this file. Their Android apps (APK and AAB) download from each game's Android page on typeplay.app.",
         "Your name, email and picture come from your Google sign-in.",
         "payments: our record of each payment, with the tick box you ticked at that checkout (its wording version and the time). Invoices and receipts are kept by Paddle, our reseller: the billing page links to them, or write to hello@typeplay.app.",
         "Server logs (kept up to 90 days) are not in this file. Write to hello@typeplay.app if you want them.",

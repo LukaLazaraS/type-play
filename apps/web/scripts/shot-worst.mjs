@@ -309,12 +309,12 @@ async function mock(page, { who = me(), list = games, proj = project, usagePages
           `data: ${JSON.stringify({ type: "progress", messageId: proj.messages.at(-1).id, text: "Making the boss slime three times bigger and giving it a shadow so it reads from far away", at: iso(0) })}\n\n`,
       });
     }
-    // Android: the state (also after setup and a change), a queued build, the phone link, a cancel; a download fails like the project's below.
+    // Android: the state (also after setup and a change), a queued build, the phone link, a cancel; a download fails as busy (409).
     if (url.pathname.endsWith("/android")) return json(droid);
     if (url.pathname.endsWith("/android/builds")) return json(droid.builds[0], 202);
     if (url.pathname.endsWith("/link")) return json(droidLink);
     if (url.pathname.includes("/android/builds/") && url.pathname.endsWith("/cancel")) return json({ ...droid.builds[0], status: "cancelled", failMessage: "Stopped." });
-    if (url.pathname.endsWith("/download")) return json({ error: "busy", message: "This game is being changed right now. Download it when the build is done." }, 409);
+    if (url.pathname.endsWith("/download")) return json({ error: "busy", message: "This build is still running. Download it when it is done." }, 409);
     if (url.pathname.startsWith("/projects/") && req.method() === "DELETE") return json({ ok: true });
     if (url.pathname.startsWith("/projects/")) return json(proj);
     return json({ error: "not_found", message: "We couldn't find that." }, 404);

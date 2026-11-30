@@ -15,6 +15,10 @@
 // Android export (package 7):
 //   npm run admin -w @typeplay/server -- android builds <projectId>         (rows, failure codes, where the logs are)
 //   npm run admin -w @typeplay/server -- android toolchain                  (this server's fingerprint and settings)
+// The Anthropic spend stop (src/runs/spend-guard.ts): is it paused, and end a pause early (the cap raised mid-month):
+//   npm run admin -w @typeplay/server -- builds status | builds resume
+// Support (src/games/admin-game.ts; users have no project download since 2026-11-30):
+//   npm run admin -w @typeplay/server -- game zip <projectId> [file]        (the Godot project at its current version as a .zip)
 // The closed beta (beta 1; src/beta/admin-invites.ts, src/feedback/admin-feedback.ts):
 //   npm run admin -w @typeplay/server -- invite add <email> [note]          (on the invite list; BETA_INVITE_ONLY lets only these in)
 //   npm run admin -w @typeplay/server -- invite list                        (every invite, its first sign-in, the account's credits)
@@ -54,9 +58,11 @@ import { config, ENV_MODE } from "./env.js";
 import { LedgerService } from "./credits/ledger.service.js";
 import { FEEDBACK_USAGE, feedbackAdmin } from "./feedback/admin-feedback.js";
 import { GALLERY_USAGE, galleryAdmin } from "./gallery/admin-gallery.js";
+import { GAME_USAGE, gameAdmin } from "./games/admin-game.js";
 import type { EventStatus } from "./generated/prisma/client.js";
 import { createPrisma } from "./prisma.js";
 import { RUN_USAGE, runAdmin } from "./runs/admin-run.js";
+import { BUILDS_USAGE, buildsAdmin } from "./runs/spend-guard.js";
 import { STATS_USAGE, statsAdmin } from "./beta/admin-stats.js";
 import { WAITLIST_USAGE, waitlistAdmin } from "./beta/admin-waitlist.js";
 
@@ -241,6 +247,11 @@ async function main() {
     } else throw new Error("usage: android builds <projectId> | android toolchain");
   } else if (cmd === "gallery") {
     await galleryAdmin(prisma, ledger, args, actor);
+  } else if (cmd === "builds") {
+    buildsAdmin(args);
+    await ledger.audit(prisma, { actor, userId: null, action: `builds_${args[0] ?? ""}`, details: {} });
+  } else if (cmd === "game") {
+    await gameAdmin(prisma, ledger, args, actor);
   } else if (cmd === "run") {
     await runAdmin(prisma, ledger, args, actor);
   } else if (cmd === "invite") {
@@ -259,6 +270,8 @@ async function main() {
         "       admin events [--status s] [--limit n] | event <id> | retry <id> | refund <email> <txn|last> [reason] | sync <email> | downgrade <email> cancel\n" +
         "       admin android builds <projectId> | android toolchain\n" +
         `       ${GALLERY_USAGE}\n` +
+        `       ${BUILDS_USAGE}\n` +
+        `       ${GAME_USAGE}\n` +
         `       ${RUN_USAGE}\n` +
         `       ${INVITE_USAGE}\n` +
         `       ${CODE_USAGE}\n` +

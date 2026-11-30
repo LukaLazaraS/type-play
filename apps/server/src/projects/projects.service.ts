@@ -14,7 +14,6 @@ import { AttachmentsService } from "../attachments/attachments.service.js";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
 import { config } from "../env.js";
 import { genreOf } from "../gallery/gallery.service.js";
-import { projectZip, TooBig } from "../games/download.js";
 import { unpublishBuild } from "../games/publish.js";
 import { MODELS } from "../credits/credits.js";
 import { CreditsService, type CreditHold } from "../credits/credits.service.js";
@@ -410,28 +409,11 @@ export class ProjectsService {
     return this.views.full(id, user.id);
   }
 
-  /** The Godot project at its current version, as a .zip (anyone who builds it: the owner and its members). */
-  async download(user: User, id: string): Promise<{ file: string; data: Buffer }> {
-    const { project } = await this.access.game(user.id, id, "edit");
-    if (this.registry.status(id) === "running" || this.registry.tuning(id)) {
-      throw new ApiException(409, "busy", "This game is being changed right now. Download it when the build is done.");
-    }
-    if (project.currentVersion == null) throw notFound("There is nothing to download yet: the game hasn't been built.");
-    const dir = projectDir(id);
-    if (project.dirty) {
-      // A failed run's reset failed: never hand out half-written files.
-      await this.runs.settleIfDirty(id).catch((e) => {
-        this.log.error(`download ${id}: folder still dirty: ${e}`);
-        throw new ApiException(409, "busy", "This game's files are being put back in order. Try again in a minute.");
-      });
-    }
-    if (!existsSync(join(dir, "project.godot"))) throw notFound("This game's files are missing.");
-    try {
-      return projectZip(dir, project.name, project.currentVersion);
-    } catch (e) {
-      if (e instanceof TooBig) throw badRequest("This game is too big to download here. Write to hello@typeplay.app and we'll send it.");
-      throw e;
-    }
+  /** No whole-project download for users (Luka, 2026-11-27: "players can download apks but not whole project"): the
+   * owner and members get 410 (a stranger still 404). Support writes the .zip on the server: `admin game zip`. */
+  async download(user: User, id: string): Promise<never> {
+    await this.access.game(user.id, id, "edit");
+    throw new ApiException(410, "gone", "Whole-project downloads are not offered. Your game's Android app (APK and AAB) downloads from its Android page.");
   }
 
   async remove(user: User, id: string): Promise<{ ok: true }> {

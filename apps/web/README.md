@@ -116,8 +116,8 @@ chat, composer, game stage, versions), `src/app/create/CreateApp.tsx`, `src/app/
   when, what, which game, the prompt; 25 at a time, Show more), **Download my data** (a .json file),
   **Delete my account** (asks first: type DELETE; then signs out and says goodbye). "Plan and billing"
   goes to **/billing** ("Plan and billing" below, since 10-20).
-- **Games**: **Manage** on /games turns the icons into rows with Rename, Download (.zip) and Delete
-  (asks first). On the game page the bar has **Share** and **More** (Rename, Download the project,
+- **Games**: **Manage** on /games turns the icons into rows with Rename and Delete
+  (asks first). On the game page the bar has **Share** and **More** (Rename,
   Play in a new tab on phones, Delete game); both are the shared `Popover` (`components/ui/Popover.tsx`).
   Game icons and the frame before Play show the build's start screen (`poster.png`) when it has one.
 - **Effort** (Low / Medium / High) under the model switch in the chat and on /create, with one honest

@@ -264,7 +264,7 @@ try {
     ["GET", `/projects/${id}`, null, 200, 200, 404, 404, 401],
     ["GET", `/projects/${id}/people`, null, 200, 200, 404, 404, 401],
     ["GET", `/projects/${id}/assets/${game.buildId}`, null, 200, 200, 404, 404, 401],
-    ["GET", `/projects/${id}/download`, null, 200, 200, 404, 404, 401],
+    ["GET", `/projects/${id}/download`, null, 410, 410, 404, 404, 401], // no project download for users (2026-11-30)
     ["GET", `/attachments/${ownerPic.body.id}/thumb`, null, 200, 200, 404, 404, 401],
     ["GET", `/estimate?kind=edit&model=fast&game=${id}`, null, 200, 200, 404, 404, 401],
     ["PATCH", `/projects/${id}`, { name: "Box Cat" }, 200, 200, 404, 404, 401],

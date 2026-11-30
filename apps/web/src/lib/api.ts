@@ -148,8 +148,6 @@ export const api = {
   /** Rename, share or unshare. */
   update: (projectId: string, body: UpdateProjectBody) => call<Project>(`/projects/${id(projectId)}`, { method: "PATCH", body }),
   remove: (projectId: string) => call<{ ok: true }>(`/projects/${id(projectId)}`, { method: "DELETE" }),
-  /** The Godot project as a .zip. */
-  download: (projectId: string) => file(`/projects/${id(projectId)}/download`, "my-game.zip"),
   usage: (cursor?: string | null, limit = 25) =>
     call<UsagePage>(`/me/usage?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
   /** "Download my data": the account, its games and messages, the credit history (a .json file). */

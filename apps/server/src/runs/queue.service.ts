@@ -24,6 +24,7 @@ import { FAILED_TEXT, RunsService } from "./runs.service.js";
 
 /** Why a waiting build didn't start at its turn, by the check that stopped it (credits.service `assertCanStart`). */
 export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
+  builds_paused: "Builds were paused while this waited, so it didn't start. Your credits are safe: nothing was charged. Try again later.",
   free_paused:
     "Free builds were paused while this waited: today's free allowance is used up across TypePlay. Nothing was charged. Free builds start again at 00:00 UTC, or get a plan to keep going.",
   no_credits: "By its turn there weren't enough credits left for this, so it didn't start. Nothing was charged.",
