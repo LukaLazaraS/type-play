@@ -1,10 +1,13 @@
-// The home-page simulation: four real versions of the robot runner, exported from its git
-// history (games/scripts/build-demo.mjs). Minutes are the measured build times (agent/runs.jsonl).
+// The home-page simulation (since 2026-12-01): Bubble Sub, one game built from one message on Best, then changed by chat,
+// every version shown (packages/agent/RESULTS.md "2026-12-01: the home-page demo thread"). Each version is the agent's
+// own commit in agent/output/demo-reef, exported to the games origin by games/scripts/build-demo.mjs (`history`); the
+// posters come from web/scripts/posters.mjs. Texts are the messages as typed; minutes are the measured build times
+// (agent/runs.jsonl), on the tier that built them.
 
 export type DemoStep = {
   kind: "new" | "edit";
   text: string;
-  tier: "Smart" | "Fast";
+  tier: "Fast" | "Smart" | "Best";
   minutes: number;
   /** Build id on the games origin (games/builds/<id>) */
   id: string;
@@ -12,52 +15,55 @@ export type DemoStep = {
   poster: string;
 };
 
+/** The demo's game: its name on the frame, and what the page calls it ("The same submarine shooter got 4 edits"). */
+export const demoGame = { name: "Bubble Sub", noun: "submarine shooter" };
+
 export const demoSteps: DemoStep[] = [
   {
     kind: "new",
-    text: "Make an endless runner where a little robot jumps over cactuses and it gets faster over time.",
+    text: "Make a side-scrolling shooter where my little yellow submarine cruises through a colourful coral reef, shooting bubbles at jellyfish, pufferfish and grumpy crabs. It should shoot by itself so I only steer, fish drop power-ups, and every few waves a giant octopus boss shows up.",
+    tier: "Best",
+    minutes: 29.1,
+    id: "bubble-sub-v0",
+    poster: "/games/bubble-sub-v0.jpg",
+  },
+  {
+    kind: "edit",
+    text: "Give my submarine a little turtle friend that swims next to it and blows bubbles too.",
+    tier: "Fast",
+    minutes: 17.8,
+    id: "bubble-sub-v1-turtle",
+    poster: "/games/bubble-sub-v1-turtle.jpg",
+  },
+  {
+    kind: "edit",
+    text: "Add sharks that zoom in fast from the right. Put a few in the first wave too, it's only jellyfish now.",
+    tier: "Fast",
+    minutes: 7.1,
+    id: "bubble-sub-v2-sharks",
+    poster: "/games/bubble-sub-v2-sharks.jpg",
+  },
+  {
+    kind: "edit",
+    text: "When I pop a creature, make it drop shiny gold coins that I can grab for extra points.",
+    tier: "Fast",
+    minutes: 8.9,
+    id: "bubble-sub-v3-coins",
+    poster: "/games/bubble-sub-v3-coins.jpg",
+  },
+  {
+    kind: "edit",
+    text: "Make it night in the deep sea: darker water, glowing jellyfish, and a headlight on my submarine.",
+    // Fast's size check stopped this message as too big for Fast ($0.0009, the game untouched); the same message on Smart.
     tier: "Smart",
-    minutes: 1.6,
-    id: "demo-v0",
-    poster: "/games/demo-v0.jpg",
-  },
-  {
-    kind: "edit",
-    text: "Add coins floating in the air to collect.",
-    tier: "Fast",
-    minutes: 2.6,
-    id: "demo-v1-coins",
-    poster: "/games/demo-v1-coins.jpg",
-  },
-  {
-    kind: "edit",
-    text: "Add a shield power-up that saves you from one hit.",
-    tier: "Fast",
-    minutes: 2,
-    id: "demo-v2-shield",
-    poster: "/games/demo-v2-shield.jpg",
-  },
-  {
-    kind: "edit",
-    text: "Change the sky to night with stars.",
-    tier: "Fast",
-    minutes: 1.7,
-    id: "demo-v3-night",
-    poster: "/games/demo-v3-night.jpg",
+    minutes: 9,
+    id: "bubble-sub-v4-night",
+    poster: "/games/bubble-sub-v4-night.jpg",
   },
 ];
 
-/** Every edit the same robot runner got by chat, in order (the "Night Runner" thread; Night Runner's edits in content/games.ts). */
-export const demoEdits = [
-  "Make the robot jump a little higher.",
-  "Add coins floating in the air to collect.",
-  "Let the robot double jump.",
-  "The cactuses come too fast at the start, make the beginning easier.",
-  "Add a shield power-up that saves you from one hit.",
-  "Make the score text bigger.",
-  "Change the sky to night with stars.",
-  "Add sounds when you jump and when you collect a coin.",
-];
+/** Every edit the game got by chat, in order (each a version; all of them are demo steps above). */
+export const demoEdits = demoSteps.filter((s) => s.kind === "edit").map((s) => s.text);
 
 /** What the agent says while it works, in the player's words. */
 export const demoWork = {
@@ -65,8 +71,8 @@ export const demoWork = {
   edit: ["Reading the game", "Making the change", "Checking it still runs"],
 };
 
-export const demoClosing =
-  "Four real versions of one game, from its history. The other five edits are listed below.";
+const count = (n: number) => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] ?? String(n);
+export const demoClosing = `${count(demoSteps.length)} real versions of one game, from its history.`;
 
 /**
  * The launch demo video on the home page (parked.md #16; script and shot list in docs/launch/demo-video.md). null until

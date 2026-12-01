@@ -13,7 +13,9 @@ npm run shots                # screenshots of every page into ../.impeccable/rev
 
 The playable games come from the separate **games origin** (`../games`, live on typeplay.dev).
 Run it alongside the site in dev: `cd ../games && npm run build-demo && npm run serve` (port 3001).
-`npm run posters` captures the demo's poster images from it into `public/games/`.
+`npm run posters` captures the edit demo's poster images (`content/demo.ts`) into `public/games/`, on a games origin of
+its own (a port picked free); `scripts/shot-demo.mjs` checks every demo version plays and pictures the section at 1280,
+390 and 320 px.
 
 ## Where things live
 

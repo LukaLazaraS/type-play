@@ -7,7 +7,7 @@ import { DemoVideo } from "@/components/DemoVideo";
 import { app } from "@/content/app";
 import { closedBeta } from "@/content/beta";
 import { sale } from "@/content/billing";
-import { demoEdits } from "@/content/demo";
+import { demoEdits, demoGame, demoSteps } from "@/content/demo";
 import { games } from "@/content/games";
 import { credits, plans } from "@/content/site";
 import { GameIcon, Listing } from "@/components/GameIcon";
@@ -29,7 +29,9 @@ const game = (slug: string) => {
 const islandRush = game("show-racer-polished-v3");
 const free = plans.find((p) => p.id === "free")!;
 const medium = plans.find((p) => p.id === "medium")!;
-const bestBuilds = games.filter((g) => g.tier === "Best").length;
+// The games on this page: the listed ones and the edit demo's game (built by its first step).
+const pageGames = [...games.map((g) => g.tier), demoSteps[0].tier];
+const bestBuilds = pageGames.filter((tier) => tier === "Best").length;
 const t = credits.typical;
 // The AIs as a settings list: what each is for, the build times measured (2026-11-19: beta 1's built answers, p10 to p90,
 // from `admin stats`, with our own runs since the 11-04 rules for new games on Fast and Smart) and what a new game usually
@@ -45,7 +47,7 @@ const ais: { id: ModelChoice; name: string; text: string; figures: string[] }[] 
   {
     id: "best",
     name: "Best",
-    text: `The strongest, with better character art. ${bestBuilds} of the ${games.length} games on this page are Best builds.`,
+    text: `The strongest, with better character art. ${bestBuilds} of the ${pageGames.length} games on this page are Best builds.`,
     figures: ["new game 12 to 25 min", `about ${t.bestGame} credits a new game`],
   },
 ];
@@ -91,19 +93,19 @@ export default function Home() {
       {/* The launch video: nothing at all until content/demo.ts demoVideo is set (parked.md #16). */}
       <DemoVideo />
 
-      {/* Edits by chat: the real Night Runner thread */}
+      {/* Edits by chat: a real thread (content/demo.ts) */}
       <section className="section" id="how" aria-labelledby="how-title">
         <h2 id="how-title" className="title">
           Then say what to change.
         </h2>
         <p className="lead">
-          One sentence makes the game, then each message changes it. Every version below is real
+          One message makes the game, then each message changes it. Every version below is real
           and playable, and the minutes are the real build times, shown faster. Tap the game to
           play it.
         </p>
         <Demo />
         <p className="lead lead--after">
-          The same robot runner got {demoEdits.length} edits by chat in all, each a new version
+          The same {demoGame.noun} got {demoEdits.length} edits by chat in all, each a new version
           that keeps the old one, so any change can be undone:{" "}
           {demoEdits.map((e, i) => (
             <span key={e}>

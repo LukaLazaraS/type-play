@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
-import { demoClosing, demoSteps, demoWork, type DemoStep } from "@/content/demo";
+import { demoClosing, demoGame, demoSteps, demoWork, type DemoStep } from "@/content/demo";
 import { GameFrame } from "./GameFrame";
 
 /**
  * The live simulation: the sentence is typed, the build runs, the real first version plays;
- * then three real edits from the same game's history, each swapping in that version's build.
+ * then the real edits from the same game's history, each swapping in that version's build.
  */
 type Line = { id: number; who: "you" | "agent"; text: string; stat?: string; typing?: boolean };
 
@@ -53,9 +53,11 @@ export function Demo() {
       if (reduce) {
         patch(id, { text: step.text, typing: false });
       } else {
+        // 22 ms a letter, a long first message faster: typing never takes more than ~3.5 s.
+        const perLetter = Math.min(22, 3500 / step.text.length);
         for (let i = 1; i <= step.text.length; i++) {
           patch(id, { text: step.text.slice(0, i) });
-          await wait(22);
+          await wait(perLetter);
         }
         patch(id, { typing: false });
       }
@@ -70,7 +72,7 @@ export function Demo() {
       await wait(900);
       patch(agentId, { text: "Ready to play", stat: `took ${step.minutes} min on ${step.tier}` });
       setVersion(step);
-      await wait(step.kind === "new" ? 6500 : 5500);
+      await wait(step.kind === "new" ? 6500 : 5000);
     }
     add({ who: "agent", text: demoClosing });
     setRunning(false);
@@ -118,14 +120,14 @@ export function Demo() {
       </div>
       <div className="demo__stage">
         {version ? (
-          <GameFrame key={version.id} slug={version.id} poster={version.poster} name="Robot Runner" mode="auto" />
+          <GameFrame key={version.id} slug={version.id} poster={version.poster} name={demoGame.name} mode="auto" />
         ) : (
           <div className="demo__empty">
             <span>{running ? "Building…" : "Your game appears here."}</span>
           </div>
         )}
         <div className="demo__caption">
-          <b>{version ? (version.kind === "new" ? "First build" : `After: ${version.text}`) : "Robot Runner"}</b>
+          <b>{version ? (version.kind === "new" ? "First build" : `After: ${version.text}`) : demoGame.name}</b>
           <span className="figures">{version ? `${version.tier}, ${version.minutes} min` : "live, playable"}</span>
         </div>
       </div>

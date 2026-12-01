@@ -8,8 +8,6 @@
 // game-colours-2026-11-07.md): TypePlay's maintenance change (run.mjs --maintenance) on each game's own project; the
 // builds before stay on typeplay.dev. Games whose colours changed visibly got new pictures (`*-v2.jpg`, `*-v3.jpg`).
 
-import { demoEdits } from "./demo";
-
 export type Tier = "Fast" | "Smart" | "Best";
 
 /** Which way the game is played. Phones lock to it in full screen, and ask to turn when they can't. */
@@ -176,7 +174,17 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/runner_night.jpg",
     icon: "/games/runner_night_sq.jpg",
-    edits: demoEdits,
+    // Every edit it got by chat, in order; four of its versions were the home page's edit demo until 2026-12-01.
+    edits: [
+      "Make the robot jump a little higher.",
+      "Add coins floating in the air to collect.",
+      "Let the robot double jump.",
+      "The cactuses come too fast at the start, make the beginning easier.",
+      "Add a shield power-up that saves you from one hit.",
+      "Make the score text bigger.",
+      "Change the sky to night with stars.",
+      "Add sounds when you jump and when you collect a coin.",
+    ],
   },
   {
     slug: "fruit-match-night-v2",

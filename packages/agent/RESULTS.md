@@ -993,3 +993,47 @@ jump): tune-after-1122 at the defaults 455.7 px/s, 897 px run, a 184 px jump; Ru
 px/s, 1,410 px, 365 px; Run speed 0.6× + Gravity 1.3×: 287.7 px/s, 556 px, 140 px. The edited game: the same speeds, a
 tap's short hop 56 / 105.5 / 44.8 px.
 
+
+## 2026-12-01: the home-page demo thread
+
+The home page's "Then say what to change." demo played the October proof runner (Robot Runner, Sonnet, 1.6 min), the
+weakest game on the page (parked #14). Replaced by a new real thread, built the showcase six's way: the first message on
+**Opus high** (`--model opus --effort high --budget 8`, through `tools/cpu.mjs`, Luka's Max), then edits by chat on
+**Fast** (`--model haiku`), Smart only where Fast didn't do it; one build at a time, other jobs on the PC (minutes noisy).
+Folder `output/demo-reef` (its own git); each version is the agent's own commit, exported by
+`apps/games/scripts/build-demo.mjs` (`history`) to `apps/games/builds/bubble-sub-*`; posters by
+`apps/web/scripts/posters.mjs`; the steps in `apps/web/src/content/demo.ts`.
+
+The genre was picked for the demo's frame: wide (the frame is landscape), and moving within a second with nobody playing
+(the frame's `play.html?auto=1` presses Space 0.9 s after the game is ready, then every 4 s: the title's Space starts it,
+and the prompt asks for a sub that "shoots by itself"), with edits that show at a glance in wave 1. A side-on shooter is
+also a genre the page lacks (it has two runners). `--platform computer` (wide), as a player picks "Computer" on /create;
+genre `auto` picked `shooter`.
+
+| # | Message (as typed) | Model | Min | $ (credits) | Turns | Commit | Build | Check | Seen in the pictures |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | "Make a side-scrolling shooter where my little yellow submarine cruises through a colourful coral reef, shooting bubbles at jellyfish, pufferfish and grumpy crabs. It should shoot by itself so I only steer, fish drop power-ups, and every few waves a giant octopus boss shows up." | Best (Opus high) | 29.1 | 4.572 (76) | 30 | `1c94870` | `bubble-sub-v0` | OK; busiest moment (boss wave 16, 40 creatures, 180 shots) 0.7 ms game code a frame, 31 draw calls | **Bubble Sub**: a bright reef with coral, kelp, fish shoals and light rays, a yellow sub with a bubble trail, pink jellyfish waves popping into "+10", a title over the game with every creature and power-up drawn, a HUD in a bar. 5 power-ups, an octopus boss every 4th wave |
+| 1 | "Give my submarine a little turtle friend that swims next to it and blows bubbles too." | Fast | 17.8 | 0.035 (0.6) | 32 | `0623e57` | `bubble-sub-v1-turtle` | OK | a green sea turtle swims beside the sub and fires slower bubbles; a turtle test added |
+| 2 | "Add sharks that zoom in fast from the right. Put a few in the first wave too, it's only jellyfish now." | Fast | 7.1 | 0.023 (0.4) | 23 | `ea1a86a` | `bubble-sub-v2-sharks` | OK | grey sharks dash in ~6 s into wave 1 and in later waves; the title's creature row got the shark |
+| 3 | "When I pop a creature, make it drop shiny gold coins that I can grab for extra points." | Fast | 8.9 | 0.020 (0.3) | 32 | `5595f85` | `bubble-sub-v3-coins` | OK | each popped creature throws out 3 gold coins (the boss 6), +5 each |
+| 4 | "Make it night in the deep sea: darker water, glowing jellyfish, and a headlight on my submarine." | Fast: **stopped** by the size check ("too big for Fast", $0.0009, the game untouched); then the same message on **Smart** | 9.0 | 0.229 (3.8) | 10 | `c2fb5dd` | `bubble-sub-v4-night` | OK | dark blue water, dimmed reef, jellyfish in a purple glow, a headlight cone from the sub's nose |
+| | **Total** | | **71.9** | **4.88 (81)** | | | | | |
+
+No run was rolled back and no game code was touched by hand. Fast's size check stopping message 4 is the product working
+as built (it offered Smart, as the app does); the stop is in `runs.jsonl`. Edit 1's 17.8 min includes waits for the
+check's browser (one at a time on this PC, other jobs' tests beside it): the other Fast edits took 7.1 and 8.9.
+
+Findings:
+- **Opus high made a showcase-level game first time** (29.1 min, $4.57; the six took 11.5-23.2 min and $1.92-4.65, so
+  the price is in their range and the time the longest), every asked feature in (by its reply and the pictures): 3 creature kinds with their own attacks
+  (jellies shoot, pufferfish puff and spit spikes, crabs walk the sand and shoot up), 5 power-ups, the octopus boss every
+  4th wave. The check's start picture catches the title mid fade-in (half see-through), in every version: the title is
+  fine a moment later.
+- **Fast did 3 of 4 changes on a big Opus game for $0.02-0.035 each**, each visible in the first seconds of play. The
+  4th (three changes in one message) was correctly sized as too big for Fast; Smart did all three in 10 turns, $0.229.
+- **The demo frame shows ~8 s of play per version**, so an edit that shows only later (the sharks at ~6 s) needs the
+  poster taken later too (`posters.mjs` `playFor`).
+- Weaker than the showcase six: the first wave is all jellyfish until the sharks edit (pufferfish and crabs from wave 2);
+  the turtle's own bubbles are small and slow, so it reads more as a companion than a second gun; in the night version the
+  headlight shows through the title panel while it fades in (the check's start picture); the demo starts play 0.9 s
+  after the game is ready, so that moment is barely seen there.

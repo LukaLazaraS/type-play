@@ -2,8 +2,10 @@
 // games will be uploaded by the server's export worker):
 //   engine/<version>/   the Godot web engine, copied once from any export of that version
 //   builds/<id>/        index.pck + game.json per game
-// The robot runner's history is exported from its git commits, so the home-page demo plays real
-// versions. Usage: node scripts/build-demo.mjs [--no-history] [--force]   (GODOT_EXE overrides Godot)
+// The edit demo's game (Bubble Sub since 2026-12-01) is exported from its git commits, one build per
+// version, so the home-page demo plays real versions (`history` below; the site's steps are
+// apps/web/src/content/demo.ts, their posters apps/web/scripts/posters.mjs).
+// Usage: node scripts/build-demo.mjs [--no-history] [--force]   (GODOT_EXE overrides Godot)
 //
 // Showcase candidates (2026-10-19): `node scripts/build-demo.mjs --showcase` assembles only the
 // six Opus-built games listed in `showcase` below, plus their `-polished` copies (2026-10-20; not the
@@ -58,14 +60,18 @@ const showcase = {
 const iconAt = { "show-runner": 0, "show-runner-polished": 0 };
 const onlyShowcase = process.argv.includes("--showcase");
 
-// The runner's versions for the "say what to change" demo: commit -> id.
+// The versions for the "say what to change" demo: commit in agent/output/<project> -> [build id, name]. Since
+// 2026-12-01 Bubble Sub: a first build on Opus high, then edits by chat, every version the agent's own commit
+// (packages/agent/RESULTS.md "2026-12-01: the home-page demo thread"). The robot runner's four (demo-v0 ...
+// demo-v3-night, from runner-iso-sonnet) were the demo before; their builds stay on typeplay.dev.
 const history = {
-  project: "runner-iso-sonnet",
+  project: "demo-reef",
   versions: {
-    "2ba9983": ["demo-v0", "Robot Runner, first build"],
-    "3d5b2fd": ["demo-v1-coins", "Robot Runner, after: Add coins floating in the air to collect."],
-    "e8f4a7b": ["demo-v2-shield", "Robot Runner, after: Add a shield power-up that saves you from one hit."],
-    "c91d1d8": ["demo-v3-night", "Robot Runner, after: Change the sky to night with stars."],
+    "1c94870": ["bubble-sub-v0", "Bubble Sub, first build"],
+    "0623e57": ["bubble-sub-v1-turtle", "Bubble Sub, after: a turtle friend"],
+    "ea1a86a": ["bubble-sub-v2-sharks", "Bubble Sub, after: sharks"],
+    "5595f85": ["bubble-sub-v3-coins", "Bubble Sub, after: gold coins"],
+    "c2fb5dd": ["bubble-sub-v4-night", "Bubble Sub, after: night in the deep sea"],
   },
 };
 
