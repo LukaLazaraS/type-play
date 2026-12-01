@@ -144,7 +144,8 @@ try {
       const c = document.getElementById("credit");
       c.hidden = false;
       c.dataset.on = "";
-      c.style.top = "50%"; // in sight: during a load it sits under the loading bar
+      document.body.append(c); // in sight: during a load it sits under the loading bar, which goes once the game runs
+      c.style.top = "50%";
     });
     const shown = await credit.isVisible();
     check("the Free mark's link (as a load shows it)", shown);
