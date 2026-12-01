@@ -35,12 +35,15 @@ const bestBuilds = pageGames.filter((tier) => tier === "Best").length;
 const t = credits.typical;
 // The AIs as a settings list: what each is for, the build times measured (2026-11-19: beta 1's built answers, p10 to p90,
 // from `admin stats`, with our own runs since the 11-04 rules for new games on Fast and Smart) and what a new game usually
-// costs (the app's own estimate, site.ts `estimates`; the pricing page's table has the rest).
+// costs (the app's own estimate, site.ts `estimates`; the pricing page's table has the rest). Rechecked 12-01: players'
+// Fast changes built p10 1.8 / median 5.1 / p90 6.9 min (13), so "2 to 7" holds; the demo's three Fast edits (17.8, 7.1,
+// 8.9 min) ran longer on a big Best game, changed on our PC beside other jobs' checks (agent/RESULTS.md 2026-12-01), and
+// Fast's own line says so, so the two never read as a contradiction.
 const ais: { id: ModelChoice; name: string; text: string; figures: string[] }[] = [
   {
     id: "fast",
     name: "Fast",
-    text: "The cheapest, and the one on Free. Good for small changes; say exactly what you want. New games come out in two steps: a playable core first, then the rest.",
+    text: `The cheapest, and the one on Free. Good for small changes; say exactly what you want. New games come out in two steps: a playable core first, then the rest. ${demoGame.name}'s Fast changes above took longer: it is a big Best game, changed on our PC beside other builds.`,
     figures: ["new game 10 to 25 min", "change 2 to 7 min", `about ${t.fastGame} credits a new game`],
   },
   { id: "smart", name: "Smart", text: "The default for new games. Night Runner above is a Smart build.", figures: ["new game 8 to 30 min", `about ${t.smartGame} credits a new game`] },

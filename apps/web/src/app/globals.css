@@ -1471,6 +1471,20 @@ q {
   gap: 10px;
   min-height: 420px;
 }
+/* Side by side, the chat is as tall as the game, never taller (2026-12-01: it grew to ~925px, so its closing line and
+   "Play it again" fell below a laptop's 768-800px screen): its own size counts as empty (contain), the row takes the
+   stage's height (at least 420px), and the thread scrolls inside, following the newest message (Demo.tsx). */
+@media (min-width: 901px) {
+  .demo__chat {
+    contain: size;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--field) transparent;
+  }
+  .demo__chat > * {
+    flex-shrink: 0;
+  }
+}
 .bubble--agent {
   align-self: flex-start;
   background: var(--field);

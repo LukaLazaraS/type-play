@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +21,10 @@ export function Demo() {
   const [done, setDone] = useState(false);
   const [started, setStarted] = useState(false);
   const section = useRef<HTMLDivElement>(null);
+  // On a wide screen the chat is as tall as the game and scrolls inside (globals.css .demo__chat): it follows the newest
+  // message, as a chat app does, unless the visitor has scrolled up to read; on a phone it grows and this does nothing.
+  const chat = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
   const timers = useRef<number[]>([]);
   const idRef = useRef(0);
 
@@ -35,6 +39,7 @@ export function Demo() {
         timers.current.push(window.setTimeout(res, reduce ? Math.min(ms, 150) : ms));
       });
     clear();
+    following.current = true;
     setLines([]);
     setVersion(null);
     setDone(false);
@@ -79,6 +84,11 @@ export function Demo() {
     setDone(true);
   }, [reduce]);
 
+  useLayoutEffect(() => {
+    const el = chat.current;
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [lines, done]);
+
   // Start when the section comes into view, once; stop the timers if the page leaves.
   useEffect(() => {
     const el = section.current;
@@ -102,7 +112,18 @@ export function Demo() {
 
   return (
     <div className="widget demo" ref={section}>
-      <div className="demo__chat" aria-live="polite">
+      <div
+        className="demo__chat"
+        ref={chat}
+        role="log"
+        aria-live="polite"
+        aria-label="The demo's chat"
+        tabIndex={0}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+        }}
+      >
         {lines.map((l) => (
           <div key={l.id} className={`bubble${l.who === "agent" ? " bubble--agent" : ""}`}>
             {l.text}
