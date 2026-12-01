@@ -100,9 +100,12 @@ Claude made each call below for now; Luka confirms or changes them in that revie
   version the agent's own commit in `packages/agent/output/demo-reef` (RESULTS.md "2026-12-01: the home-page demo thread").
   Commits 135474c, 908defd, 90133db; validated (all five versions play, texts and minutes true to runs.jsonl, one fix round:
   the sharks step stays 12 s so a shark shows). **Not deployed: before the next `deploy.mjs site`, run `node deploy/deploy.mjs
-  games`**, or the live demo cannot load the five `bubble-sub-*` builds. Left as is: the Fast edit's 17.8 min includes
-  waiting for other jobs' check browser (the AI tiles' ranges are beta 1's p10 to p90, still true); the chat column grows
-  taller than the game at desktop width, so the closing line falls below an 800 px fold.
+  games`**, or the live demo cannot load the five `bubble-sub-*` builds. Its two leftovers **done 12-01** (HQ job
+  `typeplay-demo-fit-20261201`, commit 3994693): side by side, the chat is as tall as the game and scrolls inside,
+  following the newest message, so the whole widget (457-487 px) with its closing line and "Play it again" fits 1280x800,
+  1366x768 and 1440x900 (phones unchanged); Fast's "change 2 to 7 min" rechecked on the live data (players' Fast changes
+  p10 1.8 / median 5.1 / p90 6.9 min, 13 built) and kept, and the Fast tile says why the demo's took longer (a big Best
+  game, changed on our PC beside other builds; edit 1's 17.8 min includes waiting for the check's browser).
 
 - **The legal texts for the open launch, built 11-30** (Luka's answers 11-27, HQ job `typeplay-open-launch-20261130`; live with
   the next `deploy.mjs site` and `api`). The legal pages are dated 1 December 2026.
