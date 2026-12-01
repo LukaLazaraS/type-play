@@ -21,6 +21,7 @@
     "test:pictures": "node test/pictures.mjs",
     "test:billing": "node test/billing.mjs",
     "test:proxy": "node test/key-proxy.mjs",
+    "test:reports": "node test/report-alert.mjs",
     "test:hardening": "node test/runner-hardening.mjs",
     "test:runner": "node test/runner-isolation.mjs",
     "test:android": "node test/android.mjs",

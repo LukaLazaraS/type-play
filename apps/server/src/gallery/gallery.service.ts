@@ -8,6 +8,7 @@ import type { GalleryGame, GalleryPage, GallerySitemap, GallerySort, Genre, Orie
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
 import { config } from "../env.js";
 import { Prisma } from "../generated/prisma/client.js";
+import { HqAlert } from "../notify/hq-alert.js";
 import { PrismaService } from "../prisma.js";
 import { Limit, takeAll } from "./limits.js";
 
@@ -119,7 +120,10 @@ export class GalleryService implements OnModuleInit {
   private readonly reportsGameAddress = new Limit(1, DAY);
   private readonly reportsAddress = new Limit(5, HOUR);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly alert: HqAlert,
+  ) {}
 
   async onModuleInit() {
     await this.backfillGenres().catch((e) => this.log.error(`genres: ${e}`));
@@ -280,7 +284,9 @@ export class GalleryService implements OnModuleInit {
   }
 
   /** "Report this game": a reason from the list and an optional line, for a shared game. The third open report takes
-   * the game out of the gallery until an admin looks (`admin gallery reports`). */
+   * the game out of the gallery until an admin looks (`admin gallery reports`). Each stored report, and each time one
+   * takes a game out, tells HQ on Telegram (HqAlert, the spend stop's path) with the game's name and share link; the
+   * player's answer never waits on it. */
   async report(id: string, visitor: string, body: unknown): Promise<void> {
     if (!ID.test(id)) throw notFound("We couldn't find that game.");
     const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
@@ -295,7 +301,7 @@ export class GalleryService implements OnModuleInit {
     if (!takeAll([[this.reportsGameAddress, `${visitor}:${id}`], [this.reportsAddress, visitor]])) {
       throw new ApiException(429, "too_many", "We already have your report about this game. Thank you: we'll look at it.");
     }
-    const game = await this.prisma.project.findFirst({ where: { id, shared: true }, select: { id: true, ownerId: true, hiddenAt: true } });
+    const game = await this.prisma.project.findFirst({ where: { id, shared: true }, select: { id: true, ownerId: true, hiddenAt: true, name: true } });
     if (!game) throw notFound("We couldn't find that game.");
     const reason = b.reason as ReportReason;
     const openBefore = await this.prisma.gameReport.count({ where: { projectId: id, handledAt: null } });
@@ -303,7 +309,13 @@ export class GalleryService implements OnModuleInit {
     await this.prisma.gameReport.create({ data: { projectId: id, reason, text } });
     const open = openBefore + 1;
     this.log.warn(`report on ${id}: ${reason} (${open} open; admin gallery reports)`);
-    if (open < AUTO_HIDE_REPORTS || game.hiddenAt) return;
+    const named = `"${game.name}" ${config.siteUrl}/play/${id}`;
+    const reported = `TypePlay: a player reported ${named} (${reason}; ${open} open). admin gallery reports`;
+    // One line a report: the plain one, or the hide's line when this report takes the game out (below).
+    if (open < AUTO_HIDE_REPORTS || game.hiddenAt) {
+      void this.alert.send(reported);
+      return;
+    }
     // Raw SQL, so updatedAt stays (it orders the owner's list by builds and messages, not by this).
     const why = `${open} reports, waiting for a look`;
     const hidden = await this.prisma.$executeRaw`
@@ -313,5 +325,10 @@ export class GalleryService implements OnModuleInit {
       await this.prisma.billingAudit.create({ data: { actor: "job:reports", userId: game.ownerId, action: "gallery_hide", details: { projectId: id, reports: open, auto: true } } });
       this.log.warn(`${id} left the gallery by itself after ${open} open reports`);
     }
+    void this.alert.send(
+      hidden
+        ? `TypePlay: ${named} left the gallery by itself after ${open} open reports (last: ${reason}); its share link still works. admin gallery reports; admin gallery unhide ${id} puts it back`
+        : reported, // hidden a moment earlier by another report or an admin
+    );
   }
 }
