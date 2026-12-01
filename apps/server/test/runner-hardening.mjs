@@ -60,6 +60,14 @@ console.log("the signer: offline and read-only");
 const signer = block("signer", 2);
 ok(field(signer, "network_mode") === "none" && field(signer, "read_only") === "true" && list(field(signer, "cap_drop")).join() === "ALL", "network_mode none, read_only, cap_drop ALL");
 
+console.log("caddy: no capability but binding 80/443, no new privileges (review 11-30, Left 10)");
+const caddy = block("caddy", 2);
+ok(caddy.length > 0, "found");
+ok(list(field(caddy, "cap_drop")).join() === "ALL", "cap_drop: [ALL]");
+ok(list(field(caddy, "cap_add")).join() === "NET_BIND_SERVICE", "cap_add: [NET_BIND_SERVICE] only");
+ok(list(field(caddy, "security_opt")).includes("no-new-privileges:true"), "no-new-privileges");
+ok(!/^\s+privileged:\s*true/m.test(caddy) && !/docker\.sock/.test(caddy), "not privileged, no Docker socket");
+
 console.log("secrets: none reach the runner, and it refuses to start with any key the server holds");
 const secretSrc = /^const SECRET = \/(.+)\/;$/m.exec(runnerSrc)?.[1];
 ok(!!secretSrc, "runner.mjs has its SECRET pattern");

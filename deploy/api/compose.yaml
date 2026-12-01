@@ -201,6 +201,13 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks: [web]
+    # Security review 11-30 ("Left" 10): no capability but binding 80/443, and no new privileges. Caddy runs as root in
+    # its image and /data, /config are root's, so it needs no DAC_OVERRIDE or CHOWN to write its certificates (checked
+    # 2026-12-01 in Docker: this image with these settings served HTTP and an internal-TLS site on fresh volumes).
+    # apps/server/test/runner-hardening.mjs checks these lines.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       - api
       - hq-heartbeat

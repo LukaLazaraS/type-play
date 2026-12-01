@@ -114,10 +114,15 @@ disk stop (its home is about 2 GB per `apps/server/README.md`).
 
 ## Left, highest risk first (each with its fix)
 
-1. **No dollar cap per run at the key proxy** (`key-proxy.ts:47`: only 1,000 calls). The credits held are an estimate;
-   the org's monthly spend stop and the Free kill switch are the only ceilings. Fix: give each run token a `maxUsd`
-   (the run's credit hold, or the user's available credits) and refuse calls past it. Touches billing, so not built
-   here.
+1. **Fixed 2026-12-01 (not deployed): a dollar limit per run at the key proxy.** Each run token has a `maxUsd`: 3× the
+   run's hold (at least 5 credits) or the user's credits left, the smaller (`credits.ts` `runLimitUsd`, read again at the limit); a call past
+   it is a 400 Claude Code won't retry, never forwarded; the run stops, its game unchanged, charged for its work
+   (`runs.service.ts` `fail`, FAILED_TEXT.limit). Calls in flight reserve their worst case (`reserveUsd`), so a run ends
+   at most one call past its limit. Every run's charge is capped at that and at what the user has (no debt from
+   a run). `npm run test:proxy` (the limit's checks).
+   Left: no e2e drives a real capped run through `fail()` (proxy unit tests and the type-check cover it). Seam for
+   open launch Part 2: the charge cap (`cappedCharge`, `ledger.availableTenthsIn`) sits in every charge path of
+   `runs.service.ts`; a billing change there builds on it.
 2. **One shared container and kernel; runner root = server root.** Fix: `runtime: runsc` (gVisor) for the runner, or a
    container/microVM per run; Godot and headless Chromium need a test under gVisor first.
 3. **The whole REST API is reachable from jobs.** Fix: fixed addresses per network (compose `ipam`), bind 3002 to the
@@ -130,7 +135,9 @@ disk stop (its home is about 2 GB per `apps/server/README.md`).
 7. **Writable root filesystem.** Fix: `read_only: true`, a size-limited tmpfs for `/tmp`, a volume for `/home/runs`.
 8. **`/proc` not hidden between jobs** (project ids visible). Fix: gVisor or per-run containers.
 9. **Planted text in `agent-logs`.** Fix: the Builder reads those files as untrusted data.
-10. **Outside the runner:** the `caddy` service has no `cap_drop` or `no-new-privileges` (`compose.yaml:193-206`).
+10. **Fixed 2026-12-01 (not deployed):** the `caddy` service has `cap_drop: [ALL]`, `cap_add: [NET_BIND_SERVICE]` and
+   `no-new-privileges`; the same image with those settings served HTTP and internal TLS on fresh volumes (Docker in
+   WSL); `npm run test:hardening` checks the lines.
 
 ## What only Luka decides
 
