@@ -121,6 +121,75 @@ ok(custom.status === 200 && seenKeys.length === before + 1, "custom tools only (
 proxy.revoke(token);
 ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 
+// Security review 11-30, "Left" 1: a dollar limit per run. The limit is the run's hold × RUN_LIMIT_HOLDS or what the user has
+// left (available minus their other runs' holds), the smaller; a call once the meter reached it is a 400 Claude Code won't
+// retry, never forwarded; the charge is capped the same way and never passes what the user has.
+console.log("the run's dollar limit");
+const { runLimitCredits, runLimitUsd, cappedCharge, CREDIT_USD, RUN_LIMIT_HOLDS } = await import("../dist/credits/credits.js");
+const { reserveUsd, CREDIT_LIMIT_FOR_AGENT } = await import("../dist/runs/key-proxy.js");
+ok(RUN_LIMIT_HOLDS === 3 && CREDIT_USD === 0.06, "the limit is 3 holds, priced at 1 credit = $0.06 (credits.ts, the one rate)");
+ok(runLimitCredits(8, 100, 0) === 24, "hold 8, 100 credits: limit 24 (3 holds)");
+ok(runLimitCredits(8, 5, 0) === 5, "hold 8, 5 credits: limit 5 (what the user has)");
+ok(runLimitCredits(8, 30, 10) === 20, "hold 8, 30 credits, another run holding 10: limit 20");
+ok(runLimitCredits(8, 3, 10) === 0 && runLimitCredits(8, -0.4, 0) === 0, "less than nothing left (or debt): limit 0, never below");
+ok(runLimitCredits(0.7, 100, 0) === 5 && cappedCharge(2.7, 0.7, 1000) === 2.7 && cappedCharge(9, 0.7, 1000) === 5, "a small hold (Fast change, 0.7): the limit is at least 5 credits, not 2.1");
+ok(Math.abs(runLimitUsd(8, 5, 0) - 0.3) < 1e-12, "in dollars: 5 credits = $0.30");
+ok(cappedCharge(3.4, 8, 30) === 3, "charge 3.4 with 3.0 left: 3 (never past what the user has, no debt)");
+ok(cappedCharge(30, 8, 1000) === 24 && cappedCharge(2.5, 8, 1000) === 2.5, "charge 30 on hold 8: 24 (the limit); 2.5: 2.5");
+ok(cappedCharge(2, null, 1000) === 2 && cappedCharge(2, 8, -4) === 0, "no hold: only the balance caps; in debt already: 0");
+const streamCost = usageCostUsd("sonnet", { input: 1000, output: 50, cacheWrite: 200, cacheRead: 300 });
+const sonnetStream = { model: "claude-sonnet-5-5", max_tokens: 10, stream: true, messages: [{ role: "user", content: "hi" }] };
+let limitCalls = 0;
+const ltoken = proxy.issue("limited run", "sonnet", 5, { maxUsd: 0.005, onLimit: () => limitCalls++ });
+const lcall = (body = sonnetStream, key = ltoken) => call(body, key).then(async (r) => ({ status: r.status, text: await r.text() }));
+const l1 = await lcall();
+await new Promise((r) => setTimeout(r, 20));
+ok(l1.status === 200 && /message_stop/.test(l1.text), "under the limit ($0 of $0.005): passes");
+const lu1 = proxy.usageOf(ltoken);
+ok(lu1.requests === 1 && lu1.costUsd === streamCost && lu1.usage.input === 1000 && lu1.usage.output === 50, `a streamed answer counted once: $${lu1.costUsd} (message_start + message_delta, not summed)`);
+const l2 = await lcall();
+await new Promise((r) => setTimeout(r, 20));
+ok(l2.status === 200 && proxy.usageOf(ltoken).costUsd === 2 * streamCost, "still under ($0.00306): passes, and the run is now past its limit ($0.00612)");
+const upBefore = seenKeys.length;
+const costBefore = proxy.usageOf(ltoken).costUsd;
+const l3 = await lcall();
+const l3err = JSON.parse(l3.text).error;
+ok(l3.status === 400 && l3err?.type === "invalid_request_error" && /this run reached its credit limit/.test(l3err.message) && l3err.message === CREDIT_LIMIT_FOR_AGENT, "past the limit: a 400 invalid_request_error (not retried) saying this run reached its credit limit");
+ok(seenKeys.length === upBefore && proxy.usageOf(ltoken).costUsd === costBefore, "the refused call never reached upstream and cost nothing");
+ok(limitCalls === 1, "the run was told once (it stops)");
+proxy.setMaxUsd(ltoken, proxy.usageOf(ltoken).costUsd);
+const l4 = await lcall();
+ok(l4.status === 400 && seenKeys.length === upBefore && limitCalls === 1, "exactly at the limit: refused too, not forwarded, not told twice");
+proxy.setMaxUsd(ltoken, 1);
+const l5 = await lcall();
+ok(l5.status === 200 && seenKeys.length === upBefore + 1, "setMaxUsd raises the limit (the hold or credits changed): calls go through again");
+proxy.revoke(ltoken);
+// The limit read again at the limit (credits bought meanwhile): the proxy asks before it refuses.
+let reads = 0;
+let fresh = 1;
+const rtoken = proxy.issue("refreshed run", "sonnet", 5, { maxUsd: 0, refresh: async () => (reads++, fresh) });
+ok((await lcall(sonnetStream, rtoken)).status === 200 && reads === 1, "a limit of $0 read again as $1 (credits bought): the call goes");
+proxy.revoke(rtoken);
+const r2token = proxy.issue("refreshed run 2", "sonnet", 5, { maxUsd: 0, refresh: async () => (reads++, 0) });
+ok((await lcall(sonnetStream, r2token)).status === 400 && reads === 2, "read again and still $0: refused");
+proxy.revoke(r2token);
+// In flight: each call reserves its worst case (max_tokens at the output price, its body as input); with others in flight a
+// call that could take the run past its limit waits (a 429 Claude Code retries), so a run ends at most one call past it.
+const bodyBytes = Buffer.byteLength(JSON.stringify(sonnetStream));
+const reserve = reserveUsd("sonnet", bodyBytes, 10);
+ok(Math.abs(reserve - (10 * 10 + Math.ceil(bodyBytes / 3) * 2.5) / 1e6) < 1e-15 && reserveUsd("sonnet", 100, 10, true) === 0, `a call's reserve: max_tokens × $10/M + body/3 × $2.5/M = $${reserve.toFixed(6)}; count_tokens: 0`);
+ok(reserveUsd("haiku", 450_000, 1000) === usageCostUsd("haiku", { input: 0, output: 1000, cacheWrite: 150_000, cacheRead: 0 }), "Haiku past 100K input: the 5x price (usageCostUsd, the one price list)");
+const ftoken = proxy.issue("in-flight run", "sonnet", 5, { maxUsd: reserve * 1.5 });
+const both = await Promise.all([lcall(sonnetStream, ftoken), lcall(sonnetStream, ftoken)]);
+ok(both.map((r) => r.status).sort().join() === "200,429", "two calls at once whose reserves pass the limit: one goes, the other gets a 429 (retried later)");
+const fu = proxy.usageOf(ftoken);
+ok(fu.costUsd === streamCost, "only the one that went was metered");
+ok((await lcall(sonnetStream, ftoken)).status === 400, "then the run is past its limit: refused");
+proxy.revoke(ftoken);
+const utoken = proxy.issue("unlimited run", "sonnet", 5);
+ok((await lcall(sonnetStream, utoken)).status === 200 && (await lcall(sonnetStream, utoken)).status === 200, "no limit given (TypePlay's own change): no dollar limit");
+proxy.revoke(utoken);
+
 proxy.onModuleDestroy();
 
 console.log("the spend stop (a fake 429 and a fake 400)");

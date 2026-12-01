@@ -79,6 +79,45 @@ export function estimate(kind: "new" | "edit", model: ModelChoice, plan: PlanId,
 export const toTenths = (credits: number) => Math.round(credits * 10);
 export const fromTenths = (tenths: number) => tenths / 10;
 
+/**
+ * A run's credit limit as a multiple of its hold (security review 11-30, "Left" 1). The hold is the estimate's `high`,
+ * and real runs pass it often (docs/pricing.md: Fast changes measured up to 2× the range's top, Opus high-effort new
+ * games up to 78 against 75): a limit of 1× would stop ordinary builds half-way and charge them for nothing built. 3×
+ * stops a runaway; what the user has (below) is the money line. Set 1 for a limit of exactly the hold.
+ */
+export const RUN_LIMIT_HOLDS = 3;
+/** ...and never less than this many credits ($0.30): a Fast change holds 0.7, and 3× that would cut a cheap run that
+ * only ran a little long. */
+export const RUN_LIMIT_MIN_CREDITS = 5;
+const holdLimitTenths = (holdCredits: number) => Math.max(toTenths(holdCredits) * RUN_LIMIT_HOLDS, toTenths(RUN_LIMIT_MIN_CREDITS));
+
+/**
+ * What one run may spend, in credits: RUN_LIMIT_HOLDS × its hold (at least RUN_LIMIT_MIN_CREDITS), or what the user
+ * has left for it (available minus
+ * their other runs' holds, as credits.service `check` counts it), whichever is smaller; never below 0. The key proxy
+ * refuses the run's model calls past it (key-proxy.ts `maxUsd`, runs.service `limitOf`).
+ */
+export function runLimitCredits(holdCredits: number, availableCredits: number, otherHoldsCredits: number): number {
+  const left = toTenths(availableCredits) - toTenths(otherHoldsCredits);
+  return fromTenths(Math.max(0, Math.min(holdLimitTenths(holdCredits), left)));
+}
+
+/** The same limit in dollars of API work at list prices, as the key proxy meters it. */
+export const runLimitUsd = (holdCredits: number, availableCredits: number, otherHoldsCredits: number) =>
+  runLimitCredits(holdCredits, availableCredits, otherHoldsCredits) * CREDIT_USD;
+
+/**
+ * What a finished run is charged, in credits: its work, but never more than the hold part of the limit above, nor more than
+ * the user has when the charge is written (`availableTenths`, read under the ledger lock; never below 0), so a run
+ * leaves no debt. What the key proxy let past the limit (the calls in flight when it was crossed) is TypePlay's.
+ * `hold` null: TypePlay's own change, or a run with no hold: only the balance limits it.
+ */
+export function cappedCharge(credits: number, holdCredits: number | null, availableTenths: number): number {
+  let tenths = toTenths(credits);
+  if (holdCredits !== null) tenths = Math.min(tenths, holdLimitTenths(holdCredits));
+  return fromTenths(Math.max(0, Math.min(tenths, availableTenths)));
+}
+
 /** What a finished run costs: its API-equivalent dollars in credits, rounded up to 0.1, at least 0.1. */
 export function creditsForUsd(usd: number): number {
   const tenths = Math.ceil((usd / CREDIT_USD) * 10 - 1e-9);

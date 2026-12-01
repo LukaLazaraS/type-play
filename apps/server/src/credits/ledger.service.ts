@@ -119,6 +119,15 @@ export class LedgerService implements OnModuleInit, OnApplicationShutdown {
     return entry;
   }
 
+  /** What the user can spend now, in tenths (settled first when due), inside a transaction that holds the lock: a run's
+   * charge is capped at it (credits.ts `cappedCharge`). */
+  async availableTenthsIn(tx: Tx, userId: string, now = new Date()): Promise<number> {
+    let user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+    if (this.due(user, now)) user = await this.settleIn(tx, user, now);
+    const buckets = await tx.creditBucket.findMany({ where: { userId, closedAt: null } });
+    return availableTenths(buckets, user.debtTenths);
+  }
+
   /**
    * Credits added: a new bucket and its grant row. Debt is settled first: the debt allocations of
    * earlier charges move onto this bucket (so every charge's split still adds up to the charge, and

@@ -47,6 +47,9 @@ export interface ActiveRun {
   timedOut: boolean;
   /** Stopped because the Anthropic account is out of money (spend-guard.ts): failed, nothing charged, FAILED_TEXT.paused. */
   paused?: boolean;
+  /** Stopped at its credit limit (the key proxy refused a call past it): failed, charged for the work it did,
+   * FAILED_TEXT.limit (runs.service `fail`). */
+  limited?: boolean;
   lastProgress: Extract<RunEvent, { type: "progress" }> | null;
   /** When it started (ms): the queue's rough wait counts from it. */
   startedAt: number;

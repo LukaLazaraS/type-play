@@ -11,6 +11,10 @@
 // the agent's shell makes on its own are paid for too.
 // An error answer is read whole before it is passed on: one that says the Anthropic account is out of money (the monthly
 // spend cap's 429, a low balance's 400) trips the spend stop (spend-guard.ts) and reaches the agent as a 400 it won't retry.
+// A dollar limit per run (security review 11-30, "Left" 1): each token carries `maxUsd` (runs.service `limitOf`: the
+// run's hold × RUN_LIMIT_HOLDS, or what the user has left, the smaller); a call once the metered cost has reached it is
+// refused with a 400 Claude Code won't retry (CREDIT_LIMIT_FOR_AGENT), is never forwarded and costs nothing, and the run
+// is told (`onLimit`) so it stops. Calls in flight can each pass the limit after its check; see `reserveUsd` for the bound.
 import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -31,6 +35,48 @@ interface Grant {
   /** Every answered call's tokens and their cost at list prices. */
   usage: TokenUsage;
   costUsd: number;
+  /** The run's dollar limit (Infinity: none); `setMaxUsd` moves it. */
+  maxUsd: number;
+  /** The worst case of the calls in flight now (reserveUsd each), released as each one ends. */
+  reservedUsd: number;
+  /** Reads the limit again (the user's credits now) before a call is refused at it: credits bought, or another run of
+   * theirs ended, since it was set. At most once per LIMIT_REFRESH_MS. */
+  refresh?: () => Promise<number>;
+  refreshing: Promise<void> | null;
+  refreshedAt: number;
+  /** Told once, at the first call refused at the limit. */
+  onLimit?: () => void;
+  limited: boolean;
+}
+
+/** A run's limit and what to do at it (KeyProxy.issue). */
+export interface RunLimit {
+  maxUsd: number;
+  refresh?: () => Promise<number>;
+  onLimit?: () => void;
+}
+
+/** What the agent gets back at the limit: a 400 invalid_request_error, which Claude Code does not retry (as the spend
+ * stop's PAUSED_FOR_AGENT). The player reads runs.service FAILED_TEXT.limit. */
+export const CREDIT_LIMIT_FOR_AGENT = "TypePlay: this run reached its credit limit. Stop working on this game.";
+const LIMIT_REFRESH_MS = 5_000;
+/** max_tokens when a body names none (Claude Code always does; the API requires it). */
+const DEFAULT_MAX_TOKENS = 64_000;
+
+/**
+ * The worst a call may cost before it is answered, for the in-flight bound: its max_tokens at the family's output price,
+ * plus its body as input at the cache-write price (the dearest input; one token per 3 bytes of JSON, more than real text
+ * gives; Haiku's 5x past 100K applied by usageCostUsd). count_tokens is free: 0.
+ * The bound: a call is let through only while the metered cost plus every other in-flight call's reserve plus its own
+ * stays within the limit; otherwise, with other calls in flight, it gets a 429 that Claude Code retries a moment later
+ * (fewer calls at once near the limit). A call with none other in flight always goes while the cost is under the limit.
+ * So a run ends at most one call past its limit (that call's reserve; Opus with 32K max_tokens and a 600 KB body: about
+ * $1.6), the limit being checked between calls as hosted runners' per-run spend limits are.
+ */
+export function reserveUsd(family: ModelFamily, bodyBytes: number, maxTokens: unknown, countTokens = false): number {
+  if (countTokens) return 0;
+  const out = typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : DEFAULT_MAX_TOKENS;
+  return usageCostUsd(family, { input: 0, output: out, cacheWrite: Math.ceil(bodyBytes / 3), cacheRead: 0 });
 }
 
 /** What a run's model calls added up to (KeyProxy.usageOf). */
@@ -208,8 +254,8 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     this.server?.closeAllConnections();
   }
 
-  /** A token for one run, valid until revoked or `minutes` have passed. */
-  issue(label: string, family: ModelFamily, minutes: number): string {
+  /** A token for one run, valid until revoked or `minutes` have passed; `limit`: its dollar limit (none: no limit). */
+  issue(label: string, family: ModelFamily, minutes: number, limit?: RunLimit): string {
     const token = "tp-run-" + randomBytes(24).toString("base64url");
     this.grants.set(token, {
       label,
@@ -219,8 +265,37 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       requests: 0,
       usage: NO_USAGE,
       costUsd: 0,
+      maxUsd: limit?.maxUsd ?? Infinity,
+      reservedUsd: 0,
+      refresh: limit?.refresh,
+      refreshing: null,
+      refreshedAt: 0,
+      onLimit: limit?.onLimit,
+      limited: false,
     });
     return token;
+  }
+
+  /** Moves a run's dollar limit (its hold or the user's credits changed); calls refused at the old one go again. */
+  setMaxUsd(token: string, usd: number) {
+    const g = this.grants.get(token);
+    if (g && !Number.isNaN(usd)) g.maxUsd = Math.max(0, usd);
+  }
+
+  /** The run's limit read again (the user's credits now), at most once per LIMIT_REFRESH_MS; never throws. */
+  private async refreshLimit(g: Grant) {
+    if (!g.refresh) return;
+    if (!g.refreshing && Date.now() - g.refreshedAt >= LIMIT_REFRESH_MS) {
+      g.refreshedAt = Date.now();
+      g.refreshing = g
+        .refresh()
+        .then((usd) => {
+          if (!Number.isNaN(usd)) g.maxUsd = Math.max(0, usd);
+        })
+        .catch((e) => this.log.warn(`${g.label}: limit not read again: ${e}`))
+        .finally(() => (g.refreshing = null));
+    }
+    await g.refreshing;
   }
 
   /** What the run's model calls have cost so far (null for a token this proxy doesn't know). */
@@ -252,10 +327,12 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     grant.requests++;
     grant.inFlight++;
     let released = false;
+    let reserved = 0;
     const release = () => {
       if (!released) {
         released = true;
         grant.inFlight--;
+        grant.reservedUsd -= reserved;
       }
     };
     const refuse = (status: number, type: string, message: string) => {
@@ -281,6 +358,23 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       this.log.warn(`${grant.label}: refused model ${String(model).slice(0, 60)}`);
       return refuse(403, "permission_error", "That model is not allowed for this run.");
     }
+    // The run's dollar limit: at it, refused before anything goes upstream (read again first: credits bought meanwhile).
+    if (grant.costUsd >= grant.maxUsd) await this.refreshLimit(grant);
+    if (grant.costUsd >= grant.maxUsd) {
+      this.log.warn(`${grant.label}: refused at its limit ($${grant.costUsd.toFixed(4)} of $${grant.maxUsd.toFixed(4)})`);
+      if (!grant.limited) {
+        grant.limited = true;
+        grant.onLimit?.();
+      }
+      return refuse(400, "invalid_request_error", CREDIT_LIMIT_FOR_AGENT);
+    }
+    // In flight near the limit (reserveUsd): this one waits (a 429 Claude Code retries) while others could cross it.
+    const reserve = reserveUsd(family, body.length, (parsed as { max_tokens?: unknown }).max_tokens, url.startsWith("/v1/messages/count_tokens"));
+    if (grant.inFlight > 1 && grant.costUsd + grant.reservedUsd + reserve > grant.maxUsd) {
+      return refuse(429, "rate_limit_error", "Too many requests at once near this run's credit limit; try again in a moment.");
+    }
+    reserved = reserve;
+    grant.reservedUsd += reserve;
     this.forward(url, req.headers, body, res, release, (u) => {
       grant.usage = addUsage(grant.usage, u);
       grant.costUsd += usageCostUsd(family, u);
@@ -332,7 +426,11 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       const meter = ok ? new ResponseMeter(/text\/event-stream/i.test(String(upRes.headers["content-type"] ?? ""))) : null;
       if (meter) upRes.on("data", (c: Buffer) => meter.feed(c));
       upRes.pipe(res);
+      // Counted once per answer, a stream's too (its usage is the last figures its events carry, never a sum of them).
+      let counted = false;
       upRes.on("end", () => {
+        if (counted) return;
+        counted = true;
         const u = meter?.end();
         if (u) metered(u);
       });

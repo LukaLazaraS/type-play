@@ -3104,7 +3104,10 @@ async function main() {
     await s.until(finished);
     s.close();
   }
-  ok((await api(H, "GET", "/me")).body.credits.available === -0.4, "charged 3.4 on 3: -0.4 (debt)");
+  // Since the run limit (security review 11-30): a run's charge never passes what the user has, so 3.4 on 3 is 3 and no debt.
+  ok((await api(H, "GET", "/me")).body.credits.available === 0, "cost 3.4 on 3: charged 3, what H had (no debt from a run)");
+  // Debt still comes from credits taken back (a refund's reversal, admin grant -): 0.4 more.
+  ok(admin("grant", emailOf(H), "-0.4").status === 0 && (await api(H, "GET", "/me")).body.credits.available === -0.4, "0.4 taken back on 0: -0.4 (debt)");
   ok((await api(H, "POST", "/projects", { prompt: "Another", model: "fast" })).body?.error === "no_credits", "in debt: 402 no_credits");
   ok((await db.query(`SELECT "debtTenths" FROM "User" WHERE id = $1`, [hId])).rows[0].debtTenths === 4, "database: debt 4 tenths, as a null-bucket allocation");
   ok(auditOk(emailOf(H)), "audit holds with debt");
@@ -3118,7 +3121,7 @@ async function main() {
   ok(/FLAG chargeback/.test(admin("list").stdout), "admin list shows a flag");
   ok(admin("flag", emailOf(H), "clear").status === 0 && (await db.query(`SELECT "billingFlag" FROM "User" WHERE id = $1`, [hId])).rows[0].billingFlag === null, "admin flag clear");
   const auditRows = (await db.query(`SELECT action FROM "BillingAudit" WHERE "userId" = $1 ORDER BY at, action`, [hId])).rows.map((r) => r.action);
-  ok(auditRows.join() === "plan,grant,audit,grant,audit,user,flag_clear", `every admin command wrote a BillingAudit row (${auditRows.join()})`);
+  ok(auditRows.join() === "plan,grant,grant,audit,grant,audit,user,flag_clear", `every admin command wrote a BillingAudit row (${auditRows.join()})`);
   ok(auditOk(), "admin audit over everyone: the invariants hold");
 
   console.log("run timeout and an interrupted run (an API of our own)");

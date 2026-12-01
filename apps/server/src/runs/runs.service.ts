@@ -7,9 +7,9 @@ import type { Effort, GameTag, Genre, ModelChoice, Platform, PlanId, RunEvent } 
 import { AssetsService } from "../assets/assets.service.js";
 import type { RunImage } from "../attachments/attachments.service.js";
 import { prepareRunImages } from "../attachments/store.js";
-import { creditsForUsd, planModels, toTenths } from "../credits/credits.js";
+import { cappedCharge, creditsForUsd, fromTenths, planModels, runLimitUsd, toTenths } from "../credits/credits.js";
 import { CreditsService, type CreditHold } from "../credits/credits.service.js";
-import { LedgerService, TX_OPTIONS } from "../credits/ledger.service.js";
+import { LedgerService, TX_OPTIONS, type Tx } from "../credits/ledger.service.js";
 import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { genreOf } from "../gallery/gallery.service.js";
@@ -26,7 +26,7 @@ import { questionsOf } from "../projects/questions.js";
 import { ProjectViews, toMessage, toVersion, WITH_AUTHOR } from "../projects/views.js";
 import { MODEL_FLAG, runAgent, sweep, type AgentResult } from "./agent.js";
 import { runFakeAgent } from "./fake-agent.js";
-import { KeyProxy } from "./key-proxy.js";
+import { KeyProxy, type RunLimit } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
 import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
 
@@ -77,6 +77,8 @@ export const FAILED_TEXT = {
   dirty: "Your game's files couldn't be put back in order after the last build, so nothing was built. Nothing was charged. Try again in a minute.",
   /** The Anthropic account is out of money (spend-guard.ts): every running build stops. */
   paused: PAUSED_LINE,
+  /** The run reached its credit limit (key-proxy.ts `maxUsd`): stopped, the game unchanged, the work it did charged. */
+  limit: "This run reached its credit limit, so I stopped it. Your game is unchanged; the work it did was charged. Try a smaller step, or add credits.",
 };
 
 /** A Stop that landed after the agent had finished but before the version was saved: no charge. */
@@ -306,7 +308,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     // AGENT_AUTH=api: a token for this run only; the key proxy adds our key (key-proxy.ts).
     // TypePlay's own change (`admin run`) reworks a whole game: twice the time (the runner gives its job the same).
     const timeoutMin = config.runTimeoutMin * (run.maintenance ? 2 : 1);
-    const token = this.keyProxy.enabled ? this.keyProxy.issue(`run ${run.projectId}`, MODEL_FLAG[run.model], timeoutMin + 5) : null;
+    const token = this.keyProxy.enabled ? this.keyProxy.issue(`run ${run.projectId}`, MODEL_FLAG[run.model], timeoutMin + 5, await this.limitOf(run)) : null;
     const job = {
       dir,
       prompt: run.prompt,
@@ -356,6 +358,44 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       }
     }
     await this.fail(run, result, metered);
+  }
+
+  /**
+   * The run's dollar limit at the key proxy (security review 11-30, "Left" 1): credits.ts `runLimitUsd` from its hold and
+   * the payer's credits now, read again by the proxy before it refuses a call (credits bought, or another run of theirs
+   * ended, meanwhile). The hold itself never changes while a run goes (a change too big for Fast stops and offers the
+   * bigger AI as a new message; nothing switches AI mid-run), so the balance is the only thing to follow. At the limit
+   * the run is stopped like a Stop, and `fail` charges it (FAILED_TEXT.limit). TypePlay's own change: no limit.
+   */
+  private async limitOf(run: ActiveRun): Promise<RunLimit | undefined> {
+    const hold = run.hold;
+    if (run.maintenance || !hold) return undefined;
+    const read = async () => {
+      const user = await this.prisma.user.findUniqueOrThrow({ where: { id: run.userId } });
+      const { available } = await this.credits.balance(user);
+      const others = fromTenths(toTenths(this.credits.heldBy(run.userId)) - toTenths(hold.credits));
+      return runLimitUsd(hold.credits, available, others);
+    };
+    return {
+      maxUsd: await read(),
+      refresh: read,
+      onLimit: () => {
+        if (run.limited || run.cancelled || run.paused || run.timedOut) return;
+        run.limited = true;
+        run.handle?.kill();
+      },
+    };
+  }
+
+  /** A run's charge as written (credits.ts `cappedCharge`): never past its limit's share of the hold, nor past what the
+   * payer has now (inside the transaction, after the ledger lock). */
+  private async chargeOf(tx: Tx, run: ActiveRun, credits: number): Promise<number> {
+    return cappedCharge(credits, run.hold?.credits ?? null, await this.ledger.availableTenthsIn(tx, run.userId));
+  }
+
+  /** The charge's ledger row (none for 0 credits: a run capped at an empty balance). */
+  private async chargeIn(tx: Tx, run: ActiveRun, credits: number) {
+    if (credits > 0) await this.ledger.chargeIn(tx, run.userId, toTenths(credits), { messageId: run.messageId, note: `${run.kind} on ${run.model}` });
   }
 
   private async succeed(run: ActiveRun, result: AgentResult, metered: number | null) {
@@ -408,11 +448,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         // The user's row first (the ledger's one lock order), so the version, the message, the
         // project and the charge commit together and nothing else moves the credits meanwhile.
         await this.ledger.lock(tx, run.userId);
+        const charged = run.maintenance ? 0 : await this.chargeOf(tx, run, credits);
         // An answered build's label is the player's own words (the request and their answers), not the prompt the agent got.
         const version = await tx.version.create({ data: { projectId: run.projectId, n, label: run.label || run.prompt, buildId, commit, poster } });
         const message = await tx.message.update({
           where: { id: run.messageId },
-          data: { status: "done", text, credits, costUsd, meteredUsd: metered, versionN: n, suggestions: result.suggestions ?? [], finishedAt: new Date() },
+          data: { status: "done", text, credits: charged, costUsd, meteredUsd: metered, versionN: n, suggestions: result.suggestions ?? [], finishedAt: new Date() },
           include: WITH_AUTHOR,
         });
         // The kill switch's number (kept apart from the message: a deleted game's runs still count). Not TypePlay's own.
@@ -420,7 +461,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         // A rename while this run was going wins over the game agent's name.
         const now = await tx.project.findUniqueOrThrow({ where: { id: run.projectId }, select: { renamed: true } });
         await tx.project.update({ where: { id: run.projectId }, data: { currentVersion: n, orientation, platform, genre, pitch, ...(now.renamed ? {} : { name }) } });
-        if (!run.maintenance) await this.ledger.chargeIn(tx, run.userId, toTenths(credits), { messageId: run.messageId, note: `${run.kind} on ${run.model}` });
+        if (!run.maintenance) await this.chargeIn(tx, run, charged);
         return [message, version] as const;
       }, TX_OPTIONS);
     } catch (e) {
@@ -435,7 +476,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     run.hold?.release();
     this.registry.free();
     this.log.log(
-      `run ${run.projectId} done: v${n}, $${chargeUsd.toFixed(3)} charged (agent $${agentUsd.toFixed(3)}, metered ${metered === null ? "n/a" : "$" + metered.toFixed(3)}), ${credits} credits`,
+      `run ${run.projectId} done: v${n}, $${chargeUsd.toFixed(3)} charged (agent $${agentUsd.toFixed(3)}, metered ${metered === null ? "n/a" : "$" + metered.toFixed(3)}), ${Number(message.credits)} credits`,
     );
     await this.ended({
       userId: run.senderId,
@@ -468,20 +509,21 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       if (run.cancelled) throw new CancelledLate();
       // The user's row first (the ledger's one lock order), so the answer and its charge commit together.
       await this.ledger.lock(tx, run.userId);
+      const charged = await this.chargeOf(tx, run, credits);
       const m = await tx.message.update({
         where: { id: run.messageId },
-        data: { status: "done", text: result.playerMessage!.trim(), credits, costUsd: agentUsd, meteredUsd: metered, biggerModel: bigger, finishedAt: new Date() },
+        data: { status: "done", text: result.playerMessage!.trim(), credits: charged, costUsd: agentUsd, meteredUsd: metered, biggerModel: bigger, finishedAt: new Date() },
         include: WITH_AUTHOR,
       });
       if (m.plan === "free") await this.ledger.addFreeSpend(tx, aiSpentUsd(result, metered));
-      await this.ledger.chargeIn(tx, run.userId, toTenths(credits), { messageId: run.messageId, note: `${run.kind} on ${run.model}` });
+      await this.chargeIn(tx, run, charged);
       return m;
     }, TX_OPTIONS);
     this.registry.active.delete(run.projectId);
     run.hold?.release();
     this.registry.free();
     this.log.log(
-      `run ${run.projectId} too big for ${run.model}: stopped before the build, $${chargeUsd.toFixed(4)} charged (metered ${metered === null ? "n/a" : "$" + metered.toFixed(4)}), ${credits} credits`,
+      `run ${run.projectId} too big for ${run.model}: stopped before the build, $${chargeUsd.toFixed(4)} charged (metered ${metered === null ? "n/a" : "$" + metered.toFixed(4)}), ${Number(message.credits)} credits`,
     );
     await this.ended({
       userId: run.senderId,
@@ -524,13 +566,14 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       if (run.cancelled) throw new CancelledLate();
       // The user's row first (the ledger's one lock order), so the answer and its charge commit together.
       await this.ledger.lock(tx, run.userId);
+      const charged = await this.chargeOf(tx, run, credits);
       const m = await tx.message.update({
         where: { id: run.messageId },
-        data: { status: "done", text: asked.intro, questions, credits, costUsd: agentUsd, meteredUsd: metered, finishedAt: new Date() },
+        data: { status: "done", text: asked.intro, questions, credits: charged, costUsd: agentUsd, meteredUsd: metered, finishedAt: new Date() },
         include: WITH_AUTHOR,
       });
       if (m.plan === "free") await this.ledger.addFreeSpend(tx, aiSpentUsd(result, metered));
-      await this.ledger.chargeIn(tx, run.userId, toTenths(credits), { messageId: run.messageId, note: `${run.kind} on ${run.model}` });
+      await this.chargeIn(tx, run, charged);
       return m;
     }, TX_OPTIONS);
     if (run.kind === "new") {
@@ -541,7 +584,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     run.hold?.release();
     this.registry.free();
     this.log.log(
-      `run ${run.projectId} asked ${asked.questions.items.length} question(s) before the build: $${chargeUsd.toFixed(4)} charged (metered ${metered === null ? "n/a" : "$" + metered.toFixed(4)}), ${credits} credits`,
+      `run ${run.projectId} asked ${asked.questions.items.length} question(s) before the build: $${chargeUsd.toFixed(4)} charged (metered ${metered === null ? "n/a" : "$" + metered.toFixed(4)}), ${Number(message.credits)} credits`,
     );
     await this.ended({
       userId: run.senderId,
@@ -559,14 +602,21 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
-  /** Failed, refused, cancelled or timed out: nothing charged, the game back at its last version. */
+  /**
+   * Failed, refused, cancelled or timed out: nothing charged, the game back at its last version.
+   * Stopped at its credit limit (`run.limited`, and no Stop, pause or timeout first): the game is back at its last version
+   * too (the agent was cut mid-step, so nothing it half-built is kept), but the run is charged for the work it did, as an
+   * answer that built nothing is (stopTooBig; docs/pricing.md: a message pays for the work it did), capped by
+   * `chargeOf` at what the payer has. Free would otherwise let anyone spend up to the limit again and again for nothing.
+   */
   private async fail(run: ActiveRun, result: AgentResult, metered: number | null = null, why: keyof typeof FAILED_TEXT | null = null) {
     // Stopped by the server going down (a deploy): not the player's Stop. Left "running", so the next start marks it
     // interrupted, resets the folder and tells the player (onModuleInit); the database may be gone by now anyway.
     if (this.stopping) return;
     const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId } });
     if (why !== "dirty") await this.settleOrMark(run.projectId, project.currentVersion);
-    const refused = !!result.refused && !run.cancelled && !run.timedOut && !run.paused;
+    const limited = !why && !!run.limited && !run.cancelled && !run.timedOut && !run.paused;
+    const refused = !!result.refused && !run.cancelled && !run.timedOut && !run.paused && !limited;
     const text = why
       ? FAILED_TEXT[why]
       : run.paused
@@ -575,29 +625,45 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         ? FAILED_TEXT.cancelled
         : run.timedOut
           ? FAILED_TEXT.timedOut
+          : limited
+            ? FAILED_TEXT.limit
           : refused
             ? FAILED_TEXT.refused
             : project.currentVersion == null
               ? FAILED_TEXT.new
               : FAILED_TEXT.edit;
-    const message = await this.prisma.message.update({
-      where: { id: run.messageId },
-      data: {
-        status: refused ? "refused" : "failed",
-        text,
-        credits: 0,
-        costUsd: result.costUsd + sideUsd(result),
-        meteredUsd: metered,
-        finishedAt: new Date(),
-      },
-      include: WITH_AUTHOR,
-    });
+    const write = async (tx: Tx) => {
+      const credits = limited && !run.maintenance ? await this.chargeOf(tx, run, creditsForUsd(aiSpentUsd(result, metered))) : 0;
+      const m = await tx.message.update({
+        where: { id: run.messageId },
+        data: {
+          status: refused ? "refused" : "failed",
+          text,
+          credits,
+          costUsd: result.costUsd + sideUsd(result),
+          meteredUsd: metered,
+          finishedAt: new Date(),
+        },
+        include: WITH_AUTHOR,
+      });
+      await this.chargeIn(tx, run, credits);
+      return m;
+    };
+    // A charge commits with its answer, the user's row locked first (the ledger's one lock order).
+    const message = limited
+      ? await this.prisma.$transaction(async (tx) => {
+          await this.ledger.lock(tx, run.userId);
+          return write(tx);
+        }, TX_OPTIONS)
+      : await write(this.prisma);
     // Failed runs count towards the Free kill switch too (the AI was paid for): a Stop's or a timeout's metered calls included.
     if (message.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, aiSpentUsd(result, metered)).catch((e) => this.log.error(`free spend ${run.projectId}: ${e}`));
     this.registry.active.delete(run.projectId);
     run.hold?.release();
     this.registry.free();
-    this.log.log(`run ${run.projectId} ${why ?? (run.paused ? "paused (out of API money)" : run.cancelled ? "cancelled" : refused ? "refused" : "failed")}`);
+    this.log.log(
+      `run ${run.projectId} ${why ?? (run.paused ? "paused (out of API money)" : run.cancelled ? "cancelled" : limited ? `stopped at its credit limit, ${Number(message.credits)} credits charged` : refused ? "refused" : "failed")}`,
+    );
     await this.ended({
       userId: run.senderId,
       projectId: run.projectId,
