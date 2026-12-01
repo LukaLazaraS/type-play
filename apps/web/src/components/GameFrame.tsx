@@ -27,6 +27,20 @@ export const playUrl = (slug: string, auto = false, quiet = false, tune?: string
 
 const gamesOrigin = new URL(site.gamesOrigin).origin;
 
+/**
+ * What a game may do in its frame (security review 10-20): everything a game needs, but never navigate this page (no
+ * `allow-top-navigation*`), so a published game's own code (Godot's JavaScriptBridge) can't send the share page to
+ * another site. `allow-same-origin` keeps the frame its own origin, the games origin (typeplay.dev; :3001 here), which
+ * Godot needs for its saves (IndexedDB) and play.html for its messages; it is safe because that origin is never the
+ * site's: the frame stays cross-origin and can't reach typeplay.app's page, cookies or storage. A link out (the Free
+ * mark's typeplay.app, a game's own link) opens a new tab, which leaves the sandbox. Full screen and autoplay come from
+ * `allow` below; pointer lock, orientation lock, downloads, forms and dialogs from here. Every game on the site runs in
+ * this one frame (the share page, /explore's top game, the app, the launcher, the demo), so none needs more.
+ * `scripts/frame-sandbox-test.mjs` reads this line.
+ */
+export const GAME_SANDBOX =
+  "allow-scripts allow-same-origin allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-downloads allow-forms allow-modals allow-orientation-lock";
+
 // Phones and tablets: no hover, a finger for a pointer. Play opens them full screen.
 const TOUCH = "(hover: none) and (pointer: coarse)";
 const PORTRAIT = "(orientation: portrait)";
@@ -418,6 +432,7 @@ export function GameFrame({
             src={playUrl(slug, mode === "auto", quiet, tune)}
             title={`${name}, playable`}
             allow="autoplay; fullscreen"
+            sandbox={GAME_SANDBOX}
           />
         )}
       </div>

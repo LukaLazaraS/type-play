@@ -257,6 +257,18 @@ export async function galleryPart({ browser, base, apiBase, email, check, shot, 
     };
     const before = await plays(g1);
     check("the share page's game started: one play sent (204)", (await playOnce()) === 204);
+    // The game's own code can't send the share page elsewhere (GameFrame's sandbox; frame-sandbox-test.mjs tries every way).
+    const shareUrl = v.url();
+    await v.frames().find((f) => f.url().includes("/play.html"))?.evaluate((away) => {
+      document.addEventListener("pointerdown", () => { try { top.location = away; } catch (e) {} }, { once: true, capture: true });
+    }, `${base}/explore?phished=1`);
+    await v.locator(".gameframe__frame").click();
+    await v.waitForTimeout(1000);
+    check(
+      "a game that tries to move the share page after a tap: the page stays (sandbox without top navigation)",
+      v.url() === shareUrl && !/allow-top-navigation/.test((await v.locator(".gameframe__frame").getAttribute("sandbox")) ?? "allow-top-navigation"),
+      v.url(),
+    );
     await v.waitForTimeout(500);
     check("the database counts it: one more play", (await plays(g1)) === before + 1);
     let second = 0;
