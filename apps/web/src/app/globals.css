@@ -1499,6 +1499,8 @@ q {
   color: var(--on-sky);
   display: flex;
   flex-direction: column;
+  /* As tall as the game and its caption, not the growing chat: no dark empty band under the game. */
+  align-self: start;
 }
 .demo__empty {
   aspect-ratio: 2 / 1;

@@ -70,9 +70,9 @@ export function Demo() {
         patch(agentId, { text: stages[s] + "…" });
       }
       await wait(900);
-      patch(agentId, { text: "Ready to play", stat: `took ${step.minutes} min on ${step.tier}` });
+      patch(agentId, { text: "Ready to play", stat: `took ${step.minutes.toFixed(1)} min on ${step.tier}` });
       setVersion(step);
-      await wait(step.kind === "new" ? 6500 : 5000);
+      await wait(step.holdMs ?? (step.kind === "new" ? 6500 : 5000));
     }
     add({ who: "agent", text: demoClosing });
     setRunning(false);
@@ -128,7 +128,7 @@ export function Demo() {
         )}
         <div className="demo__caption">
           <b>{version ? (version.kind === "new" ? "First build" : `After: ${version.text}`) : demoGame.name}</b>
-          <span className="figures">{version ? `${version.tier}, ${version.minutes} min` : "live, playable"}</span>
+          <span className="figures">{version ? `${version.tier}, ${version.minutes.toFixed(1)} min` : "live, playable"}</span>
         </div>
       </div>
     </div>

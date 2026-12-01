@@ -105,14 +105,8 @@ export default function Home() {
         </p>
         <Demo />
         <p className="lead lead--after">
-          The same {demoGame.noun} got {demoEdits.length} edits by chat in all, each a new version
-          that keeps the old one, so any change can be undone:{" "}
-          {demoEdits.map((e, i) => (
-            <span key={e}>
-              {i > 0 ? " " : ""}
-              <q>{e}</q>
-            </span>
-          ))}
+          Each of the {demoEdits.length} edits by chat made a new version of the {demoGame.noun} that
+          keeps the old one, so any change can be undone.
         </p>
       </section>
 

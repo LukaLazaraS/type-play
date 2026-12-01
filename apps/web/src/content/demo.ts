@@ -13,6 +13,8 @@ export type DemoStep = {
   id: string;
   /** Poster shown until the engine runs (web/public/games) */
   poster: string;
+  /** How long the version stays before the next message, when its change needs longer than the usual 5 s to show. */
+  holdMs?: number;
 };
 
 /** The demo's game: its name on the frame, and what the page calls it ("The same submarine shooter got 4 edits"). */
@@ -42,6 +44,8 @@ export const demoSteps: DemoStep[] = [
     minutes: 7.1,
     id: "bubble-sub-v2-sharks",
     poster: "/games/bubble-sub-v2-sharks.jpg",
+    // The first shark comes ~8.5 s after the game is ready (posters.mjs waits as long): hold until it is on screen.
+    holdMs: 12000,
   },
   {
     kind: "edit",
