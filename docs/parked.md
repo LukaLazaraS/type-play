@@ -101,7 +101,7 @@ Claude made each call below for now; Luka confirms or changes them in that revie
   Commits 135474c, 908defd, 90133db; validated (all five versions play, texts and minutes true to runs.jsonl, one fix round:
   the sharks step stays 12 s so a shark shows). **Not deployed: before the next `deploy.mjs site`, run `node deploy/deploy.mjs
   games`**, or the live demo cannot load the five `bubble-sub-*` builds. Left as is: the Fast edit's 17.8 min includes
-  waiting for other jobs' check browser (the AI tiles' ranges are beta medians, still true); the chat column grows
+  waiting for other jobs' check browser (the AI tiles' ranges are beta 1's p10 to p90, still true); the chat column grows
   taller than the game at desktop width, so the closing line falls below an 800 px fold.
 
 - **The legal texts for the open launch, built 11-30** (Luka's answers 11-27, HQ job `typeplay-open-launch-20261130`; live with
