@@ -43,7 +43,7 @@ const ais: { id: ModelChoice; name: string; text: string; figures: string[] }[] 
     text: "The cheapest, and the one on Free. Good for small changes; say exactly what you want. New games come out in two steps: a playable core first, then the rest.",
     figures: ["new game 10 to 25 min", "change 2 to 7 min", `about ${t.fastGame} credits a new game`],
   },
-  { id: "smart", name: "Smart", text: "The default for new games. The robot runner above is a Smart build.", figures: ["new game 8 to 30 min", `about ${t.smartGame} credits a new game`] },
+  { id: "smart", name: "Smart", text: "The default for new games. Night Runner above is a Smart build.", figures: ["new game 8 to 30 min", `about ${t.smartGame} credits a new game`] },
   {
     id: "best",
     name: "Best",
