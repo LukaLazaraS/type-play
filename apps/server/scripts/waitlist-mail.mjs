@@ -79,7 +79,7 @@ export function parseList(text) {
 
 function admin(args) {
   // The live database's admin CLI (src/admin-live.ts): only the root .env's live values.
-  return spawnSync("npm", ["run", "--silent", "admin:live", "-w", "@typeplay/server", "--", ...args], { cwd: root, encoding: "utf8", shell: process.platform === "win32" });
+  return spawnSync("npm", ["run", "--silent", "admin:live", "-w", "@typeplay/server", "--", ...args], { windowsHide: true, cwd: root, encoding: "utf8", shell: process.platform === "win32" });
 }
 
 const readPlan = () => {

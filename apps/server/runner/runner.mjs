@@ -217,7 +217,7 @@ function diskOf(uid, paths) {
   const roots = paths.filter((p) => existsSync(p));
   if (!FIND || !roots.length) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const p = spawn(FIND, [...roots, '-user', String(uid), '-printf', '%b\\n'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const p = spawn(FIND, [...roots, '-user', String(uid), '-printf', '%b\\n'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let total = 0, rest = '';
     const add = (l) => { if (l) total += Math.max((Number(l) || 0) * 512, 4096); };
     p.stdout.on('data', (d) => { const lines = (rest + d).split('\n'); rest = lines.pop(); lines.forEach(add); });
@@ -669,7 +669,7 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
     // prlimit (util-linux, in the image) caps the user's process count, then runs the step.
     // --core=0: a crashing Godot or browser leaves no core file (a dump the size of its memory) on the disk.
     const [cmd, args] = PRLIMIT ? [PRLIMIT, [`--nproc=${MAX_PROCS}`, '--core=0', '--', step.cmd, ...step.args]] : [step.cmd, step.args];
-    const child = spawn(cmd, args, {
+    const child = spawn(cmd, args, { windowsHide: true,
       cwd: step.cwd, env: jobEnv(slot, home, extraEnv, kind), uid, gid: uid, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     // Under memory pressure the kernel kills game work before the runner itself.

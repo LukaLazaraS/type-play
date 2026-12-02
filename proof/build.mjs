@@ -83,7 +83,7 @@ for await (const msg of query({
 }
 
 // Confirm the final state ourselves, independent of what the agent said.
-const check = spawnSync('node', [checkPath], { cwd: dir, encoding: 'utf8' });
+const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
 const checkOk = check.status === 0;
 
 const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };

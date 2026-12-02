@@ -39,7 +39,7 @@ if (!existsSync(join(project, 'project.godot'))) {
 }
 
 /** The commit the capture is of: the server takes the files only when the folder is still at it. */
-const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: project, encoding: 'utf8' }).stdout?.trim() || '';
+const commit = spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: project, encoding: 'utf8' }).stdout?.trim() || '';
 
 /** The game's 3D model files, as res:// paths (regular files only; no symlinks followed). */
 function modelPaths() {
@@ -86,7 +86,7 @@ function buildCopy(models) {
   writeFileSync(pg, withAutoload(readFileSync(pg, 'utf8')));
   const script = readFileSync(join(HERE, 'capture.gd'), 'utf8').replace('const MODELS: Array = []', `const MODELS: Array = ${JSON.stringify(models)}`);
   writeFileSync(join(src, 'tp_capture.gd'), script);
-  const r = spawnSync(GODOT, ['--headless', '--path', src, '--export-release', 'Web', join(web, 'index.html')], { encoding: 'utf8', timeout: 180_000 });
+  const r = spawnSync(GODOT, ['--headless', '--path', src, '--export-release', 'Web', join(web, 'index.html')], { windowsHide: true, encoding: 'utf8', timeout: 180_000 });
   if (!existsSync(join(web, 'index.pck'))) {
     const why = ((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).find((l) => /ERROR/.test(l)) ?? (r.error?.message || 'no pack');
     notes.push(`the copy could not be exported for the browser: ${why.trim().slice(0, 200)}`);

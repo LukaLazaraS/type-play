@@ -31,7 +31,7 @@ for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_UR
 
 const only = opt('only')?.split(',') ?? GENRES.slice(0, 3);
 const ways = opt('ways', 'none,3d,retro').split(',');
-const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
 
 function build(genre, way) {
   const id = `${genre}-${way}`;

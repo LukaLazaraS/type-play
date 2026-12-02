@@ -29,7 +29,7 @@ const ok = (c, what) => {
   console.log(`${c ? "  ok  " : "  FAIL"} ${what}`);
   if (!c) failures++;
 };
-const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { cwd, encoding: "utf8" });
+const sh = (cwd, cmd, ...args) => spawnSync(cmd, args, { windowsHide: true, cwd, encoding: "utf8" });
 
 /** A game folder as a build leaves it: a git repo with tuning.json and NOTES.md, the API's (uid 1000), 0700. */
 function game(name, tuning) {
@@ -57,7 +57,7 @@ game("tune2", join(T, "secret.txt"));
 mkdirSync(join(DATA, "projects", "empty"), { recursive: true });
 
 const env = { PATH: process.env.PATH, DATA_DIR: DATA, RUNNER_SOCKET: SOCKET, RUNNER_HOMES: HOMES, AGENT_SCRIPT: agentScript, RUNNER_SLOTS: "2", API_UID: "1000", API_GID: "1000", GODOT_TEMPLATES: T };
-const runner = spawn(process.execPath, [runnerPath], { env, stdio: ["ignore", "pipe", "pipe"] });
+const runner = spawn(process.execPath, [runnerPath], { windowsHide: true, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 runner.stdout.on("data", (d) => (log += d));
 runner.stderr.on("data", (d) => (log += d));

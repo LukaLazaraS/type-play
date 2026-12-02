@@ -153,7 +153,7 @@ async function fakeWork(job: AgentJob) {
     setPlatform(job.dir, "fill"); // as the agent does when asked to make a game fit other screens too
   }
   const from = fromGame(job);
-  if (from) execFileSync("tar", ["-x", "-f", "-"], { cwd: job.dir, input: execFileSync("git", ["-C", from, "archive", "--format=tar", "HEAD"], { maxBuffer: 256 * 1024 * 1024 }) });
+  if (from) execFileSync("tar", ["-x", "-f", "-"], { windowsHide: true, cwd: job.dir, input: execFileSync("git", ["-C", from, "archive", "--format=tar", "HEAD"], { windowsHide: true, maxBuffer: 256 * 1024 * 1024 }) });
   appendFileSync(join(job.dir, "FAKE.md"), `- ${job.kind}: ${job.prompt}\n`);
   if (job.answered) appendFileSync(join(job.dir, "FAKE.md"), `- answered${job.sized ? " sized" : ""}\n`);
   if (job.imagesDir) appendFileSync(join(job.dir, "FAKE.md"), picturesLine(job.imagesDir));

@@ -84,7 +84,7 @@ const unit = `tpm-${label}`;
 const scope = spawn('systemd-run', ['--user', '--scope', '--quiet', `--unit=${unit}`, '-p', 'Delegate=yes',
   '-p', `MemoryMax=${poolMem}`, '-p', 'MemorySwapMax=0', '-p', `CPUQuota=${poolCpu}%`, '-p', 'TasksMax=4096',
   '--', 'nice', '-n', '10', process.execPath, join(dirname(fileURLToPath(import.meta.url)), 'pool.mjs'), join(out, 'config.json')],
-{ stdio: ['ignore', 'inherit', 'inherit'] });
+{ windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
 let scopeDone = false;
 scope.on('close', () => { scopeDone = true; });
 
@@ -204,5 +204,5 @@ if (waits.length) {
 }
 writeFileSync(join(out, 'summary.txt'), lines.join('\n') + '\n');
 console.log(lines.join('\n'));
-spawnSync('systemctl', ['--user', 'reset-failed', `${unit}.scope`], { stdio: 'ignore' });
+spawnSync('systemctl', ['--user', 'reset-failed', `${unit}.scope`], { windowsHide: true, stdio: 'ignore' });
 rmSync(work, { recursive: true, force: true });

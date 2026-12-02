@@ -62,7 +62,7 @@ const get = async (path) => {
   const res = await fetch(API + path, { headers: { Authorization: `Bearer ${USER}` } });
   return { status: res.status, type: res.headers.get("content-type"), buf: Buffer.from(await res.arrayBuffer()) };
 };
-const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 const child = spawn(process.execPath, ["dist/main.js"], {
   cwd: here,
   env: { ...process.env, ...tool, PORT: String(PORT), DEV_AUTH: "1", AGENT_FAKE: "1", ANDROID_EXPORT: "1", ANDROID_FAKE: "", ANDROID_KEY_MASTER: randomBytes(32).toString("hex"), BILLING_JOBS: "0" },

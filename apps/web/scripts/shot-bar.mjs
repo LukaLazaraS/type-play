@@ -359,15 +359,15 @@ async function sheets(browser, dir, label) {
 // ---- The site --------------------------------------------------------------------------------------------------------
 /** apps/web at a commit, exported once to data/shots/base-<sha> (the same place shot-compare.mjs keeps it). */
 function exportBase(ref) {
-  const sha = execFileSync("git", ["rev-parse", "--short=7", ref], { cwd: root, encoding: "utf8" }).trim();
+  const sha = execFileSync("git", ["rev-parse", "--short=7", ref], { windowsHide: true, cwd: root, encoding: "utf8" }).trim();
   const dir = join(root, "data/shots", `base-${sha}`);
   const web = join(dir, "apps/web");
   if (!existsSync(join(web, "package.json"))) {
     mkdirSync(dir, { recursive: true });
     const tarFile = join(dir, "web.tar");
-    execFileSync("git", ["archive", "--format=tar", "-o", tarFile, sha, "apps/web"], { cwd: root });
+    execFileSync("git", ["archive", "--format=tar", "-o", tarFile, sha, "apps/web"], { windowsHide: true, cwd: root });
     const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-    execFileSync(tar, ["-xf", tarFile, "-C", dir]);
+    execFileSync(tar, ["-xf", tarFile, "-C", dir], { windowsHide: true });
     rmSync(tarFile);
   }
   return { sha, web };

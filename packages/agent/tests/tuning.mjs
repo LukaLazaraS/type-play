@@ -101,7 +101,7 @@ assert.deepEqual(parseTuning(JSON.stringify({ g: { ...good.gravity, label: 'Гр
 // The save in a real folder: written, committed; a symlinked tuning.json is refused.
 {
   const dir = mkdtempSync(join(tmpdir(), 'tuning-test-'));
-  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir, encoding: 'utf8' });
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { windowsHide: true, cwd: dir, encoding: 'utf8' });
   try {
     writeFileSync(join(dir, 'tuning.json'), text);
     writeFileSync(join(dir, 'NOTES.md'), '# Fox Run\n');
@@ -118,11 +118,11 @@ assert.deepEqual(parseTuning(JSON.stringify({ g: { ...good.gravity, label: 'Гр
     assert.equal(git('status', '--porcelain').stdout.trim(), '', 'nothing left uncommitted');
     assert.equal(applyInFolder(dir, { gravity: 3000 }).changed, false, 'the same number again: no commit');
     // The CLI prints its one line.
-    const cli = spawnSync(process.execPath, [join(HERE, '..', 'tools', 'tuning.mjs'), 'apply', '--values', '{"jump":1.5}'], { cwd: dir, encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [join(HERE, '..', 'tools', 'tuning.mjs'), 'apply', '--values', '{"jump":1.5}'], { windowsHide: true, cwd: dir, encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stdout + cli.stderr);
     const line = JSON.parse(cli.stdout.trim().replace(/^@@tune /, ''));
     assert.equal(line.label, 'Tuned: Jump power 1.5 (was 1)');
-    const badCli = spawnSync(process.execPath, [join(HERE, '..', 'tools', 'tuning.mjs'), 'apply', '--values', '{"nope":1}'], { cwd: dir, encoding: 'utf8' });
+    const badCli = spawnSync(process.execPath, [join(HERE, '..', 'tools', 'tuning.mjs'), 'apply', '--values', '{"nope":1}'], { windowsHide: true, cwd: dir, encoding: 'utf8' });
     assert.equal(badCli.status, 1);
     // A symlink where tuning.json should be: refused (the agent controls the folder).
     rmSync(join(dir, 'tuning.json'));

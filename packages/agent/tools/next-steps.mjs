@@ -17,7 +17,7 @@ export const MAX_LENGTH = 48;
 
 /** The player's requests so far, oldest first, from the game folder's commits ("edit: add coins"). */
 export function requestsOf(dir) {
-  const log = spawnSync('git', ['log', '--format=%s', '-n', '60'], { cwd: dir, encoding: 'utf8' });
+  const log = spawnSync('git', ['log', '--format=%s', '-n', '60'], { windowsHide: true, cwd: dir, encoding: 'utf8' });
   if (log.status !== 0) return [];
   const asks = [];
   for (const line of log.stdout.split('\n').reverse()) {

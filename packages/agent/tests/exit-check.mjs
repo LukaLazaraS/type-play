@@ -179,7 +179,7 @@ func _on_init(_status) -> void:
     const r3 = cleanExit(GODOT, looks, { frames: 10 });
     assert.deepEqual(r3.problems, [], `a look added and never baked closes cleanly (exit ${r3.status})`);
     // The command the Android export runs (apps/server/runner): exit 1 with ERROR: lines, or 0.
-    const cli = (dir) => spawnSync(process.execPath, [join(HERE, '..', 'tools', 'exit-check.mjs'), '--godot', GODOT, '--frames', '10', dir], { encoding: 'utf8', timeout: 120_000 });
+    const cli = (dir) => spawnSync(process.execPath, [join(HERE, '..', 'tools', 'exit-check.mjs'), '--godot', GODOT, '--frames', '10', dir], { windowsHide: true, encoding: 'utf8', timeout: 120_000 });
     const c1 = cli(crashing);
     assert.equal(c1.status, 1, c1.stdout);
     assert.match(c1.stdout, /^EXIT-CHECK: FAIL/m);

@@ -74,7 +74,7 @@ const t0 = Date.now();
 const log = (...a) => console.log(`[${String(Math.round((Date.now() - t0) / 1000)).padStart(4)} s]`, ...a);
 
 // ---- The two copies of the site -------------------------------------------------------------------------------------
-const sha = execFileSync("git", ["rev-parse", "--short=7", opts.base], { cwd: root, encoding: "utf8" }).trim();
+const sha = execFileSync("git", ["rev-parse", "--short=7", opts.base], { windowsHide: true, cwd: root, encoding: "utf8" }).trim();
 /** apps/web at the base commit, exported once (its .next cache stays for the next run). */
 function exportBase() {
   const dir = join(root, "data/shots", `base-${sha}`);
@@ -82,10 +82,10 @@ function exportBase() {
   if (existsSync(join(web, "package.json"))) return web;
   mkdirSync(dir, { recursive: true });
   const tarFile = join(dir, "web.tar");
-  execFileSync("git", ["archive", "--format=tar", "-o", tarFile, sha, "apps/web"], { cwd: root });
+  execFileSync("git", ["archive", "--format=tar", "-o", tarFile, sha, "apps/web"], { windowsHide: true, cwd: root });
   // Windows' own tar: Git Bash's GNU tar reads "C:" as a remote host.
   const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  execFileSync(tar, ["-xf", tarFile, "-C", dir]);
+  execFileSync(tar, ["-xf", tarFile, "-C", dir], { windowsHide: true });
   rmSync(tarFile);
   return web;
 }

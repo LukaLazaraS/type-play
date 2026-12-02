@@ -19,7 +19,7 @@ const timeoutMin = Number(opt('timeout', 60));
 if (!game || !prompt) { console.error('need --game and --prompt'); process.exit(2); }
 if (existsSync(join(AGENT, 'output', game))) { console.error(`${game} exists`); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
-const killTree = (pid) => (process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }) : spawnSync('pkill', ['-P', String(pid)]));
+const killTree = (pid) => (process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }) : spawnSync('pkill', ['-P', String(pid)], { windowsHide: true }));
 
 const logFile = join(OUT, `${game}.build.log`);
 writeFileSync(logFile, '');
@@ -52,6 +52,6 @@ const r = summary.record;
 console.log(`[${game}] ${r?.ok ? 'OK' : 'FAILED'} ${model} ${effort} | classified ${classified} steps ${r?.steps} | ${r?.minutes} min | $${r?.costUsd} (charge $${r?.chargeUsd}, +msg $${r?.messageCostUsd}) = ${summary.credits} credits | first file at ${summary.firstWriteSeconds}s | `
   + (r?.attempts || []).map((a) => `${a.step || 'single'}: ${a.minutes}m $${a.costUsd} ${a.turns}t ${a.ok ? 'ok' : a.agentStatus}`).join(' ; '));
 if (existsSync(join(AGENT, 'output', game, 'project.godot'))) {
-  const b = spawnSync(process.execPath, [join(HERE, 'edit-eval.mjs'), '--copy', game, '--baseline'], { cwd: AGENT, encoding: 'utf8' });
+  const b = spawnSync(process.execPath, [join(HERE, 'edit-eval.mjs'), '--copy', game, '--baseline'], { windowsHide: true, cwd: AGENT, encoding: 'utf8' });
   console.log((b.stdout || b.stderr || '').trim().split('\n').slice(-2).join('\n'));
 }

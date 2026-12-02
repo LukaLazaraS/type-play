@@ -94,19 +94,19 @@ const sshArgs = (ip) => ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "StrictHos
   "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`, "-o", "ConnectTimeout=10", `root@${ip}`];
 
 function ssh(ip, command, { quiet = false } = {}) {
-  const r = spawnSync("ssh", [...sshArgs(ip), command], { stdio: quiet ? "pipe" : "inherit", encoding: "utf8" });
+  const r = spawnSync("ssh", [...sshArgs(ip), command], { windowsHide: true, stdio: quiet ? "pipe" : "inherit", encoding: "utf8" });
   if (r.status !== 0 && !quiet) throw new Error(`ssh failed (${r.status}): ${command}`);
   return r;
 }
 
 /** One command on the server with `input` on its stdin (secrets: never on the command line, never printed). */
 function sshInput(ip, command, input) {
-  const r = spawnSync("ssh", [...sshArgs(ip), command], { input, stdio: ["pipe", "inherit", "inherit"] });
+  const r = spawnSync("ssh", [...sshArgs(ip), command], { windowsHide: true, input, stdio: ["pipe", "inherit", "inherit"] });
   if (r.status !== 0) throw new Error(`ssh failed (${r.status}): ${command}`);
 }
 
 function run(cmd, args, opts = {}) {
-  const r = spawnSync(cmd, args, { stdio: "inherit", ...opts });
+  const r = spawnSync(cmd, args, { windowsHide: true, stdio: "inherit", ...opts });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} failed (${r.status ?? r.error})`);
 }
 
@@ -171,7 +171,7 @@ async function server(keyId, firewallId, spec = SERVER) {
       labels: { project: "typeplay", role: spec.role },
       public_net: { enable_ipv4: true, enable_ipv6: true },
     })).server;
-    spawnSync("ssh-keygen", ["-R", s.public_net.ipv4.ip, "-f", KNOWN_HOSTS], { stdio: "ignore" });
+    spawnSync("ssh-keygen", ["-R", s.public_net.ipv4.ip, "-f", KNOWN_HOSTS], { windowsHide: true, stdio: "ignore" });
   }
   while (s.status !== "running") {
     await sleep(3000);
@@ -577,9 +577,9 @@ async function apiAssets() {
   writeFileSync(listFile, list.join("\n") + "\n");
   log(`uploading to ${ip}:${API_DIR}/assets in one stream (~${Math.ceil(bytes / 2.5e6 / 60)} min at 20 Mbit/s)`);
   await new Promise((resolve, reject) => {
-    const tar = spawn("tar", ["-cf", "-", "-T", listFile], { cwd: library, stdio: ["ignore", "pipe", "inherit"] });
+    const tar = spawn("tar", ["-cf", "-", "-T", listFile], { windowsHide: true, cwd: library, stdio: ["ignore", "pipe", "inherit"] });
     const remote = spawn("ssh", [...sshArgs(ip), `mkdir -p ${API_DIR}/assets && tar -xf - -C ${API_DIR}/assets && chmod -R a+rX ${API_DIR}/assets`],
-      { stdio: ["pipe", "inherit", "inherit"] });
+      { windowsHide: true, stdio: ["pipe", "inherit", "inherit"] });
     tar.stdout.pipe(remote.stdin);
     let left = 2;
     const done = (name) => (code) => (code !== 0 ? reject(new Error(`${name} failed (${code})`)) : --left === 0 && resolve());
@@ -621,11 +621,11 @@ const commands = {
   site,
   status,
   games: () => run("node", ["scripts/publish.mjs", ...rest], { cwd: join(repo, "apps", "games") }),
-  ssh: async () => spawnSync("ssh", [...sshArgs(await serverIp()), ...rest], { stdio: "inherit" }),
+  ssh: async () => spawnSync("ssh", [...sshArgs(await serverIp()), ...rest], { windowsHide: true, stdio: "inherit" }),
   "api-setup": apiSetup,
   "api-assets": apiAssets,
   api,
-  "api-ssh": async () => spawnSync("ssh", [...sshArgs(await serverIp(API_SERVER)), ...rest], { stdio: "inherit" }),
+  "api-ssh": async () => spawnSync("ssh", [...sshArgs(await serverIp(API_SERVER)), ...rest], { windowsHide: true, stdio: "inherit" }),
   "android-key": androidKey,
   "vapid-key": vapidKey,
   "hq-heartbeat": hqHeartbeat,

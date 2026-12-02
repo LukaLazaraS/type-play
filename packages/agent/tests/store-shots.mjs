@@ -256,7 +256,7 @@ else if (!game) console.log('store-shots: browser run skipped (no web export und
 else {
   limitThisProcess(); // the tool and its hidden browser inherit the core limit and low priority
   const tmp = mkdtempSync(join(tmpdir(), 'tp-store-test-'));
-  const runTool = (extra) => spawnSync(process.execPath, [TOOL, ...extra], { encoding: 'utf8', timeout: 200_000 });
+  const runTool = (extra) => spawnSync(process.execPath, [TOOL, ...extra], { windowsHide: true, encoding: 'utf8', timeout: 200_000 });
   const lineOf = (r) => { const lines = r.stdout.split('\n').filter(Boolean); return { lines, json: lines.length === 1 && lines[0].startsWith('@@store ') ? JSON.parse(lines[0].slice(8)) : null }; };
   try {
     // A folder with no index.html: exit 1 and the JSON error, at once.

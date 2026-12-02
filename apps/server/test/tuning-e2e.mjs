@@ -53,7 +53,7 @@ const ok = (cond, what) => {
   return cond;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 
@@ -96,7 +96,7 @@ async function settled(token, id) {
 const balance = async (token) => (await api(token, "GET", "/me")).body.credits.available;
 const ledgerRows = async (userId) => Number((await db.query(`SELECT count(*)::int AS n FROM "CreditEntry" WHERE "userId" = $1`, [userId])).rows[0].n);
 const freeSpend = async () => (await db.query(`SELECT coalesce(sum("usd"), 0)::float AS usd FROM "FreeSpend"`).catch(() => ({ rows: [{ usd: null }] }))).rows[0].usd;
-const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8" }).stdout.trim();
+const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { windowsHide: true, encoding: "utf8" }).stdout.trim();
 const valueIn = (t, name) => t.tunables.find((x) => x.name === name)?.value;
 
 let child = null;
@@ -302,7 +302,7 @@ try {
   ok((await balance(O)) === before.credits && (await ledgerRows(ownerId)) === before.ledger, `at version ${n0 + 2}: credits and ledger as at the start`);
 
   console.log("the clean-exit test on the tuned game (lib/tuning.gd: static vars, no lambdas)");
-  const exit = spawnSync(process.execPath, [join(root, "packages/agent/tools/exit-check.mjs"), "--godot", GODOT, dir], { encoding: "utf8", timeout: 180_000 });
+  const exit = spawnSync(process.execPath, [join(root, "packages/agent/tools/exit-check.mjs"), "--godot", GODOT, dir], { windowsHide: true, encoding: "utf8", timeout: 180_000 });
   ok(exit.status === 0 && /EXIT-CHECK: OK/.test(exit.stdout), `exit-check.mjs: ${exit.stdout.trim().split(/\r?\n/)[0]}`);
 
   if (ANDROID) {
@@ -326,9 +326,9 @@ try {
       (await import("node:fs")).writeFileSync(apk, Buffer.from(await res.arrayBuffer()));
       // Windows' own tar (bsdtar) reads a zip; Git's GNU tar, often first in PATH, doesn't.
       const tar = process.platform === "win32" ? join(process.env.SystemRoot || "C:/Windows", "System32", "tar.exe") : "bsdtar";
-      const list = spawnSync(tar, ["-tf", apk], { encoding: "utf8" }).stdout.split(/\r?\n/);
+      const list = spawnSync(tar, ["-tf", apk], { windowsHide: true, encoding: "utf8" }).stdout.split(/\r?\n/);
       const entry = list.find((f) => /(^|\/)tuning\.json$/.test(f));
-      const text = entry ? spawnSync(tar, ["-xOf", apk, entry], { encoding: "utf8" }).stdout : "";
+      const text = entry ? spawnSync(tar, ["-xOf", apk, entry], { windowsHide: true, encoding: "utf8" }).stdout : "";
       ok(!!entry && /"value": 3300/.test(text), `the APK holds ${entry} with "value": 3300 (${apk})`);
     }
   }

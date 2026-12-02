@@ -31,9 +31,9 @@ if (!copy || !id || (!baseline && !prompt)) { console.error('need --copy, --id, 
 const dir = join(AGENT, 'output', copy);
 if (!existsSync(join(dir, '.git'))) { console.error('no game ' + dir); process.exit(2); }
 for (const d of ['runs', 'before', 'after', 'checks']) mkdirSync(join(OUT, d), { recursive: true });
-const sh = (cmd, a, cwd = dir) => spawnSync(cmd, a, { cwd, encoding: 'utf8' });
+const sh = (cmd, a, cwd = dir) => spawnSync(cmd, a, { windowsHide: true, cwd, encoding: 'utf8' });
 const git = (...a) => sh('git', a).stdout.trim();
-const killTree = (pid) => (process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }) : spawnSync('pkill', ['-P', String(pid)]));
+const killTree = (pid) => (process.platform === 'win32' ? spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }) : spawnSync('pkill', ['-P', String(pid)], { windowsHide: true }));
 
 function runLogged(cmd, a, cwd, outFile, timeoutMs) {
   return new Promise((resolve) => {

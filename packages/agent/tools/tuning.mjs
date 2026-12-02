@@ -206,7 +206,7 @@ export function applyInFolder(dir, values) {
   const notes = readPlain(dir, 'NOTES.md', 256 * 1024);
   writePlain(dir, 'NOTES.md', updateNotes(notes ?? '', r.tunables));
   const label = tuneLabel(r.changes);
-  const git = (...a) => spawnSync('git', ['-c', 'user.name=game-agent', '-c', 'user.email=agent@local', ...a], { cwd: dir, encoding: 'utf8' });
+  const git = (...a) => spawnSync('git', ['-c', 'user.name=game-agent', '-c', 'user.email=agent@local', ...a], { windowsHide: true, cwd: dir, encoding: 'utf8' });
   const add = git('add', '--', TUNING_FILE, 'NOTES.md');
   if (add.status !== 0) return { ok: false, errors: [`git add failed: ${(add.stderr || '').trim().slice(0, 300)}`] };
   const commit = git('commit', '-q', '-m', label);

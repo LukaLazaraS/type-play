@@ -14,7 +14,7 @@ const starts = all.map((m, i) => (m.type === 'system' && m.subtype === 'init' ? 
 const n = Number(sessArg) - 1;
 const msgs = all.slice(starts[n], starts[n + 1] ?? all.length);
 const norm = (p) => relative(dir, resolve(dir, String(p || ''))).replaceAll('\\', '/');
-const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20 }).stdout || '';
+const git = (...a) => spawnSync('git', a, { windowsHide: true, cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20 }).stdout || '';
 const files = git('ls-tree', '-r', '--name-only', baseRef).split('\n').filter(Boolean);
 const before = new Set(files);
 const projectChars = files.filter((f) => /\.gd$/.test(f) && !f.startsWith('test/')).reduce((s, f) => s + git('show', `${baseRef}:${f}`).length, 0);

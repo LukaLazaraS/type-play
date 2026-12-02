@@ -13,7 +13,7 @@ import { join } from "node:path";
 const API_PORT = Number(process.argv[2] ?? 3002);
 const PATH = "/webhooks/paddle";
 const LOCAL = join(process.env.LOCALAPPDATA ?? "", "TypePlay", "cloudflared", "cloudflared.exe");
-const CLOUDFLARED = spawnSync("cloudflared", ["--version"], { stdio: "ignore" }).status === 0 ? "cloudflared" : LOCAL;
+const CLOUDFLARED = spawnSync("cloudflared", ["--version"], { windowsHide: true, stdio: "ignore" }).status === 0 ? "cloudflared" : LOCAL;
 if (CLOUDFLARED === LOCAL && !existsSync(LOCAL)) {
   console.error(`cloudflared not found: put it on the PATH or at ${LOCAL}`);
   process.exit(1);

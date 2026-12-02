@@ -999,11 +999,11 @@ async function main() {
   stub.state.fail.down = false;
   await sleep(10_500);
   ok((await caught(async () => p2.require())) === null && p2.ready === true, "once Paddle answers again, the next billing call gets through (recheck after 10 s)");
-  const keyEnv = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log('started') }).catch(e => { console.error(e.message); process.exit(1) })"], { cwd: here, encoding: "utf8", env: { ...process.env, PADDLE_ENV: "live" } });
+  const keyEnv = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log('started') }).catch(e => { console.error(e.message); process.exit(1) })"], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, PADDLE_ENV: "live" } });
   ok(keyEnv.status === 1 && /sandbox key but PADDLE_ENV is live/.test(keyEnv.stderr), "a sandbox key with PADDLE_ENV=live: refused");
-  const prodUrl = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log('started') }).catch(e => { console.error(e.message); process.exit(1) })"], { cwd: here, encoding: "utf8", env: { ...process.env, NODE_ENV: "production" } });
+  const prodUrl = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log('started') }).catch(e => { console.error(e.message); process.exit(1) })"], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, NODE_ENV: "production" } });
   ok(prodUrl.status === 1 && /PADDLE_API_URL is for tests only/.test(prodUrl.stderr), "PADDLE_API_URL in production: refused");
-  const off = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log(m.paddleMode()) })"], { cwd: here, encoding: "utf8", env: { ...process.env, PADDLE_ENV: "", PADDLE_API_KEY: "" } });
+  const off = spawnSync(process.execPath, ["-e", "import('./dist/env.js').then(m => { m.assertPaddleConfig(); console.log(m.paddleMode()) })"], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, PADDLE_ENV: "", PADDLE_API_KEY: "" } });
   ok(off.status === 0 && off.stdout.trim() === "off", "no key: mode off");
 }
 

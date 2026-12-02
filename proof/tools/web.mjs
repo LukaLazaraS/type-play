@@ -41,7 +41,7 @@ export async function openPage(url, { width = 1152, height = 648 } = {}) {
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
     '--no-first-run', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
     `--window-size=${width},${height}`, '--autoplay-policy=no-user-gesture-required', 'about:blank',
-  ], { stdio: 'ignore' });
+  ], { windowsHide: true, stdio: 'ignore' });
 
   let target;
   for (let i = 0; i < 75 && !target; i++) {

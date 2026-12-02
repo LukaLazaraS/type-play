@@ -19,14 +19,14 @@ const [copy, probe] = own;
 const at = own.includes('--at') ? own[own.indexOf('--at') + 1] : null;
 if (!copy || !probe) { console.error('usage: probe.mjs <game copy> <probe.gd> [--at <commit>] [-- args]'); process.exit(2); }
 let game = join(AGENT, 'output', copy);
-const cpu = (cmd, a, extra = {}) => spawnSync(process.execPath, [join(AGENT, 'tools', 'cpu.mjs'), cmd, ...a], { encoding: 'utf8', ...extra });
+const cpu = (cmd, a, extra = {}) => spawnSync(process.execPath, [join(AGENT, 'tools', 'cpu.mjs'), cmd, ...a], { windowsHide: true, encoding: 'utf8', ...extra });
 if (at) {
   const out = join(AGENT, 'output', '_edit-eval', 'work', `${copy}@${at}`);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const archive = spawnSync('git', ['-C', game, 'archive', '--format=tar', at], { maxBuffer: 1 << 30 });
+  const archive = spawnSync('git', ['-C', game, 'archive', '--format=tar', at], { windowsHide: true, maxBuffer: 1 << 30 });
   if (archive.status !== 0) { console.error(String(archive.stderr)); process.exit(1); }
-  const untar = spawnSync('tar', ['-x'], { cwd: out, input: archive.stdout, maxBuffer: 1 << 30 }); // cwd, not -C: GNU tar reads "C:\…" as a host
+  const untar = spawnSync('tar', ['-x'], { windowsHide: true, cwd: out, input: archive.stdout, maxBuffer: 1 << 30 }); // cwd, not -C: GNU tar reads "C:\…" as a host
   if (untar.status !== 0) { console.error(String(untar.stderr)); process.exit(1); }
   cpu(GODOT, ['--headless', '--path', out, '--import'], { stdio: 'ignore' });
   game = out;

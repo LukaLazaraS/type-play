@@ -94,11 +94,11 @@ async function runJob(job) {
   let agent = null;
   if (cfg.agentMb) {
     // Stand-in for the agent (run.mjs + Claude Code): holds agentMb of touched memory for the job's length.
-    agent = spawn('/bin/sh', ['-c', `${enter}exec ${cfg.nodeDir}/node -e "const b=Buffer.alloc(${cfg.agentMb}*1048576,1);setInterval(()=>b[0]++,1e4)"`], { stdio: 'ignore' });
+    agent = spawn('/bin/sh', ['-c', `${enter}exec ${cfg.nodeDir}/node -e "const b=Buffer.alloc(${cfg.agentMb}*1048576,1);setInterval(()=>b[0]++,1e4)"`], { windowsHide: true, stdio: 'ignore' });
   }
   // A job is the check in its game copy, or (job.url) a public build played by play-public.mjs.
   const run = job.url ? `node '${cfg.playPublic}' '${cfg.tools}' '${job.url}' 45` : `node '${cfg.check}'`;
-  const child = spawn('/bin/sh', ['-c', `${enter}exec ${run}`], { cwd: job.project, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('/bin/sh', ['-c', `${enter}exec ${run}`], { windowsHide: true, cwd: job.project, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '';
   child.stdout.on('data', (d) => { text += d; });
   child.stderr.on('data', (d) => { text += d; });

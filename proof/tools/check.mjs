@@ -29,7 +29,7 @@ function collectErrors(stage, output) {
 }
 
 function godot(stage, args, timeoutMs) {
-  const r = spawnSync(GODOT, ['--headless', '--path', project, ...args], { encoding: 'utf8', timeout: timeoutMs });
+  const r = spawnSync(GODOT, ['--headless', '--path', project, ...args], { windowsHide: true, encoding: 'utf8', timeout: timeoutMs });
   if (r.error) errors.push(`[${stage}] could not run Godot: ${r.error.message}`);
   collectErrors(stage, (r.stdout || '') + '\n' + (r.stderr || ''));
 }

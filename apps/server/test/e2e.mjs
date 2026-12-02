@@ -156,7 +156,7 @@ function unzip(buf) {
 
 const finished = (e) => e.type === "done" || e.type === "failed";
 const admin = (...args) =>
-  spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+  spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 /** `admin audit [email]`: exit 0 and "ok:" when the ledger's invariants hold. */
 const auditOk = (email) => {
   const r = admin("audit", ...(email ? [email] : []));
@@ -165,7 +165,7 @@ const auditOk = (email) => {
 };
 const daysUntil = (iso) => (Date.parse(iso) - Date.now()) / 86_400_000;
 const devId = (token) => `dev-${emailOf(token).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
-const gitIn = (id, ...args) => spawnSync("git", args, { cwd: join(DATA, "projects", id), encoding: "utf8" }).stdout.trim();
+const gitIn = (id, ...args) => spawnSync("git", args, { windowsHide: true, cwd: join(DATA, "projects", id), encoding: "utf8" }).stdout.trim();
 /** A database connection for the checks that look at rows directly. */
 const dbMain = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await dbMain.connect();
@@ -334,7 +334,7 @@ async function securityChecks() {
     const state = JSON.parse(readFileSync(spendState, "utf8"));
     ok(state.paused?.kind === "spend_limit" && Date.parse(state.paused.until) === Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1), `paused until 00:00 UTC on the 1st (${state.paused?.until})`);
     // `admin builds resume` (the cap raised mid-month) ends the pause; the API sees the file change.
-    const resumed = spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "builds", "resume"], { cwd: here, encoding: "utf8", env: { ...process.env, SPEND_STATE_FILE: spendState } });
+    const resumed = spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "builds", "resume"], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, SPEND_STATE_FILE: spendState } });
     ok(resumed.status === 0 && /pause ended/.test(resumed.stdout), `admin builds resume: "${resumed.stdout.trim()}"`);
     const again = (await call("POST", "/projects", { prompt: "METER:1000 A runner after the resume", model: "fast" })).body;
     if (again?.id) projects.push(again.id);
@@ -789,7 +789,7 @@ async function showcaseChecks(db) {
     if (g.id !== "showtd") writeFileSync(join(builds, g.build, "poster.png"), "png");
   }
   const showcase = () =>
-    spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "gallery", "showcase"], { cwd: here, encoding: "utf8", env: { ...process.env, GAMES_BUILDS_DIR: builds } });
+    spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "gallery", "showcase"], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, GAMES_BUILDS_DIR: builds } });
   const gallery = async (query) => (await api(null, "GET", `/public/gallery?limit=48&${query}`)).body;
   const rows = async () =>
     JSON.stringify([

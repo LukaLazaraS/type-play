@@ -145,7 +145,7 @@ function toolProgress(name, input = {}) {
 }
 
 const dir = dirOpt ? resolve(dirOpt) : join(HERE, 'output', game);
-const git = (...a) => spawnSync('git', ['-c', 'user.name=game-agent', '-c', 'user.email=agent@local', ...a], { cwd: dir, encoding: 'utf8' });
+const git = (...a) => spawnSync('git', ['-c', 'user.name=game-agent', '-c', 'user.email=agent@local', ...a], { windowsHide: true, cwd: dir, encoding: 'utf8' });
 if (isEdit) {
   if (!existsSync(join(dir, '.git'))) { console.error(`no game in ${dir}`); process.exit(2); }
 } else {
@@ -465,7 +465,7 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
     console.log(`\n[session ended early] ${failure}`);
   }
   progress('Testing the game');
-  const check = spawnSync('node', [checkPath], { cwd: dir, encoding: 'utf8' });
+  const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
   for (const u of Object.values(result?.modelUsage || {})) {
     tokens.input += u.inputTokens; tokens.output += u.outputTokens; tokens.thinking += u.thinkingTokens || 0;
@@ -548,7 +548,7 @@ function captureAssets() {
   return new Promise((done) => {
     const t = Date.now();
     let out = '';
-    const child = spawn('node', [join(HERE, 'tools', 'capture.mjs')], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('node', [join(HERE, 'tools', 'capture.mjs')], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     const kill = setTimeout(() => child.kill(), 200_000);

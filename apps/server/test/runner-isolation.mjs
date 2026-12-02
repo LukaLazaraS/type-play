@@ -96,10 +96,10 @@ const pidsOf = (uid) => readdirSync('/proc').filter((n) => /^\d+$/.test(n)).filt
 let runner;
 try {
   console.log('a runner with a server secret in its environment');
-  const bad = spawn(process.execPath, [RUNNER], { env: { ...baseEnv, DATABASE_URL: 'postgres://test-only' }, stdio: 'ignore' });
+  const bad = spawn(process.execPath, [RUNNER], { windowsHide: true, env: { ...baseEnv, DATABASE_URL: 'postgres://test-only' }, stdio: 'ignore' });
   ok((await exitOf(bad)) === 1, 'exits 1');
 
-  runner = spawn(process.execPath, [RUNNER], { env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  runner = spawn(process.execPath, [RUNNER], { windowsHide: true, env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] });
   let runnerLog = '';
   runner.stdout.on('data', (d) => (runnerLog += d));
   runner.stderr.on('data', (d) => (runnerLog += d));

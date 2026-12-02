@@ -31,13 +31,13 @@ export function limitThisProcess() {
   if (process.platform === 'linux') {
     // WSL and the Linux toolchain tests: pin to the top cores with taskset (children inherit the
     // affinity like the priority).
-    if (n > HEAVY_CORES) spawnSync('taskset', ['-pc', `${n - HEAVY_CORES}-${n - 1}`, String(process.pid)], { stdio: 'ignore', timeout: 5_000 });
+    if (n > HEAVY_CORES) spawnSync('taskset', ['-pc', `${n - HEAVY_CORES}-${n - 1}`, String(process.pid)], { windowsHide: true, stdio: 'ignore', timeout: 5_000 });
     return;
   }
   if (process.platform !== 'win32') return;
   // The top cores (core 0 and the first ones are where Windows puts most UI work).
   const mask = (2 ** HEAVY_CORES - 1) * 2 ** (n - HEAVY_CORES);
-  spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${process.pid}).ProcessorAffinity = ${mask}`], {
+  spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${process.pid}).ProcessorAffinity = ${mask}`], { windowsHide: true,
     stdio: 'ignore', timeout: 15_000,
   });
 }
@@ -50,6 +50,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // spaces: unquoted, --prompt "Make a match-3 game" reached run.mjs as "Make" (2026-10-17).
   const win = process.platform === 'win32';
   const quote = (a) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
-  const r = spawnSync(cmd, win ? rest.map(quote) : rest, { stdio: 'inherit', shell: win });
+  const r = spawnSync(cmd, win ? rest.map(quote) : rest, { windowsHide: true, stdio: 'inherit', shell: win });
   process.exit(r.status ?? 1);
 }

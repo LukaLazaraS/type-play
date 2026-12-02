@@ -116,7 +116,7 @@ function unzip(buf) {
   }
   return files;
 }
-const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 
 async function spawnApi(extraEnv = {}) {
   if (await fetch(`${API}/health`).then((r) => r.ok, () => false)) throw new Error(`something already answers on :${PORT}: stop it first`);

@@ -61,7 +61,7 @@ async function api(method, path, body, again = true) {
     return api(method, path, body, false);
   }
 }
-const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 
 const child = spawn(process.execPath, ["dist/main.js"], {
   cwd: here,

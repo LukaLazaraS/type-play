@@ -25,7 +25,7 @@ console.log(JSON.stringify({ server: ON_SERVER, heavy: HEAVY_CORES, before, afte
 `;
 
 function run(env) {
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', PROBE], { encoding: 'utf8', env: { ...process.env, TYPEPLAY_SERVER: '', ...env } });
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', PROBE], { windowsHide: true, encoding: 'utf8', env: { ...process.env, TYPEPLAY_SERVER: '', ...env } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout.trim().split('\n').pop());
 }

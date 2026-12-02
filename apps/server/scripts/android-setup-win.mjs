@@ -83,7 +83,7 @@ async function download(url, file, sha256) {
 /** The SDK versions the template was built for (config.gradle inside android_source.zip), as android-check.sh reads them. */
 function templateSdk() {
   const zip = join(APPDATA_TEMPLATES, "android_source.zip");
-  const text = execFileSync(TAR, ["-xOf", zip, "config.gradle"], { encoding: "utf8" });
+  const text = execFileSync(TAR, ["-xOf", zip, "config.gradle"], { windowsHide: true, encoding: "utf8" });
   const bt = /buildTools\s*:\s*['"]([\d.]+)['"]/.exec(text)?.[1];
   const sdk = /compileSdk\s*:\s*(\d+)/.exec(text)?.[1];
   if (!bt || !sdk) die("could not read buildTools / compileSdk from the template's config.gradle");
@@ -99,7 +99,7 @@ async function setup() {
     const tmp = join(TP, "jdk-unpack");
     rmSync(tmp, { recursive: true, force: true });
     mkdirSync(tmp, { recursive: true });
-    execFileSync(TAR, ["-xf", join(dl, JDK_ZIP), "-C", tmp]);
+    execFileSync(TAR, ["-xf", join(dl, JDK_ZIP), "-C", tmp], { windowsHide: true });
     const inner = readdirSync(tmp).find((d) => d.startsWith("jdk-"));
     if (!inner) die("the JDK zip had no jdk-* folder");
     rmSync(paths.javaHome, { recursive: true, force: true });

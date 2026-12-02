@@ -197,7 +197,7 @@ function unzip(buf) {
   }
   return files;
 }
-const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { cwd: here, encoding: "utf8" });
+const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 
 async function spawnApi(extraEnv = {}) {
   // A test API left on the port by an earlier run would answer in place of ours: refuse to go on.

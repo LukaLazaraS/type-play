@@ -99,7 +99,7 @@ function sweepOrphans() {
   if (process.platform === 'win32') {
     spawnSync('powershell', ['-NoProfile', '-Command',
       `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match 'gf-browser-' -and $_.CreationDate -lt (Get-Date).AddMinutes(-${minutes}) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
-    ], { stdio: 'ignore', timeout: 20_000 });
+    ], { windowsHide: true, stdio: 'ignore', timeout: 20_000 });
   } else {
     let uptime = 0;
     try { uptime = parseFloat(readFileSync('/proc/uptime', 'utf8')); } catch {}
@@ -187,8 +187,8 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
   ];
   const stdio = ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'];
   const proc = process.platform === 'win32'
-    ? spawn(BROWSER_EXE, args, { stdio })
-    : spawn('/bin/sh', ['-c', WATCHDOG, 'browser-watchdog', String(process.pid), BROWSER_EXE, ...args], { stdio, detached: true }); // own process group, killed as one
+    ? spawn(BROWSER_EXE, args, { windowsHide: true, stdio })
+    : spawn('/bin/sh', ['-c', WATCHDOG, 'browser-watchdog', String(process.pid), BROWSER_EXE, ...args], { windowsHide: true, stdio, detached: true }); // own process group, killed as one
   proc.on('error', () => {}); // a missing browser is reported below ("did not start"), not as a crash
   try { setPriority(proc.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch {}
   const toBrowser = proc.stdio[3];
@@ -203,11 +203,11 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
     if (killed) return;
     killed = true;
     if (process.platform === 'win32') {
-      spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 15_000 });
+      spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15_000 });
       const name = basename(profile).replace(/[^\w-]/g, '');
       spawnSync('powershell', ['-NoProfile', '-Command',
         `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match '${name}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
-      ], { stdio: 'ignore', timeout: 20_000 });
+      ], { windowsHide: true, stdio: 'ignore', timeout: 20_000 });
     } else {
       try { process.kill(-proc.pid, 'SIGKILL'); } catch { try { proc.kill('SIGKILL'); } catch {} }
     }

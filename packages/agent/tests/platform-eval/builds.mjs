@@ -63,7 +63,7 @@ if (!existsSync(TODAY)) { console.error(`no frozen agent at ${TODAY}`); process.
 const genres = JSON.parse(readFileSync(GENRES_FILE, 'utf8'));
 const only = opt('only')?.split(',');
 const ways = (opt('ways', 'a,b,c')).split(',');
-const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
 
 function build(p, way) {
   const id = `${p.id}-${way}`;

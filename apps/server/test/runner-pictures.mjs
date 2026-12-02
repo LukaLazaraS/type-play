@@ -53,7 +53,7 @@ console.log(JSON.stringify({ uid: process.getuid(), args: a, dir, dirMode, files
 );
 
 const env = { PATH: process.env.PATH, DATA_DIR: DATA, RUNNER_SOCKET: SOCKET, RUNNER_HOMES: HOMES, AGENT_SCRIPT: fake, RUNNER_SLOTS: "2", API_UID: "1000", API_GID: "1000", GODOT_TEMPLATES: T };
-const runner = spawn(process.execPath, [runnerPath], { env, stdio: ["ignore", "pipe", "pipe"] });
+const runner = spawn(process.execPath, [runnerPath], { windowsHide: true, env, stdio: ["ignore", "pipe", "pipe"] });
 let log = "";
 runner.stdout.on("data", (d) => (log += d));
 runner.stderr.on("data", (d) => (log += d));

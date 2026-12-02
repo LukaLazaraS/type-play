@@ -96,7 +96,7 @@ function collectErrors(stage, output) {
 }
 
 function godot(stage, args, timeoutMs) {
-  const r = spawnSync(GODOT, ['--headless', '--path', project, ...args], { encoding: 'utf8', timeout: timeoutMs });
+  const r = spawnSync(GODOT, ['--headless', '--path', project, ...args], { windowsHide: true, encoding: 'utf8', timeout: timeoutMs });
   if (r.error) errors.push(`[${stage}] could not run Godot: ${r.error.message}`);
   collectErrors(stage, (r.stdout || '') + '\n' + (r.stderr || ''));
 }
@@ -118,7 +118,7 @@ const perf = []; // the stress test's measure() lines (test/helpers.gd)
 for (const t of tests) {
   // The stress test measures up to ~30 s of real time after its own setup: it gets longer than the others.
   const long = t === 'stress_test.tscn';
-  const r = spawnSync(GODOT, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', long ? '9000' : '3600', `res://test/${t}`], { encoding: 'utf8', timeout: long ? 180_000 : 120_000 });
+  const r = spawnSync(GODOT, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', long ? '9000' : '3600', `res://test/${t}`], { windowsHide: true, encoding: 'utf8', timeout: long ? 180_000 : 120_000 });
   const out = ((r.stdout || '') + '\n' + (r.stderr || '')).replace(ANSI, '');
   collectErrors(`test ${t}`, out);
   // The test played the game further than the run above: it must close cleanly too (finish() quits with 0 or 1). One
@@ -220,7 +220,7 @@ async function stressInBrowser(viewport) {
     writeFileSync(pg, readFileSync(pg, 'utf8').replace(/^run\/main_scene\s*=.*$/m, 'run/main_scene="res://test/stress_test.tscn"'));
     const presets = join(src, 'export_presets.cfg');
     writeFileSync(presets, readFileSync(presets, 'utf8').replace(/^exclude_filter="([^"]*)"/m, (_, f) => `exclude_filter="${f.split(',').filter((x) => x && !/^test\//.test(x)).join(',')}"`));
-    const r = spawnSync(GODOT, ['--headless', '--path', src, '--export-release', 'Web', join(out, 'index.html')], { encoding: 'utf8', timeout: 180_000 });
+    const r = spawnSync(GODOT, ['--headless', '--path', src, '--export-release', 'Web', join(out, 'index.html')], { windowsHide: true, encoding: 'utf8', timeout: 180_000 });
     if (!existsSync(join(out, 'index.pck'))) {
       notes.push(`[speed] the stress test could not be exported for the browser (${((r.stdout || '') + (r.stderr || '')).split(/\r?\n/).find((l) => /ERROR/.test(l)) ?? 'no pack'}): its draw calls were not counted`);
       return null;

@@ -207,7 +207,7 @@ if (!process.argv.includes("--no-history") && !onlyShowcase) {
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { recursive: true });
   for (const [sha, [id, name]] of Object.entries(history.versions)) {
-    const orientation = orientationOf(execFileSync("git", ["show", `${sha}:project.godot`], { cwd: project, encoding: "utf8" }));
+    const orientation = orientationOf(execFileSync("git", ["show", `${sha}:project.godot`], { windowsHide: true, cwd: project, encoding: "utf8" }));
     const json = join(here, "builds", id, "game.json");
     if (existsSync(join(here, "builds", id, "index.pck")) && !process.argv.includes("--force")) {
       // Kept as exported; only game.json learns fields added since.
@@ -220,20 +220,20 @@ if (!process.argv.includes("--no-history") && !onlyShowcase) {
       continue;
     }
     const wt = join(tmp, sha);
-    execFileSync("git", ["worktree", "add", "--detach", wt, sha], { cwd: project, stdio: "pipe" });
+    execFileSync("git", ["worktree", "add", "--detach", wt, sha], { windowsHide: true, cwd: project, stdio: "pipe" });
     try {
       if (!existsSync(join(wt, "export_presets.cfg"))) cpSync(join(project, "export_presets.cfg"), join(wt, "export_presets.cfg"));
       mkdirSync(join(wt, "export/web"), { recursive: true });
       writeFileSync(join(wt, "export/.gdignore"), "");
       const run = (args, ms) => {
-        const r = spawnSync(GODOT, ["--headless", "--path", wt, ...args], { encoding: "utf8", timeout: ms });
+        const r = spawnSync(GODOT, ["--headless", "--path", wt, ...args], { windowsHide: true, encoding: "utf8", timeout: ms });
         if (r.status !== 0 && !existsSync(join(wt, "export/web/index.pck"))) throw new Error(`${id}: Godot ${args[0]} failed\n${r.stderr}`);
       };
       run(["--import"], 180_000);
       run(["--export-release", "Web", "export/web/index.html"], 240_000);
       writeBuild(id, join(wt, "export/web/index.pck"), name, `agent/output/${history.project}@${sha}`, orientation);
     } finally {
-      execFileSync("git", ["worktree", "remove", "--force", wt], { cwd: project, stdio: "pipe" });
+      execFileSync("git", ["worktree", "remove", "--force", wt], { windowsHide: true, cwd: project, stdio: "pipe" });
     }
   }
   rmSync(tmp, { recursive: true, force: true });
