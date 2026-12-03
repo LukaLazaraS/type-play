@@ -13,10 +13,13 @@ import { parseTuning, TUNING_FILE } from './tuning.mjs';
 const NOT_THE_GAME = new Set(['lib', 'test', 'export', 'addons']);
 const READ = /\bTuning\s*\.\s*(?:value|whole)\s*\(\s*(?:"([^"\\]*)"|'([^'\\]*)'|([^)]*))\)/g;
 
-/** The game's .gd files (paths relative to dir, with /), never in lib/, test/, export/, addons/ or hidden folders. */
+/** The game's .gd files (paths relative to dir, with /), never in lib/, test/, export/, addons/, hidden folders or
+ *  folders Godot skips (a .gdignore in them: build output such as a staged iOS export, as exit-check.mjs does). */
 function gameScripts(dir, rel = '') {
   const out = [];
-  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+  const entries = readdirSync(join(dir, rel), { withFileTypes: true });
+  if (rel && entries.some((e) => e.name === '.gdignore')) return out;
+  for (const e of entries) {
     if (e.name.startsWith('.')) continue;
     const path = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) {

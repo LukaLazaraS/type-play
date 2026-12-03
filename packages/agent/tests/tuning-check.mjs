@@ -42,6 +42,11 @@ func _physics_process(delta: float) -> void:
   assert.deepEqual(r.problems, []);
   assert.deepEqual(r.tunables.map((t) => t.name), ['gravity', 'lives']);
 }
+// A folder Godot skips (.gdignore: a staged iOS export, a copy of the game) doesn't count.
+{
+  const dir = game({ 'tuning.json': TUNING, 'player.gd': PLAYER, 'store/out/.gdignore': '', 'store/out/ios-work/game/test/tuning_test.gd': 'func any(n): return Tuning.value(n)\n' });
+  assert.deepEqual(tuningProblems(dir).problems, []);
+}
 // Missing: one error that says what to do, for old games too.
 {
   const [e] = tuningProblems(game({ 'player.gd': PLAYER })).problems;
