@@ -59,7 +59,7 @@ checkout runs on typeplay.dev). What the review looks for, all linked from every
 | Terms naming the seller | https://typeplay.app/terms ("run by Luka Lazarashvili"; Paddle named as merchant of record) |
 | Refund policy | https://typeplay.app/refunds |
 | Privacy policy | https://typeplay.app/privacy |
-| Contact | hello@typeplay.app and +995 598 398 198, in the footer |
+| Contact | hello@typeplay.app and +995 598 480 585, in the footer |
 | Live over HTTPS | yes |
 
 - If Paddle asks for a test account (the app sits behind Google sign-in and the closed beta): send them a reply

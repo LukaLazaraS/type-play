@@ -9,10 +9,10 @@ export const site = {
   // Dev: `node scripts/games-server.mjs` on 3001. Live: https://typeplay.dev.
   gamesOrigin: process.env.NEXT_PUBLIC_GAMES_ORIGIN ?? "http://127.0.0.1:3001",
   email: "hello@typeplay.app",
-  // Support phone (Luka's second number, not his personal one). Paddle's seller handbook requires
+  // Support phone: Luka's number, the earlier 398 198 was wrong (Luka 2026-12-04). Paddle's seller handbook requires
   // "buyer support details (email and phone number)"; shown in the footer, terms, privacy and
   // refund policy wherever the email is. Written as it should appear, e.g. "+995 5XX XX XX XX".
-  phone: "+995 598 398 198" as string | null,
+  phone: "+995 598 480 585" as string | null,
   // Who runs TypePlay. Named once, at the end of the terms and the privacy policy (Paddle wants
   // the sole proprietor's legal name in the terms; privacy law wants the data controller named);
   // everywhere else the site says "TypePlay", and no city or address (Luka, 2026-10-14). Must

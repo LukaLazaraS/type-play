@@ -48,7 +48,7 @@ screenshot, write to me.
 **How long:** the beta runs for about two weeks from Friday 23 October. Then TypePlay gets paid plans, and later it
 opens to everyone. Your account and your games stay.
 
-Questions, or something broken? Write to **hello@typeplay.app** or message me on **+995 598 398 198**.
+Questions, or something broken? Write to **hello@typeplay.app** or message me on **+995 598 480 585**.
 
 Thank you for helping!
 Luka
