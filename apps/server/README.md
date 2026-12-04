@@ -349,9 +349,10 @@ every game ... when someone builds a game ... changeable"). The method was picke
   A failed icon-only run says the game keeps its icon.
 - **Its cost is in the build's charge** (`iconCostUsd` in the run's record and `FinalRecord`, added to `sideUsd`): never a
   separate charge. The "New icon" action is therefore charged like a small edit, by what the call cost (measured
-  $0.004-0.03 on Haiku; see the research README). Wall time: the call runs beside the capture, and its renders wait for
-  the capture's browser; the measured step is in the research README ("Wall time"), the build's end moves by about that
-  minus the capture's 35-60 s.
+  $0.004-0.03 on Haiku; see the research README). Wall time: a new icon starts as soon as the session that made the game
+  is done (`startIcon`, on a snapshot of the folder) and runs beside the check, the polish step and the closing calls; at
+  the end `finishIcon` copies its scene in and renders again only if a game file the scene names changed. Measured on a
+  real Haiku new game: the build's end waited 0.2 s for it (research README "Wall time": with and without, both numbers).
 - **Published with the build** (`publishBuild`): `meta/ICON.png` (a 1024x1024 PNG ≤ 2 MB, `games/icon.ts` `folderIcon`,
   read the safe way) as `builds/<buildId>/icon.png` (immutable, like the poster); `Version.icon` says it did. The check's
   picture of play (`export/screenshot-play.png`) goes beside it as `builds/<buildId>/play.png` (`Version.shot`), the

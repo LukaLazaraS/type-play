@@ -29,9 +29,20 @@ on the live server (`admin gallery icons`, apps/server/README.md "The game's ico
 
 **Wall time.** On this PC each render is a Godot web export of a copy of the game plus the hidden browser (one at a time
 across processes); in the sheet the renders also queued behind store-shots' browser, so the seconds above are upper
-bounds. In a build the call starts with the other closing calls and its renders wait for the capture's browser: the build
-ends later by about (call + renders) minus the capture's 35-60 s. Starting the call after a new game's core step (beside
-the polish step) would hide it; not built yet.
+bounds. **In a build the icon starts as soon as the session that made the game is done** (a new game's core step, a
+change's session), on a snapshot of the folder, and runs beside the check, the polish step and the closing calls; at the
+end its scene is copied in and rendered again only if a game file it names changed (`finishIcon`). Measured on one real
+Haiku new game, the same prompt twice (a frog crossing lily pads, 2 steps), 2026-12-04:
+
+| Build | Total wall | Core step | Polish step | Icon | The end waited on the icon |
+|---|---|---|---|---|---|
+| With the icon step | 2166 s (36.1 min) | 26.7 min, 29 turns | 8.9 min | new, $0.0097, 65.9 s (render 21.4 s), started after the core step | 0.2 s |
+| Without (`TYPEPLAY_ICON=0`) | 1133 s (18.9 min) | 12.0 min, 24 turns | 6.3 min | none | - |
+
+The two totals differ by the agent's own work, not the icon: the core step, which ends before the icon starts, took 26.7
+vs 12.0 min (the same prompt, another path, the PC loaded by the sheet and the other job's capacity tests). What the icon
+adds to a build is the 0.2 s the end waited, plus at most its 21.4 s of renders holding the shared hidden browser while
+the polish step's own check wanted it. A first "without" build (1179 s) failed its check and is not counted.
 
 | Game | frames | (b) cut | (a) Haiku | (a) Sonnet |
 |---|---|---|---|---|
