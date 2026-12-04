@@ -209,6 +209,9 @@ export interface ProjectSummary {
   shared: boolean;
   /** The current build has a picture of its start screen at <games origin>/builds/<buildId>/poster.png. */
   poster: boolean;
+  /** The game's icon (2026-12-04): a 1024x1024 PNG at <games origin>/<icon> (the owner's own, else the playing build's
+   * builds/<buildId>/icon.png); null: none yet, show the picture as before. */
+  icon: string | null;
   /** Also in the public gallery, typeplay.app/explore (PATCH /projects/:id { listed }): a second step after sharing, off by
    * default, only while shared (unsharing takes it out too). Added 2026-10-18 (the gallery). */
   listed: boolean;
@@ -221,6 +224,8 @@ export interface ProjectSummary {
    * one sentence on its share page and in its search and link previews. null: none yet. Everyone in the game sees it.
    */
   pitch: string | null;
+  /** The icon is the owner's own upload (PUT /projects/:id/icon); DELETE goes back to the build's. */
+  ownIcon?: boolean;
   /** The owner's own line (the Share menu, PATCH { ownerPitch }), shown instead of `pitch`; null: the AI's shows. */
   ownerPitch: string | null;
 }
@@ -533,6 +538,12 @@ export interface PublicGame {
   buildId: string;
   /** <games origin>/builds/<buildId>/poster.png exists. */
   poster: boolean;
+  /** The game's icon (2026-12-04): a 1024x1024 PNG at <games origin>/<icon> (the owner's own, else the playing build's
+   * builds/<buildId>/icon.png); null: none yet, show the picture as before. */
+  icon: string | null;
+  /** The build has a picture of play at <games origin>/builds/<buildId>/play.png (2026-12-04): the gallery card's picture in
+   * the icons look; false: the start screen (poster) as before. */
+  shot: boolean;
   updatedAt: string;
   /** All-time plays, as ProjectSummary.plays. Added 2026-10-18 (the gallery). */
   plays: number;
@@ -933,6 +944,12 @@ export interface GalleryGame {
   buildId: string;
   /** <games origin>/builds/<buildId>/poster.png exists. */
   poster: boolean;
+  /** The game's icon (2026-12-04): a 1024x1024 PNG at <games origin>/<icon> (the owner's own, else the playing build's
+   * builds/<buildId>/icon.png); null: none yet, show the picture as before. */
+  icon: string | null;
+  /** The build has a picture of play at <games origin>/builds/<buildId>/play.png (2026-12-04): the gallery card's picture in
+   * the icons look; false: the start screen (poster) as before. */
+  shot: boolean;
   /** All-time plays (the card says "1.2K plays"). */
   plays: number;
   /** Plays in the last 7 days, today included (UTC days): what Popular sorts by. */

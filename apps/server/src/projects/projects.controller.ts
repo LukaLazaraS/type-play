@@ -58,6 +58,20 @@ export class ProjectsController {
     return this.projects.update(user, id, body);
   }
 
+  /** The owner's own icon (2026-12-04): { png } base64 (PNG, JPEG or WebP), made 1024x1024; owner only. */
+  @Put(":id/icon")
+  @HttpCode(200)
+  setIcon(@CurrentUser() user: User, @Param("id") id: string, @Body() body: unknown): Promise<ProjectSummary> {
+    return this.projects.setOwnerIcon(user, id, (body as { png?: unknown } | null)?.png);
+  }
+
+  /** Back to the build's icon; owner only. */
+  @Delete(":id/icon")
+  @HttpCode(200)
+  clearIcon(@CurrentUser() user: User, @Param("id") id: string): Promise<ProjectSummary> {
+    return this.projects.setOwnerIcon(user, id, null);
+  }
+
   @Delete(":id")
   @HttpCode(200)
   remove(@CurrentUser() user: User, @Param("id") id: string): Promise<{ ok: true }> {

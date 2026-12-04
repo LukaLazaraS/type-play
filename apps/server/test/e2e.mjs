@@ -560,11 +560,18 @@ async function pushChecks(db) {
     ok(moved.length === 1 && moved[0].userId === devId(Q), "... the device is that account's now (one row)");
     ok((await call(Q, "POST", "/me/push", devices.a.subscription)).status === 201 && (await call(P, "POST", "/me/push", devices.a.subscription)).status === 201, "... and back");
 
-    // A restart in the middle of a build: the next start marks it interrupted and tells the player.
+    // A restart in the middle of a build: it starts again at the front of the line once (2026-12-04, runs.service
+    // recoverInterrupted), nobody told; a second restart marks it interrupted and tells the player.
     const restart = (await call(P, "POST", `/projects/${made.id}/messages`, { text: "Add snow HOLD", model: "fast" })).body;
     const held = restart?.messages?.at(-1)?.id;
     await sleep(1500);
     stream.close();
+    push.kill();
+    await sleep(1500);
+    push = await spawnApi(env, push.port);
+    await sleep(1500);
+    const retried = (await dbMain.query(`SELECT status, attempt FROM "Message" WHERE id = $1`, [held])).rows[0];
+    ok(retried?.attempt === 2 && retried.status === "running", `a restart mid-build: the build starts again first (attempt ${retried?.attempt}, ${retried?.status})`);
     push.kill();
     await sleep(1500);
     push = await spawnApi(env, push.port);
@@ -725,7 +732,8 @@ async function queueChecks(db) {
     await db.query(`UPDATE "FreeSpend" SET usd = greatest(0, usd - 25) WHERE day = ${UTC_TODAY}`);
     tripped = false;
 
-    // A restart keeps the line: the build going is marked interrupted, the waiting ones keep their order and run.
+    // A restart keeps the line: the build going goes back to its front once (2026-12-04) and starts again first, the waiting
+    // ones keep their order behind it and run.
     const hold4 = await game(P, "Running when the API dies HOLD");
     const p4 = await game(P2, "A paid game waiting through a restart");
     const f5Before = await credits(F5);
@@ -735,19 +743,21 @@ async function queueChecks(db) {
     q.kill(); // no shutdown hooks: as if the server died
     await sleep(1500);
     q = await spawnApi(env, q.port);
-    let p4After = null;
-    for (let i = 0; i < 20 && p4After?.status !== "running"; i++) {
-      p4After = (await call(P2, "GET", `/projects/${p4.body.id}`)).body;
-      if (p4After?.status !== "running") await sleep(250);
+    let hold4After = null;
+    for (let i = 0; i < 20 && hold4After?.status !== "running"; i++) {
+      hold4After = (await call(P, "GET", `/projects/${hold4.body.id}`)).body;
+      if (hold4After?.status !== "running") await sleep(250);
     }
+    const p4After = (await call(P2, "GET", `/projects/${p4.body.id}`)).body;
     const f5After = (await call(F5, "GET", `/projects/${f5.body.id}`)).body;
-    const hold4After = (await call(P, "GET", `/projects/${hold4.body.id}`)).body;
-    ok(hold4After?.messages.at(-1).status === "failed" && /interrupted/.test(hold4After.messages.at(-1).text), "after the restart: the build that was going is marked interrupted");
-    const ordered = p4After?.status === "running" && f5After?.status === "queued" && f5After.queue?.ahead === 0;
-    ok(ordered, `the line kept its order: the paid build has started, the free one waits, next${ordered ? "" : ` (got: paid ${p4After?.status}, free ${f5After?.status}, ahead ${f5After?.queue?.ahead})`}`);
-    ok(/2 build\(s\) waiting in line/.test(q.output()), "the new API logged the two builds it found waiting");
+    const attempt4 = (await db.query(`SELECT attempt FROM "Message" WHERE id = $1`, [hold4After?.messages.at(-1).id ?? ""])).rows[0]?.attempt;
+    ok(hold4After?.status === "running" && attempt4 === 2, `after the restart: the build that was going starts again first, from the front of the line (attempt ${attempt4})`);
+    const ordered = p4After?.status === "queued" && p4After.queue?.ahead === 0 && f5After?.status === "queued" && f5After.queue?.ahead === 1;
+    ok(ordered, `the line kept its order behind it: the paid build next, the free one second${ordered ? "" : ` (got: paid ${p4After?.status} ahead ${p4After?.queue?.ahead}, free ${f5After?.status}, ahead ${f5After?.queue?.ahead})`}`);
+    ok(/3 build\(s\) waiting in line/.test(q.output()), "the new API logged the three builds in line (the interrupted one back at the front)");
+    ok((await stop(P, hold4.body.id)).status < 300, "the build started again is stopped (HOLD)");
     const sF5 = await watch(F5, f5.body.id);
-    const f5Done = await sF5.until(finished, 30_000);
+    const f5Done = await sF5.until(finished, 45_000);
     const f5Ok = f5Done.type === "done" && f5Done.message.credits === 1.7 && f5Done.credits.available === f5Before.available - 1.7;
     ok(f5Ok, `then the free build runs: charged once, 1.7 credits (its hold was taken again, never doubled)${f5Ok ? "" : ` (got: ${f5Done.type}, ${f5Done.message?.credits} credits, "${f5Done.message?.text?.slice(0, 80)}", ${f5Before.available} -> ${f5Done.credits?.available})`}`);
     ok((await db.query(`SELECT count(*)::int AS n FROM "QueuedRun"`)).rows[0].n === 0, "database: the line is empty at the end");
@@ -1906,6 +1916,79 @@ async function pitchChecks(db) {
   s.close();
 }
 
+async function iconChecks(db) {
+  console.log("the game's icon: made by the build in its commit, kept by a change, a new one when asked, the owner's own, the charge, the share page and the gallery");
+  const sharp = (await import("sharp")).default;
+  const L = `dev:e2e-${stamp}-icon@test.local`;
+  await api(L, "GET", "/me");
+  ok(admin("plan", emailOf(L), "medium").status === 0 && admin("grant", emailOf(L), "40").status === 0, "a maker on Medium + 40 credits");
+  const made = await api(L, "POST", "/projects", { prompt: "A robot runner ICONUSD:0.04", model: "fast" });
+  const id = made.body.id;
+  projects.push(id);
+  const s = await openEvents(L, id);
+  const change = async (text) => {
+    const sent = await api(L, "POST", `/projects/${id}/messages`, { text, model: "fast" });
+    const answer = sent.body?.messages?.at(-1)?.id;
+    return s.until((e) => finished(e) && e.message.id === answer);
+  };
+  const blob = () => gitIn(id, "rev-parse", "HEAD:meta/ICON.png");
+  const end1 = await s.until(finished);
+  const b1 = end1.version?.buildId ?? end1.project.buildId;
+  const file1 = readFileSync(join(DATA, "projects", id, "meta", "ICON.png"));
+  const meta1 = await sharp(file1).metadata();
+  ok(end1.type === "done" && meta1.format === "png" && meta1.width === 1024 && meta1.height === 1024, "a new build: meta/ICON.png, a 1024x1024 PNG");
+  ok(/^[0-9a-f]{40}$/.test(blob()) && gitIn(id, "status", "--porcelain") === "", "…inside the build's own commit");
+  ok(end1.project.icon === `builds/${b1}/icon.png` && end1.project.ownIcon === false && readFileSync(join(BUILDS, b1, "icon.png")).equals(file1), "…published with the build as builds/<id>/icon.png, the project's icon");
+  const row1 = (await db.query(`SELECT credits::float AS credits, "costUsd"::float AS cost FROM "Message" WHERE id = $1`, [end1.message.id])).rows[0];
+  ok(end1.message.credits === creditsForUsd(0.14) && Math.abs(row1.cost - 0.18) < 1e-9, `its cost is inside the build's charge: $0.10 + $0.04 = ${creditsForUsd(0.14)} credits, $0.18 in our accounting`);
+  ok((await db.query(`SELECT icon, shot FROM "Version" WHERE "projectId" = $1 AND n = 1`, [id])).rows[0].icon === true, "Version.icon says so");
+
+  const before = blob();
+  const end2 = await change("Add coins");
+  ok(end2.type === "done" && blob() === before && end2.project.icon === `builds/${end2.project.buildId}/icon.png`, "a change keeps the icon (the same picture, published with the new build)");
+  const end3 = await change("Make a new icon NEWICON");
+  ok(end3.type === "done" && blob() !== before && end3.project.icon === `builds/${end3.project.buildId}/icon.png`, "asked for a new one: a new picture in the change's commit");
+
+  await api(L, "PATCH", `/projects/${id}`, { shared: true, listed: true });
+  const pub = (await api(null, "GET", `/public/games/${id}`)).body;
+  ok(pub.icon === end3.project.icon && typeof pub.shot === "boolean", "the share page gets the icon (and whether a picture of play is there)");
+  const card = (await api(null, "GET", `/public/gallery?sort=new&limit=48`)).body.games.find((g) => g.id === id);
+  ok(card?.icon === end3.project.icon && typeof card.shot === "boolean", "the gallery card gets the same icon");
+
+  // The owner's own: a JPEG with EXIF, wide, made a 1024x1024 PNG without metadata.
+  const jpeg = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#d94f2b" } }).composite([{ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><circle cx="150" cy="150" r="140" fill="#ffe14d"/></svg>'), left: 300, top: 150 }]).jpeg().withExif({ IFD0: { Artist: "Someone private", Copyright: "secret" } }).toBuffer();
+  ok(!!(await sharp(jpeg).metadata()).exif, "(the upload carries EXIF)");
+  const up = await api(L, "PUT", `/projects/${id}/icon`, { png: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+  const ownPath = up.body?.icon;
+  ok(up.status === 200 && up.body.ownIcon === true && /^builds\/icons\/[a-z0-9]+-[0-9a-f]{12}\.png$/.test(ownPath ?? ""), `the owner's upload: 200, its own path (${ownPath})`);
+  const ownFile = readFileSync(join(BUILDS, ownPath.slice("builds/".length)));
+  const ownMeta = await sharp(ownFile).metadata();
+  ok(ownMeta.format === "png" && ownMeta.width === 1024 && ownMeta.height === 1024 && !ownMeta.exif && !ownMeta.xmp && !ownMeta.icc, "…a 1024x1024 PNG, every metadata block gone");
+  ok((await api(null, "GET", `/public/games/${id}`)).body.icon === ownPath, "…and it is what the share page shows");
+  const end4 = await change("Add a boss NEWICON");
+  ok(end4.project.icon === ownPath && end4.project.ownIcon === true, "builds never touch the owner's icon");
+  for (const [body, what, words] of [
+    [{ png: Buffer.from("not a picture at all").toString("base64") }, "not a picture", /picture we can read/],
+    [{ png: (await sharp({ create: { width: 100, height: 100, channels: 3, background: "#fff" } }).png().toBuffer()).toString("base64") }, "too small", /too small/],
+    [{ png: "A".repeat(11_300_000) }, "over 8 MB", /too big/],
+    [{}, "no picture", /PNG, JPEG or WebP/],
+  ]) {
+    const r = await api(L, "PUT", `/projects/${id}/icon`, body);
+    ok(r.status === 400 && r.body?.error === "bad_request" && words.test(r.body.message), `the owner's icon, ${what}: 400 "${r.body?.message}"`);
+  }
+  const back = await api(L, "DELETE", `/projects/${id}/icon`);
+  ok(back.status === 200 && back.body.ownIcon === false && back.body.icon === `builds/${end4.project.buildId}/icon.png` && !existsSync(join(BUILDS, ownPath.slice("builds/".length))), "back to the build's icon: the owner's file taken down");
+  const other = `dev:e2e-${stamp}-icon2@test.local`;
+  await api(other, "GET", "/me");
+  ok((await api(other, "PUT", `/projects/${id}/icon`, { png: jpeg.toString("base64") })).status === 404, "someone else's game: 404");
+
+  const end5 = await change("Add a second level NOICON");
+  ok(end5.type === "done" && end5.project.icon === null, "a build without an icon: none (the site shows its picture as before)");
+  const restored = await api(L, "POST", `/projects/${id}/restore`, { n: 3 });
+  ok(restored.status === 200 && restored.body.icon === `builds/${end3.project.buildId}/icon.png`, "a restore plays the old build, icon and all");
+  s.close();
+}
+
 async function pickChecks(db) {
   console.log("the genre and tags: wrong ones refused, they reach the build and are recorded; a change, a retry, the queue");
   const K = `dev:e2e-${stamp}-picks@test.local`;
@@ -2892,7 +2975,7 @@ async function main() {
   ok(shared.status === 200 && shared.body.shared === true, "share: shared true");
   const pub = await api(null, "GET", `/public/games/${p.id}`);
   ok(pub.status === 200 && pub.body.name === "My Cat Game" && pub.body.buildId === `${p.id}-v4` && pub.body.poster === true, "public page: name, build, poster, no sign-in");
-  ok(Object.keys(pub.body).sort().join() === "buildId,builtAt,genre,id,listed,listedAt,name,orientation,pitch,platform,plays,poster,updatedAt", "public page shows nothing else (no prompts, no owner)");
+  ok(Object.keys(pub.body).sort().join() === "buildId,builtAt,genre,icon,id,listed,listedAt,name,orientation,pitch,platform,plays,poster,shot,updatedAt", "public page shows nothing else (no prompts, no owner)");
   ok(pub.body.listed === false, "shared by link only: not listed (the share page stays out of search)");
   ok((await api(B, "GET", `/projects/${p.id}`)).status === 404, "sharing doesn't open the project itself to others");
   ok((await api(null, "GET", "/public/games/../me")).status === 404 && (await api(null, "GET", "/public/games/NOPE!")).status === 404, "odd ids: 404");
@@ -3178,6 +3261,7 @@ async function main() {
   await platformChecks();
   await pickChecks(db);
   await pitchChecks(db);
+  await iconChecks(db);
   await sizeChecks(db);
   await securityChecks();
   await pushChecks(db);

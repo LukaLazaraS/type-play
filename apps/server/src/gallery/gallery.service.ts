@@ -2,6 +2,7 @@
 // A play is a number per game and UTC day (PlayCount), nothing more; the limits that keep one address from
 // inflating a count, or from flooding reports, live in memory only (limits.ts).
 import { closeSync, lstatSync, openSync, readSync } from "node:fs";
+import { iconPath } from "../games/icon.js";
 import { join } from "node:path";
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { GalleryGame, GalleryPage, GallerySitemap, GallerySort, Genre, Orientation, Platform, ReportReason } from "@typeplay/shared";
@@ -40,7 +41,7 @@ export const SITEMAP_MAX = 50_000;
  * definition, for a project row named `p`: the gallery's pages and counts, the share page's `listed` (which puts it in
  * search) and the sitemap all read this.
  */
-const IN_GALLERY = Prisma.sql`p.listed AND p.shared AND p."hiddenAt" IS NULL AND p."listedAt" IS NOT NULL AND p."currentVersion" IS NOT NULL`;
+export const IN_GALLERY = Prisma.sql`p.listed AND p.shared AND p."hiddenAt" IS NULL AND p."listedAt" IS NOT NULL AND p."currentVersion" IS NOT NULL`;
 
 /** The genre skill the game was built with: its folder's GENRE file (run.mjs writes it), read as untrusted data. */
 export function genreOf(projectId: string): Genre | null {
@@ -105,6 +106,9 @@ type Row = {
   listedAt: Date;
   buildId: string;
   poster: boolean;
+  icon: boolean;
+  shot: boolean;
+  ownerIcon: string | null;
   week: number;
 };
 
@@ -177,7 +181,7 @@ export class GalleryService implements OnModuleInit {
     // that reuses an old build.
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, lower(p.name) AS lname, p.orientation::text AS orientation, p.platform::text AS platform,
-        p.genre::text AS genre, p."listedAt", v."buildId", v.poster, ${week}::int AS week
+        p.genre::text AS genre, p."listedAt", v."buildId", v.poster, v.icon, v.shot, p."ownerIcon", ${week}::int AS week
       FROM "Project" p
       JOIN "Version" v ON v."projectId" = p.id AND v.n = p."currentVersion"
       LEFT JOIN (
@@ -205,6 +209,8 @@ export class GalleryService implements OnModuleInit {
       platform: r.platform as Platform | null,
       buildId: r.buildId,
       poster: r.poster,
+      icon: iconPath(r.ownerIcon, r),
+      shot: r.shot,
       plays: totals.get(r.id) ?? 0,
       playsWeek: r.week,
       genre: r.genre as Genre | null,

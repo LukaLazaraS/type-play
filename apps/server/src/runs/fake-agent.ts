@@ -168,6 +168,14 @@ async function fakeWork(job: AgentJob) {
   if (job.prompt.includes("NOPITCH")) rmSync(pitchFile, { force: true });
   else if (job.prompt.includes("BADPITCH")) writeFileSync(pitchFile, "Race five rivals round a tropical island, then grab free coins at play.example.com today.\n");
   else if (job.kind === "new" || job.prompt.includes("REPITCH")) writeFileSync(pitchFile, `${FAKE_PITCH[job.prompt.includes("REPITCH") ? "edit" : "new"]}\n`);
+  // The icon (2026-12-04), as run.mjs leaves it in the build's commit: made for a new game, kept by a change unless it asks
+  // for a new one (NEWICON, or the button's message), none with NOICON. Its colour follows the prompt, so a new one differs.
+  if (job.prompt.includes("NOICON")) rmSync(join(job.dir, "meta"), { recursive: true, force: true });
+  else if (job.kind === "new" || job.prompt.includes("NEWICON") || /new icon/i.test(job.prompt)) {
+    mkdirSync(join(job.dir, "meta"), { recursive: true });
+    writeFileSync(join(job.dir, "meta", ".gdignore"), "");
+    writeFileSync(join(job.dir, "meta", "ICON.png"), await fakeIcon(job.prompt));
+  }
   await commitAll(`${job.kind}: ${job.prompt}`);
   const own = (f: string) => (from && existsSync(join(from, f)) ? join(from, f) : null);
   const pack = own("export/web/index.pck") ?? demoPack();
@@ -180,6 +188,15 @@ async function fakeWork(job: AgentJob) {
   else writeFileSync(join(job.dir, "export/screenshot-start.png"), job.prompt.includes("NOPOSTER") ? "not a picture" : fakePoster());
   writeFileSync(join(job.dir, "export/.gdignore"), "");
   await fakeCapture(job.dir, job.prompt); // what tools/capture.mjs captures of this commit (none with NOCAPTURE)
+}
+
+/** A 1024x1024 icon PNG whose colours come from the prompt (the fake icon step). */
+async function fakeIcon(prompt: string): Promise<Buffer> {
+  let h = 0;
+  for (const c of prompt) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><rect width="1024" height="1024" fill="hsl(${hue},70%,45%)"/><circle cx="512" cy="512" r="300" fill="hsl(${(hue + 180) % 360},80%,60%)" stroke="#111" stroke-width="40"/></svg>`;
+  return (await import("sharp")).default(Buffer.from(svg)).png().toBuffer();
 }
 
 /** TUNE's numbers (the Tune panel's tests): three, as the rules teach the agent to write them. */
@@ -377,6 +394,7 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
             suggestions: IDEAS[job.kind],
             suggestionsCostUsd: 0, // the real call costs ~$0.001; kept at 0 so the tests' cost figures stay exact
             pitchCostUsd: Number(/PITCHUSD:([\d.]+)/.exec(job.prompt)?.[1] ?? 0), // the same (PITCHUSD:<n> to see it charged)
+            iconCostUsd: Number(/ICONUSD:([\d.]+)/.exec(job.prompt)?.[1] ?? 0), // the icon step's, the same (ICONUSD:<n>)
             ...side,
           });
         } catch (e) {

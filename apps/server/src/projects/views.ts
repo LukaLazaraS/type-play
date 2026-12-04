@@ -1,5 +1,6 @@
 // Database rows -> the contract's shapes (packages/shared).
 import { Injectable } from "@nestjs/common";
+import { iconPath } from "../games/icon.js";
 import type {
   Effort,
   Genre,
@@ -66,7 +67,7 @@ export class ProjectViews {
   ) {}
 
   /** `current`: the newest version (the one playing), or null before the first build; `plays`: all time. */
-  summaryOf(p: Project, current: Pick<Version, "buildId" | "poster"> | null, plays: number): ProjectSummary {
+  summaryOf(p: Project, current: Pick<Version, "buildId" | "poster" | "icon"> | null, plays: number): ProjectSummary {
     const status = this.runs.status(p.id);
     const queue = status === "queued" ? this.runs.placeOf(p.id) : null;
     const picks = picksOf({ genre: p.pickedGenre, tags: p.tags });
@@ -89,6 +90,8 @@ export class ProjectViews {
       plays,
       pitch: p.pitch,
       ownerPitch: p.ownerPitch,
+      icon: iconPath(p.ownerIcon, current),
+      ownIcon: p.ownerIcon !== null,
     };
   }
 
@@ -130,6 +133,8 @@ export class ProjectViews {
       builtAt: v.createdAt.toISOString(),
       // The owner's own line wins over the AI's (a link-only page shows it too: friends' link previews).
       pitch: p.ownerPitch ?? p.pitch,
+      icon: iconPath(p.ownerIcon, v),
+      shot: v.shot,
     };
   }
 

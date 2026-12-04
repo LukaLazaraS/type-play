@@ -2,10 +2,11 @@
 // rename, share, download and delete a game. Pair developing (2026-11-04): a game's members send, restore, rename,
 // download and stop their own builds too (access.service decides who may), and every change is paid by the owner.
 import { randomInt, randomUUID } from "node:crypto";
+import { cleanOwnerIcon } from "../games/icon.js";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
-import type { Effort, Genre, ModelChoice, PlanId, Platform, Project as ProjectView } from "@typeplay/shared";
+import type { Effort, Genre, ModelChoice, PlanId, Platform, Project as ProjectView, ProjectSummary } from "@typeplay/shared";
 import { AccessService, ownerOnly, payerOf, PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
 import { PlayService } from "../play/play.service.js";
@@ -14,7 +15,7 @@ import { AttachmentsService } from "../attachments/attachments.service.js";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
 import { config } from "../env.js";
 import { genreOf } from "../gallery/gallery.service.js";
-import { unpublishBuild } from "../games/publish.js";
+import { publishOwnerIcon, unpublishBuild, unpublishOwnerIcon } from "../games/publish.js";
 import { MODELS } from "../credits/credits.js";
 import { CreditsService, type CreditHold } from "../credits/credits.service.js";
 import type { User } from "../generated/prisma/client.js";
@@ -330,7 +331,7 @@ export class ProjectsService {
       const next = (last?.n ?? 0) + 1;
       try {
         await this.prisma.$transaction([
-          this.prisma.version.create({ data: { projectId: id, n: next, label, buildId: old.buildId, commit, poster: old.poster } }),
+          this.prisma.version.create({ data: { projectId: id, n: next, label, buildId: old.buildId, commit, poster: old.poster, icon: old.icon, shot: old.shot } }),
           this.prisma.project.update({ where: { id }, data: { currentVersion: next, orientation, platform } }),
         ]);
       } catch (e) {
@@ -416,6 +417,23 @@ export class ProjectsService {
     throw new ApiException(410, "gone", "Whole-project downloads are not offered. Your game's Android app (APK and AAB) downloads from its Android page.");
   }
 
+  /** The game's icon, the owner's own (2026-12-04, PUT /projects/:id/icon) or, with null, back to the build's (DELETE). The
+   * picture is cleaned (cleanOwnerIcon), published under a new name, and the one before taken down. Owner only (a member:
+   * 403 owner_only). Neither moves the game up its maker's list. */
+  async setOwnerIcon(user: User, id: string, png: unknown): Promise<ProjectSummary> {
+    const { project } = await this.access.game(user.id, id, "owner", "Only the game's owner can change its icon.");
+    if (png === null) {
+      await this.prisma.project.update({ where: { id }, data: { ownerIcon: null, ownerIconPng: null, updatedAt: project.updatedAt } });
+    } else {
+      const clean = await cleanOwnerIcon(png);
+      const path = await publishOwnerIcon(id, clean);
+      await this.prisma.project.update({ where: { id }, data: { ownerIcon: path, ownerIconPng: new Uint8Array(clean), updatedAt: project.updatedAt } });
+      if (project.ownerIcon === path) return this.views.summary(id);
+    }
+    await unpublishOwnerIcon(project.ownerIcon).catch((e) => this.log.error(`unpublish icon ${id}: ${e}`));
+    return this.views.summary(id);
+  }
+
   async remove(user: User, id: string): Promise<{ ok: true }> {
     const { project } = await this.access.game(user.id, id, "owner", "Only the game's owner can delete it. You can leave it instead.");
     await this.removeGame(project.id);
@@ -433,6 +451,7 @@ export class ProjectsService {
     const release = this.registry.reserve(id, "delete");
     try {
       const versions = await this.prisma.version.findMany({ where: { projectId: id }, select: { buildId: true } });
+      const project = await this.prisma.project.findUnique({ where: { id }, select: { ownerIcon: true } }); // its own icon's file goes too
       const androidFiles = this.android.removeProject(id); // reads the rows before they cascade away
       const playFiles = await this.play.pathsOf(id); // the Play wizard's pictures (their store paths), the same
       const pictures = await this.attachments.ofGame(id); // the same: its messages' pictures, whose files go after the rows
@@ -447,6 +466,7 @@ export class ProjectsService {
         // Only this game's own builds (<id>-v<n>), never a demo build a test pointed at.
         if (buildId.startsWith(`${id}-v`)) await unpublishBuild(buildId).catch((e) => this.log.error(`unpublish ${buildId}: ${e}`));
       }
+      await unpublishOwnerIcon(project?.ownerIcon).catch((e) => this.log.error(`unpublish icon ${id}: ${e}`));
       const logs = join(config.dataDir, "logs");
       // The run logs (<id>-…), the Android build logs (android-<id>-a<n>.log) and the pictures jobs' (play-<id>-<setId>.log).
       if (existsSync(logs)) {

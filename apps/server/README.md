@@ -32,7 +32,7 @@ it starts inherit that.
   on this PC `.env.development` / `.env.autotest` set them to `typeplay_dev` / this PC's Postgres first (`src/env-files.ts`; each test run then sets its own database)
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (sign-in check; `docs/auth.md`)
 - Optional: `PORT` (3002), `HOST` (127.0.0.1), `DATA_DIR` (`<repo>/data`), `GAMES_BUILDS_DIR`
-  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `RUN_TIMEOUT_MIN` (40),
+  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `QUEUE_ALERT_MIN` (10) and `QUEUE_ALERT_EVERY_MIN` (60) (the line alert, "The build queue"), `RUN_TIMEOUT_MIN` (40),
   `QUEUE_WAIT_MIN` (30) and `QUEUE_FREE_DELAY_MIN` (10) ("The build queue"),
   `R2_GAMES_BUCKET` (typeplay-games), `BROWSER_EXE` (the check's hidden browser), `ASSET_LIBRARY`
   (the 3D model library's root; `/assets` in the runner)
@@ -321,6 +321,76 @@ description, link preview and `VideoGame` description (`apps/web/README.md` "Sha
   a PITCH with a link is none; a restore), `test/members-e2e.mjs` (the member's 403 and what the member sees),
   `packages/agent/tests/pitch.mjs` (the call's rules without a model), `packages/agent/tests/pitch-eval.mjs` (the real
   call on real NOTES.md files, the private case too).
+
+## The game's icon (2026-12-04)
+
+Every game has one square app icon (Luka, 12-04: the home tiles read as shrunken screenshots; "we should make icons on
+every game ... when someone builds a game ... changeable"). The method was picked by a test on every home and gallery game
+(`docs/research/game-icons-2026-12-04/`: the sheet, the numbers, the pick): **code-made by the game itself**.
+
+- **Made by the build.** After every run that built the game (`final.ok`), run.mjs's closing calls include the icon step
+  (`packages/agent/tools/icon.mjs`), beside the player's message, the ideas, the public line and the capture: an isolated
+  game-agent call (Haiku 5.5 at low effort; `ICON_MODEL` / `ICON_EFFORT` to change; file tools only, no Bash, 24 turns at
+  most, `ISOLATED`) reads how the game draws its hero or key object and writes `res://icon/icon.tscn` + `icon/icon.gd`: that
+  object big and centred on a filled background in the game's colours, readable at 48 px, no text. The scene is rendered
+  once in the hidden browser (a copy of the game with `tools/icon-render.gd` as an autoload and an empty main scene: the
+  game itself never runs; one browser at a time, `tools/web.mjs`) into a 1024x1024 PNG, which the call looks at once and
+  may fix (a failed render gets one fix round with its errors). The picture's own check (`checkIcon`): 1024x1024, at most
+  2 MB, not one colour, not 90% one flat colour. It goes in the game folder as `meta/ICON.png` (`meta/.gdignore`: Godot
+  never imports it into the game), with the scene in `icon/`, **inside the build's own commit** (amended after the closing
+  calls, the capture's stamp moved along, as PITCH). A failed call or render keeps the icon there was (or none), removes a
+  scene that never rendered, and never fails the build.
+- **When.** A new game gets one; a change keeps it, unless the change asks for a new icon ("make a new icon", "I don't like
+  the icon": `wantsNewIcon`) or the game has none yet; a change that changes the look (colours, theme, style, night...:
+  `wantsLookRender`) renders the existing scene again with no AI call (the scene draws with the game's own code). **An
+  icon-only message** (`iconOnlyRequest`: "Make a new icon for this game.", which the game page's "New icon" action sends,
+  or a short message asking only that) skips the builder: the check exports the game as it is, the icon step is the run,
+  and its commit `icon: …` becomes the next version (the same game with its new icon; the one before stays restorable).
+  A failed icon-only run says the game keeps its icon.
+- **Its cost is in the build's charge** (`iconCostUsd` in the run's record and `FinalRecord`, added to `sideUsd`): never a
+  separate charge. The "New icon" action is therefore charged like a small edit, by what the call cost (measured
+  $0.004-0.03 on Haiku; see the research README). Wall time: the call runs beside the capture, and its renders wait for
+  the capture's browser; the measured step is in the research README ("Wall time"), the build's end moves by about that
+  minus the capture's 35-60 s.
+- **Published with the build** (`publishBuild`): `meta/ICON.png` (a 1024x1024 PNG ≤ 2 MB, `games/icon.ts` `folderIcon`,
+  read the safe way) as `builds/<buildId>/icon.png` (immutable, like the poster); `Version.icon` says it did. The check's
+  picture of play (`export/screenshot-play.png`) goes beside it as `builds/<buildId>/play.png` (`Version.shot`), the
+  gallery card's picture in the icons look. A restore copies both flags from the old version (it plays the old build).
+- **The owner's own** (owner only; a member: 403 `owner_only`, "Only the game's owner can change its icon."):
+  `PUT /projects/:id/icon { png }` (base64 or a data: URL; PNG, JPEG or WebP, ≥ 256 px, ≤ 8 MB): turned upright, cut to the
+  square with the most going on (sharp's attention crop), made 1024x1024 PNG with every metadata block dropped, published
+  as `builds/icons/<projectId>-<sha256:12>.png` (a new name per picture) and kept as `Project.ownerIcon` (the path) and
+  `ownerIconPng` (the bytes, for the Android and Play icons); the one before is taken down. `DELETE /projects/:id/icon`
+  goes back to the build's. Builds never touch it; deleting the game takes its file down. Answers the `ProjectSummary`.
+- **One icon feeds everything**: `ProjectSummary.icon` / `PublicGame.icon` / `GalleryGame.icon` = the owner's path, else
+  `builds/<buildId>/icon.png` of the playing build, else null (the site keeps its picture as before); `ownIcon` on the
+  summary. The site: the gallery card and the home tile (in the icons look, below), the share page's favicon and
+  apple-touch-icon (always; its link preview stays its picture) and the small icon beside its name (icons look). Android:
+  the launcher icon's source order is the app's own uploaded PNG > the owner's icon > `meta/ICON.png` > the published
+  `icon.png` > today's start screen > poster (`AndroidService.iconFor`; a game icon counts as `own`: no start-screen
+  warning, and the feature graphic carries it). The Play wizard's 512 store icon comes from the same source.
+- **The site's icons look is built beside the current one** (`apps/web/src/lib/look.ts`): off unless
+  `NEXT_PUBLIC_GAME_ICONS=1`; on any page `?look=icons` or `?look=classic` switches it without a rebuild (kept in the
+  cookie `tp_look`). Luka picks (docs/parked.md).
+- **Existing games, once.** The home and showcase games: their icons were made on Luka's PC by the same step and committed
+  (`apps/web/public/games/icons/`, and `icon.png` + `play.png` in each showcase build folder under `apps/games/builds/`,
+  which `node deploy/deploy.mjs games` uploads); `gallery showcase` then marks their versions (`Version.icon`/`shot`, "given
+  their icon"). **The testers' gallery games**: `admin gallery icons` (a dry run: the gallery's games with no build icon and
+  no owner icon, not ours) then `--write`, which queues TypePlay's own change (`admin run`, free for the player, ours)
+  "Make a new icon for this game." per game: an icon-only run on the runner, its next version. It must run on the live
+  server (the players' folders never come to this PC), after the deploy that ships this:
+  ```
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons"
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons --write"
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js run status"
+  ```
+- Migration `20261204100000_game_icon`: `Version.icon`, `Version.shot`, `Project.ownerIcon`, `Project.ownerIconPng`.
+- Tests: `test/e2e.mjs` "the game's icon" (a new build's 1024 PNG in its commit, published, in the charge; a change keeps it;
+  a new one when asked; the share page and the gallery card; the owner's upload with EXIF made a clean 1024 PNG, builds
+  leave it, its 400s, back to the build's with the file taken down, someone else's game 404; a build without one; a
+  restore), `test/members-e2e.mjs` (the member's 403), `test/android-e2e.mjs` (the icon route gives the game's icon before
+  the start screen), `packages/agent/tests/icon.mjs` (the step's rules without a model: 48 checks); the real call:
+  `docs/research/game-icons-2026-12-04/sheet.mjs` (every home game, Haiku and Sonnet).
 
 ## The Tune panel (2026-11-22)
 
@@ -1118,6 +1188,36 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   says "about".
 - `/health` gains `queued`. A restart keeps the line, but it still stops the builds going, so `deploy.mjs api` still
   checks `runs`.
+- **A build our server killed is retried once, at the front of the line (2026-12-04,**
+  `docs/research/build-capacity-2026-11-07.md` section 4). Only infrastructure failures: the job's process died by a
+  SIGKILL the runner didn't send (only the kernel's OOM killer can; the runner reads the container's
+  `/sys/fs/cgroup/memory.events` `oom_kill` before and after and answers `{x, s, k: "oom"|"killed"}`; run.mjs ends itself
+  so when its Claude Code was SIGKILLed), the runner crashed or was down under it (`runner-client.ts` `infra: "runner"`),
+  or a restart of the API (a deploy) interrupted it (`runs.service` `recoverInterrupted`, from the message's `runSpec`,
+  written when the build starts). Never a failed check, a refusal, a Stop, the run timeout, the credit limit, out of API
+  money or a request too big. The game folder goes back to the last version first, as for every failure; the build gets a
+  `QueuedRun` row with its turn now and its message `queued` again with `attempt` 2 (migration `20261204000000_run_retry`),
+  and `queue-math.ts` `inLine` puts such a build ahead of every turn (`front`); its hold moves to the queue. The chat
+  says "Our build server ran out of room, so I started your change again. Nothing extra is charged." (`RETRY_TEXT`; "had a
+  problem" / "restarted" for the other two causes), kept 8 s before the new attempt's own lines. **No double charge:** the
+  killed attempt charges nothing (its AI counts for the Free kill switch and is added to the message's `costUsd`, our
+  accounting); the retry is charged for its own work only, from its own record and its own key-proxy token. A second kill
+  ends it, nothing charged: "Our build server is too busy right now. Your game is unchanged and nothing was charged. Try
+  again in a few minutes." (`FAILED_TEXT.busy`; a restart during the retry: the usual "interrupted"). Tested by
+  `npm run test:retry:e2e` (fake agent: `INFRAKILL1` kills the first attempt, `INFRAKILL2` both).
+- **Browser slots** (2026-12-04, `packages/agent/tools/web.mjs`): at most `BROWSER_SLOTS` (2) hidden browsers at once
+  across all runs, a `flock` on one of the files the runner makes in `BROWSER_SLOT_DIR` (`/run/typeplay-browser-slots`,
+  root's, readable by the job users), held by the browser itself, so the kernel frees the slot when it dies. A browser
+  waits for its slot (every 0.5 s, up to 20 min) before its start timer and the check's timers run: more builds at once
+  make checks longer, never false "the game froze" verdicts or a full container. Each browser is stopped past
+  `BROWSER_MEM_MB` (2560) of proportional memory across its process group, and the check says "the game needed more than
+  2.5 GB of memory in the browser" instead of "froze". The rough waits leave slot waits out (`queue-math.ts`: ~5% on a
+  check in the worst collision measured). `packages/agent/tests/browser-slots.mjs` (WSL) tests it.
+- **The line tells HQ when it grows** (`queue.service` `watchLine`): once a build has waited in line past
+  `QUEUE_ALERT_MIN` (10), one Telegram line through `notify/hq-alert.ts` ("TypePlay build line: N builds waiting, the
+  longest for M min …"), at most every `QUEUE_ALERT_EVERY_MIN` (60). `admin stats` has "== The build queue ==": waits in
+  line (median, p90, max, over 10 min), the builds that waited too long (`QUEUE_WAIT_MIN`), and the ones our server killed
+  (retried, built, "too busy").
 
 Tests: `npm run test:queue` (the order and the waits, no database) and the e2e's "the build queue" (its own API
 with one builder, a 3 s free delay and a 15 s wait limit): paid before free, no starvation, nothing charged while
@@ -1265,7 +1365,7 @@ The spec is `docs/android-export-design.md` (the facts `docs/research/android-ex
    preset the agent may have written and appends the server's own, turns on ETC2/ASTC import, sets the orientation if
    missing, writes `export/.gdignore`, makes the launcher icons with `runner/android-icons.gd` from the picture the API
    passed (the user's PNG, else the game folder's `export/screenshot-start.png`, else the published poster; the
-   placeholder set from `deploy/api/android/icons` when none or when Godot can't read it), hides Godot's boot logo when the
+   placeholder set from `deploy/api/android/icons` when none or when Godot can't read it; since 2026-12-04 the game's icon comes first: "The game's icon"), hides Godot's boot logo when the
    game names no boot picture of its own (`boot_splash/show_image=false`: the app opens on its icon, then the game; 11-21), for AAB copies the Gradle seed
    into the job's home), `godot --import`, **the close check** (`packages/agent/tools/exit-check.mjs`, below),
    `godot [--install-android-build-template] --export-release Android`
@@ -1439,7 +1539,7 @@ credits: every text is drafted by code.
   brand is a warning that says "may"), the 7 step statuses, and the strict PATCH validator (unknown keys and bad
   values: 400 `bad_request`, the message starting `<field>: `; objects merge one level deep, `null` clears).
 - `pictures.ts`: the **store icon** made on request from the launcher icon's source (`AndroidService.iconFor`: the owner's
-  PNG, else the start screen): the centre square, 512×512 32-bit PNG on its edge colour, ≤ 1024 KB (quantised if a noisy
+  PNG, else the game's icon (2026-12-04, "The game's icon"), else the start screen): the centre square, 512×512 32-bit PNG on its edge colour, ≤ 1024 KB (quantised if a noisy
   picture needs it), cached by the source's sha256 (64 kept). Never stored.
 - **The pictures job** `POST …/play/pictures` (202): the feature graphic (1024×500) and 2-8 screenshots (exactly
   1080×1920 or 1920×1080, PNG, no alpha) of the current version, made by `packages/agent/tools/store-shots.mjs`. The

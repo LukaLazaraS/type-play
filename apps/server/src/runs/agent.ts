@@ -70,6 +70,8 @@ export interface AgentResult {
   /** What the public line's call cost (2026-11-20, packages/agent/tools/pitch.mjs; the line itself is the folder's PITCH):
    * part of the answer's charge, as the ideas'. */
   pitchCostUsd?: number;
+  /** What the icon step cost (2026-12-04, packages/agent/tools/icon.mjs): part of the answer's charge, as the line's. */
+  iconCostUsd?: number;
   /** A new game's genre and size call, and a change's size check: part of the answer's charge too (added 2026-10-29). */
   classifyCostUsd?: number;
   sizeCheckCostUsd?: number;
@@ -163,6 +165,8 @@ interface FinalRecord {
   suggestions?: unknown;
   suggestionsCostUsd?: number;
   pitchCostUsd?: number;
+  /** What the icon step cost (2026-12-04, packages/agent/tools/icon.mjs): part of the answer's charge, as the line's. */
+  iconCostUsd?: number;
   classifyCostUsd?: number;
   sizeCheckCostUsd?: number;
   tooBig?: boolean;
@@ -258,6 +262,7 @@ export function runAgent(job: AgentJob): AgentHandle {
     // Its costs still count for our accounting; the player pays nothing.
     const sideCosts = {
       pitchCostUsd: Number(r?.pitchCostUsd ?? 0),
+      iconCostUsd: Number(r?.iconCostUsd ?? 0),
       classifyCostUsd: Number(r?.classifyCostUsd ?? 0),
       sizeCheckCostUsd: Number(r?.sizeCheckCostUsd ?? 0),
       askCostUsd: Number(r?.askCostUsd ?? 0),

@@ -10,18 +10,20 @@
 import type { LedgerService } from "../credits/ledger.service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { pitchBackfill } from "./pitch-backfill.js";
+import { iconBackfill } from "./icon-backfill.js";
 import { showcaseAdmin } from "./showcase.js";
 
 const when = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16);
 /** Words a stranger wrote, safe to print in a terminal: one line, no control characters, cut short. */
 const safe = (s: string, max = 200) => s.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, max);
 const ACTIONS = ["hide", "unhide", "dismiss", "unshare"] as const;
-export const GALLERY_USAGE = "admin gallery reports [--all] | gallery hide <gameId> [reason] | gallery unhide <gameId> | gallery dismiss <gameId> | gallery unshare <gameId> [reason] | gallery showcase | gallery pitch [--write]";
+export const GALLERY_USAGE = "admin gallery reports [--all] | gallery hide <gameId> [reason] | gallery unhide <gameId> | gallery dismiss <gameId> | gallery unshare <gameId> [reason] | gallery showcase | gallery pitch [--write] | gallery icons [--write]";
 
 export async function galleryAdmin(prisma: PrismaClient, ledger: LedgerService, args: string[], actor: string): Promise<void> {
   const [what, id, ...rest] = args;
   if (what === "showcase") return showcaseAdmin(prisma, ledger, actor);
   if (what === "pitch") return pitchBackfill(prisma, ledger, args.slice(1), actor);
+  if (what === "icons") return iconBackfill(prisma, ledger, args.slice(1), actor);
   if (what === "reports") {
     const all = args.includes("--all");
     const reports = await prisma.gameReport.findMany({

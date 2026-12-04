@@ -98,6 +98,13 @@ async function readBuild(build: string): Promise<{ name: string; orientation: Or
   return { name, orientation: meta.orientation === "landscape" ? "landscape" : "portrait" };
 }
 
+/** The build has an icon.png (2026-12-04: the showcase games' icons, made once on Luka's PC and put in their build folders). */
+async function buildHasIcon(build: string, file = "icon.png"): Promise<boolean> {
+  if (!fromLive) return existsSync(join(config.gamesBuildsDir, build, file));
+  const head = await fetch(`${LIVE_GAMES}/builds/${build}/${file}`, { method: "HEAD", signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  return !!head?.ok;
+}
+
 export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService, actor: string): Promise<void> {
   console.log(`builds from ${fromLive ? LIVE_GAMES : config.gamesBuildsDir}`);
   const there = new Map((await prisma.project.findMany({ where: { id: { in: SHOWCASE.map((g) => g.id) } }, include: { owner: { select: { id: true, email: true } } } })).map((p) => [p.id, p]));
@@ -124,8 +131,10 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
   }
   if (problems.length) throw new Error(`nothing changed: ${problems.join("; ")} (publish the builds first: node deploy/deploy.mjs games)`);
 
+  const icons = new Set((await Promise.all(SHOWCASE.map(async (g) => ((await buildHasIcon(g.build)) ? g.build : null)))).filter((b): b is string => !!b));
+  const shots = new Set((await Promise.all(SHOWCASE.map(async (g) => ((await buildHasIcon(g.build, "play.png")) ? g.build : null)))).filter((b): b is string => !!b));
   const now = Date.now();
-  const { ids: added, lined } = await prisma.$transaction(async (tx) => {
+  const { ids: added, lined, iconed } = await prisma.$transaction(async (tx) => {
     await tx.user.upsert({ where: { id: SHOWCASE_OWNER.id }, create: SHOWCASE_OWNER, update: {} });
     const ids: string[] = [];
     for (const [i, g] of SHOWCASE.entries()) {
@@ -148,7 +157,7 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
           listedAt: at,
           createdAt: at,
           updatedAt: at,
-          versions: { create: { n: 1, label: "A showcase game", buildId: g.build, commit: "showcase", poster: true, createdAt: at } },
+          versions: { create: { n: 1, label: "A showcase game", buildId: g.build, commit: "showcase", poster: true, icon: icons.has(g.build), shot: shots.has(g.build), createdAt: at } },
         },
       });
       ids.push(g.id);
@@ -156,7 +165,7 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
     for (const g of SHOWCASE) {
       const m = moves.get(g.id);
       if (!m) continue;
-      await tx.version.create({ data: { projectId: g.id, n: m.n, label: g.label ?? "A newer build", buildId: g.build, commit: "showcase", poster: true } });
+      await tx.version.create({ data: { projectId: g.id, n: m.n, label: g.label ?? "A newer build", buildId: g.build, commit: "showcase", poster: true, icon: icons.has(g.build), shot: shots.has(g.build) } });
       await tx.project.update({ where: { id: g.id }, data: { currentVersion: m.n, name: m.name, orientation: m.orientation, pitch: g.pitch } });
     }
     // A game that is there gets its line as written above (2026-11-20: the games in the gallery before lines existed). The
@@ -168,13 +177,20 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
       await tx.project.update({ where: { id: g.id }, data: { pitch: g.pitch, updatedAt: p.updatedAt } });
       lined.push(g.id);
     }
+    // A game that is there on its build gets the build's icon once the build folder has one (2026-12-04).
+    const iconed: string[] = [];
+    for (const g of SHOWCASE) {
+      if (!icons.has(g.build) || !there.has(g.id) || there.get(g.id)!.owner.id !== SHOWCASE_OWNER.id) continue;
+      const r = await tx.version.updateMany({ where: { projectId: g.id, buildId: g.build, icon: false }, data: { icon: true, shot: shots.has(g.build) } });
+      if (r.count) iconed.push(g.id);
+    }
     await ledger.audit(tx, {
       actor,
       userId: SHOWCASE_OWNER.id,
       action: "gallery_showcase",
-      details: { added: ids, moved: [...moves.entries()].map(([id, m]) => `${id} v${m.n}`), lined },
+      details: { added: ids, moved: [...moves.entries()].map(([id, m]) => `${id} v${m.n}`), lined, iconed },
     });
-    return { ids, lined };
+    return { ids, lined, iconed };
   });
 
   for (const g of SHOWCASE) {
@@ -190,8 +206,8 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
     }
   }
   console.log(
-    added.length || moves.size || lined.length
-      ? `${added.length} added to the gallery, ${moves.size} moved to a newer build, ${lined.length} given their line`
+    added.length || moves.size || lined.length || iconed.length
+      ? `${added.length} added to the gallery, ${moves.size} moved to a newer build, ${lined.length} given their line, ${iconed.length} given their icon`
       : "nothing to change: every showcase game is there, on its build, with its line",
   );
 }

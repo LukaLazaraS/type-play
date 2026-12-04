@@ -311,6 +311,8 @@ try {
   ok(deny.body?.error === "owner_only" && /owner/.test(deny.body.message), `a member's owner-only request: owner_only, one sentence (${deny.body?.message})`);
   const denyLine = await api(E, "PATCH", `/projects/${id}`, { ownerPitch: "A line of my own for the game, as a member who builds it with the owner." });
   ok(denyLine.body?.error === "owner_only" && /owner/.test(denyLine.body.message), `a member's line: owner_only, said for the line (${denyLine.body?.message})`);
+  const denyIcon = await api(E, "DELETE", `/projects/${id}/icon`);
+  ok(denyIcon.status === 403 && denyIcon.body?.error === "owner_only" && /icon/.test(denyIcon.body.message), `a member's icon change: owner_only, said for the icon (${denyIcon.body?.message})`);
   const lineE = (await api(E, "GET", `/projects/${id}`)).body;
   ok(typeof lineE.pitch === "string" && lineE.pitch.length >= 60 && lineE.ownerPitch === null, "the member sees the game's line (the AI's; no owner's line after the reset)");
   const evE = await stream(E, id);

@@ -4,6 +4,7 @@
 // the hourly sweep that expires 30-day-old files. Every state change is written, then announced on
 // the project's event stream as { type: "android", build }.
 import { createHash } from "node:crypto";
+import { folderIcon } from "../games/icon.js";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -496,10 +497,24 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     });
   }
 
-  /** The launcher icon's source: the user's PNG, else the version's poster (the game folder's, then the published one). Also the
-   * Play wizard's store icon source (play/play.service.ts). */
-  iconFor(app: AndroidApp, dir: string, buildId: string): { png: Buffer; kind: "poster" | "own" } | null {
+  /** The launcher icon's source: the user's PNG for the app, else the game's icon (2026-12-04, "The game's icon": the owner's
+   * own from the Share menu, then the build's meta/ICON.png in the folder, then the published builds/<buildId>/icon.png; a
+   * real icon, so `own`), else the version's poster (the game folder's, then the published one). Also the Play wizard's
+   * store icon source (play/play.service.ts). */
+  iconFor(app: AndroidApp, dir: string, buildId: string, ownerIcon?: Uint8Array | null): { png: Buffer; kind: "poster" | "own" } | null {
     if (app.iconPng && pngInfo(Buffer.from(app.iconPng))) return { png: Buffer.from(app.iconPng), kind: "own" };
+    for (const file of [
+      () => (ownerIcon ? Buffer.from(ownerIcon) : null),
+      () => folderIcon(dir),
+      () => (/^[a-z0-9][a-z0-9-]{0,80}$/.test(buildId) ? readFileSync(join(config.gamesBuildsDir, buildId, "icon.png")) : null),
+    ]) {
+      try {
+        const png = file();
+        if (png && png.length <= 1 << 20 && png.subarray(0, 8).equals(PNG) && pngInfo(png)) return { png, kind: "own" };
+      } catch {
+        // no such picture
+      }
+    }
     for (const file of [() => readGameFile(dir, "export/screenshot-start.png", 8 << 20), () => readFileSync(join(config.gamesBuildsDir, buildId, "poster.png"))]) {
       try {
         const png = file();
@@ -539,7 +554,8 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     const claimed = await this.prisma.androidBuild.updateMany({ where: { id: row.id, status: "queued" }, data: { status: "running", startedAt: new Date() } });
     if (!claimed.count) return;
     await this.emit(await this.prisma.androidBuild.findUniqueOrThrow({ where: { id: row.id } }));
-    const icon = this.iconFor(app, dir, version?.buildId ?? "");
+    const owner = await this.prisma.project.findUnique({ where: { id: row.projectId }, select: { ownerIconPng: true } });
+    const icon = this.iconFor(app, dir, version?.buildId ?? "", owner?.ownerIconPng);
     const handle = startAndroidJob({
       dir,
       buildId: row.id,
@@ -733,7 +749,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     const app = await this.prisma.androidApp.findUnique({ where: { projectId } });
     if (!app) throw notFound("Set up Android for this game first.");
     const version = project.currentVersion ? await this.prisma.version.findUnique({ where: { projectId_n: { projectId, n: project.currentVersion } }, select: { buildId: true } }) : null;
-    const icon = this.iconFor(app, projectDir(projectId), version?.buildId ?? "");
+    const icon = this.iconFor(app, projectDir(projectId), version?.buildId ?? "", project.ownerIconPng);
     if (!icon) throw notFound("This game has no icon picture yet: upload one, or its start screen is used once it has one.");
     return icon.png;
   }

@@ -293,6 +293,10 @@ model Project {
   pitch          String?
   /// The owner's own line (the Share menu), shown instead of `pitch`; null: the AI's shows. Builds never touch it.
   ownerPitch     String?
+  /// The owner's own icon (2026-12-04), shown instead of the build's: its path on the games origin
+  /// (builds/icons/<id>-<hash>.png) and its bytes (a 1024x1024 PNG, for the Android launcher and Play icons); null: the build's.
+  ownerIcon      String?
+  ownerIconPng   Bytes?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
   messages       Message[]
@@ -501,6 +505,11 @@ model Version {
   commit    String
   /// builds/<buildId>/poster.png was published (the check's start-screen picture).
   poster    Boolean  @default(false)
+  /// builds/<buildId>/icon.png was published (the game folder's meta/ICON.png, 2026-12-04: "The game's icon").
+  icon      Boolean  @default(false)
+  /// builds/<buildId>/play.png was published (the check's picture of play, export/screenshot-play.png; 2026-12-04: the
+  /// gallery card's picture in the icons look).
+  shot      Boolean  @default(false)
   createdAt DateTime @default(now())
 
   @@unique([projectId, n])

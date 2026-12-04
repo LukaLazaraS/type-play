@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { Orientation } from "@typeplay/shared";
 import { config } from "../env.js";
 import { readGameFile, readWebPack } from "./files.js";
+import { folderIcon, OWNER_ICON_PATH } from "./icon.js";
 import { r2Delete, r2Get, r2Put } from "./r2.js";
 
 export interface BuildToPublish {
@@ -33,7 +34,7 @@ const BUILD_ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
 /** Browsers keep a build for a year (a new version is a new id); Cloudflare's edge for a day, so a
  * deleted game's poster (a .png, which the edge caches by default) is gone from every PoP by then. */
 const IMMUTABLE = "public, max-age=31536000, s-maxage=86400, immutable";
-const BUILD_FILES = ["index.pck", "game.json", "poster.png"];
+const BUILD_FILES = ["index.pck", "game.json", "poster.png", "icon.png", "play.png"];
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const isPng = (png: Buffer) => png.length > PNG.length && png.subarray(0, PNG.length).equals(PNG);
@@ -42,6 +43,16 @@ const isPng = (png: Buffer) => png.length > PNG.length && png.subarray(0, PNG.le
 function posterOf(dir: string): Buffer | null {
   try {
     const png = readGameFile(dir, "export/screenshot-start.png", 8 << 20);
+    return isPng(png) ? png : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The check's picture of play, if it made one and it really is a PNG. */
+function shotOf(dir: string): Buffer | null {
+  try {
+    const png = readGameFile(dir, "export/screenshot-play.png", 8 << 20);
     return isPng(png) ? png : null;
   } catch {
     return null;
@@ -63,11 +74,16 @@ export async function publishedPoster(buildId: string): Promise<Buffer | null> {
 }
 
 /** Publishes the build; says whether a poster went with it. */
-export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean }> {
+export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean; icon: boolean; shot: boolean }> {
   if (!BUILD_ID.test(b.buildId)) throw new Error(`bad build id: ${b.buildId}`);
   const pack = readWebPack(b.dir);
   const given = b.posterPng && b.posterPng.length <= 8 << 20 && isPng(b.posterPng) ? b.posterPng : null;
   const poster = b.posterPng !== undefined ? given : b.poster === false ? null : posterOf(b.dir);
+  // The game's icon (meta/ICON.png, committed with this build; "The game's icon"): a 1024x1024 PNG or nothing.
+  const icon = folderIcon(b.dir);
+  // The check's picture of play (export/screenshot-play.png), the gallery card's picture in the icons look; never after a
+  // rolled-back step or for a tune (its pictures may be of another version), as the poster.
+  const shot = b.posterPng !== undefined || b.poster === false ? null : shotOf(b.dir);
   const meta = {
     name: b.name,
     engine: config.godotVersion,
@@ -82,15 +98,19 @@ export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean
   if (config.gamesPublish === "r2") {
     await r2Put(`builds/${b.buildId}/index.pck`, pack, "application/octet-stream", IMMUTABLE);
     if (poster) await r2Put(`builds/${b.buildId}/poster.png`, poster, "image/png", IMMUTABLE);
+    if (icon) await r2Put(`builds/${b.buildId}/icon.png`, icon, "image/png", IMMUTABLE);
+    if (shot) await r2Put(`builds/${b.buildId}/play.png`, shot, "image/png", IMMUTABLE);
     await r2Put(`builds/${b.buildId}/game.json`, json, "application/json", "no-cache");
-    return { poster: !!poster };
+    return { poster: !!poster, icon: !!icon, shot: !!shot };
   }
   const dir = join(config.gamesBuildsDir, b.buildId);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "index.pck"), pack);
   if (poster) writeFileSync(join(dir, "poster.png"), poster);
+  if (icon) writeFileSync(join(dir, "icon.png"), icon);
+  if (shot) writeFileSync(join(dir, "play.png"), shot);
   writeFileSync(join(dir, "game.json"), json);
-  return { poster: !!poster };
+  return { poster: !!poster, icon: !!icon, shot: !!shot };
 }
 
 /**
@@ -122,9 +142,30 @@ export async function unpublishBuild(buildId: string): Promise<void> {
   if (!BUILD_ID.test(buildId)) throw new Error(`bad build id: ${buildId}`);
   if (config.gamesPublish === "r2") {
     // game.json first: the loader then says "not found" instead of loading half a game.
-    for (const f of ["game.json", "index.pck", "poster.png"]) await r2Delete(`builds/${buildId}/${f}`);
+    for (const f of ["game.json", "index.pck", "poster.png", "icon.png", "play.png"]) await r2Delete(`builds/${buildId}/${f}`);
     return;
   }
   for (const f of BUILD_FILES) rmSync(join(config.gamesBuildsDir, buildId, f), { force: true });
   rmSync(join(config.gamesBuildsDir, buildId), { recursive: true, force: true });
+}
+
+/** Publishes an owner's icon (a 1024x1024 PNG, cleanOwnerIcon) as builds/icons/<projectId>-<hash>.png: immutable, a new
+ * name for every new picture, so the edge never shows an old one. Returns its path on the games origin. */
+export async function publishOwnerIcon(projectId: string, png: Buffer): Promise<string> {
+  const { createHash } = await import("node:crypto");
+  const path = `builds/icons/${projectId}-${createHash("sha256").update(png).digest("hex").slice(0, 12)}.png`;
+  if (!OWNER_ICON_PATH.test(path)) throw new Error(`bad icon path: ${path}`);
+  if (config.gamesPublish === "r2") await r2Put(path, png, "image/png", IMMUTABLE);
+  else {
+    mkdirSync(join(config.gamesBuildsDir, "icons"), { recursive: true });
+    writeFileSync(join(config.gamesBuildsDir, path.slice("builds/".length)), png);
+  }
+  return path;
+}
+
+/** Takes an owner's icon off the games origin (replaced, back to the build's, or the game deleted). */
+export async function unpublishOwnerIcon(path: string | null | undefined): Promise<void> {
+  if (!path || !OWNER_ICON_PATH.test(path)) return;
+  if (config.gamesPublish === "r2") await r2Delete(path);
+  else rmSync(join(config.gamesBuildsDir, path.slice("builds/".length)), { force: true });
 }

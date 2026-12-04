@@ -138,7 +138,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
   /** The store icon (512×512 32-bit PNG) from the launcher icon's own picture, or null when the game has none. */
   private async iconOf(app: AndroidApp, project: Project): Promise<Buffer | null> {
     const version = project.currentVersion ? await this.prisma.version.findUnique({ where: { projectId_n: { projectId: project.id, n: project.currentVersion } }, select: { buildId: true } }) : null;
-    const source = this.android.iconFor(app, projectDir(project.id), version?.buildId ?? "");
+    const source = this.android.iconFor(app, projectDir(project.id), version?.buildId ?? "", project.ownerIconPng);
     if (!source) return null;
     try {
       return await storeIconFor(source.png);

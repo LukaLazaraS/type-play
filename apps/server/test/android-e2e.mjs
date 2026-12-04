@@ -297,9 +297,10 @@ try {
 
   console.log("the app's icon: GET …/android/icon");
   const iconUrl = `/projects/${p.id}/android/icon`;
-  const posterFile = readFileSync(join(DATA, "projects", p.id, "export", "screenshot-start.png"));
+  // 2026-12-04: the game's own icon (meta/ICON.png, the fake build makes one) comes before the start screen.
+  const posterFile = readFileSync(join(DATA, "projects", p.id, "meta", "ICON.png"));
   const fromPoster = await raw(A, iconUrl);
-  ok(fromPoster.status === 200 && fromPoster.type === "image/png" && isPng(fromPoster.buf) && fromPoster.buf.equals(posterFile), "no upload yet: the start-screen picture a build would use");
+  ok(fromPoster.status === 200 && fromPoster.type === "image/png" && isPng(fromPoster.buf) && fromPoster.buf.equals(posterFile), "no upload yet: the game's icon a build would use (before the start screen)");
   ok(fromPoster.headers.get("cache-control") === "private, max-age=300" && /Authorization/i.test(fromPoster.headers.get("vary") ?? "") && fromPoster.headers.get("x-content-type-options") === "nosniff" && Number(fromPoster.headers.get("content-length")) === posterFile.length, "…private for 5 minutes, per sign-in, nosniff, with its length");
   const ownIcon = squarePng(512);
   const uploaded = await api(A, "PATCH", `/projects/${p.id}/android`, { iconPng: ownIcon.toString("base64") });
