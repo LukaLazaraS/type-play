@@ -90,6 +90,24 @@ when pings return, "✅ HQ PC back online". A wrong secret or path is a plain 40
 - **Test with a short threshold:** run a second throwaway container from the same image with `THRESHOLD_MIN=1 CHECK_INTERVAL_S=10 PORT=8789
   STATE_FILE=/tmp/s.json` (`docker run --env-file` keeps quotes, so strip them from `hq-heartbeat.env` first); the live one stays at 70.
 
+## Build capacity (2026-12-04)
+
+How many builds the API server runs at once is env only (`api/compose.yaml`): `MAX_RUNS` (the API: builds at once, more
+wait in line) and the runner's `BROWSER_SLOTS` (hidden browsers at once across all builds, a flock slot each),
+`BROWSER_MEM_MB` (each browser's cap, 2560), `cpus` and `mem_limit`. Measured in `docs/research/build-capacity-2026-11-07.md`
+and re-run 12-04 with the slot code (`scripts/capacity/`):
+
+| Server | Runner | `MAX_RUNS` | `BROWSER_SLOTS` | $ a month |
+|---|---|---|---|---|
+| CPX32 (today) | `cpus: 3.0`, `mem_limit`/`memswap_limit` 5632m | 3 | 2 | 41.99 |
+| CPX42 (launch) | `cpus: 7.0`, ~13 GB | 8 | 4 | 81.99 |
+
+More players at once never crash a build or fail a check: past `MAX_RUNS` builds wait in line, past `BROWSER_SLOTS`
+browsers wait for a slot. A build our server still kills is retried once at the front of the line, uncharged
+(`apps/server/README.md` "The build queue"). **When the line grows** (a build waits over 10 minutes), the API sends HQ one
+Telegram line, at most hourly: that is the signal to rescale (`node scripts/capacity/hetzner-stock.mjs`, then the table's
+next row and `deploy.mjs api` at a quiet moment). `admin stats` shows the waits and the builds that waited too long.
+
 ## The API (api.typeplay.app): ready, not live yet
 
 Written and tested 2026-10-17 (package 5); nothing is bought or created yet. Going live:
@@ -148,7 +166,7 @@ How the agent is kept away from secrets, and what that doesn't cover: `apps/serv
 
 - **A deploy restarts the runner**, which stops running builds (players are not charged; they see
   "interrupted"). `api` refuses while builds run; `--force` overrides.
-- **Launch (~11-02):** rescale to CPX42 in the Hetzner console ("CPU and RAM only"), then raise the
+- **Open launch day (Luka 2026-12-04: on that day, not before; Hetzner bills by the hour after use, the 7th of the next month):** rescale to CPX42 in the Hetzner console ("CPU and RAM only"), then raise the
   runner's `cpus`/`mem_limit` and `MAX_RUNS` in `api/compose.yaml` and run `api`.
 - **The browser:** Debian's Chromium is the one part not yet run in this exact image (its SwiftShader,
   for WebGL without a GPU, is in `chromium-common`). The image build stops if it can't do WebGL 2, so a
