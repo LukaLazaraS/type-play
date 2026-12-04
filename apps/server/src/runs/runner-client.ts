@@ -29,6 +29,12 @@ export interface JobExit {
   /** The process's exit code; null when it was killed or the runner failed. */
   code: number | null;
   error?: string;
+  /**
+   * Our server ended the job, not the job itself (2026-12-04, runs.service `retry`): `oom`, the runner saw the container's
+   * OOM kill count rise while the job's process died by a SIGKILL it didn't send; `killed`, such a SIGKILL without the
+   * count (nothing else can send one: job users can't signal each other); `runner`, the runner crashed or was down.
+   */
+  infra?: "oom" | "killed" | "runner";
 }
 
 export interface RunnerProcess {
@@ -38,6 +44,7 @@ export interface RunnerProcess {
 
 export function startRunnerJob(job: RunnerJob, onLine: (line: string) => void, onStderr?: (text: string) => void): RunnerProcess {
   let req: ClientRequest | null = null;
+  let cancelled = false;
   const exit = new Promise<JobExit>((resolve) => {
     let settled = false;
     const done = (r: JobExit) => {
@@ -66,7 +73,7 @@ export function startRunnerJob(job: RunnerJob, onLine: (line: string) => void, o
         // Bounded (lines.ts): the runner already cuts a job's lines, but never trust one hop to do it.
         readLines(res, (line) => {
           if (!line) return;
-          let m: { o?: unknown; e?: unknown; x?: number | null; s?: string | null; err?: unknown };
+          let m: { o?: unknown; e?: unknown; x?: number | null; s?: string | null; k?: unknown; err?: unknown };
           try {
             m = JSON.parse(line);
           } catch {
@@ -74,16 +81,28 @@ export function startRunnerJob(job: RunnerJob, onLine: (line: string) => void, o
           }
           if (typeof m.o === "string") onLine(m.o);
           else if (typeof m.e === "string") onStderr?.(m.e);
-          else if ("x" in m) done({ code: m.x ?? null, error: m.x === 0 ? undefined : m.s ? `stopped (${m.s})` : `exit code ${m.x}` });
+          else if ("x" in m)
+            done({
+              code: m.x ?? null,
+              error: m.x === 0 ? undefined : m.s ? `stopped (${m.s})` : `exit code ${m.x}`,
+              ...(m.k === "oom" || m.k === "killed" ? { infra: m.k, error: m.k === "oom" ? "killed for memory (the kernel's OOM killer)" : `killed (${m.s ?? "SIGKILL"}) by something other than us` } : {}),
+            });
           else if (typeof m.err === "string") done({ code: null, error: m.err });
         });
-        res.on("close", () => done({ code: null, error: "the runner closed the connection" }));
+        // No exit line: the runner went away mid-job (crashed, restarted). A cancel settled "stopped" first.
+        res.on("close", () => done({ code: null, error: "the runner closed the connection", infra: "runner" }));
       },
     );
-    req.on("error", (e) => done({ code: null, error: `runner unreachable: ${e.message}` }));
+    req.on("error", (e) => done({ code: null, error: `runner unreachable: ${e.message}`, ...(cancelled ? {} : { infra: "runner" as const }) }));
     req.end(body);
   });
-  return { exit, kill: () => req?.destroy() };
+  return {
+    exit,
+    kill: () => {
+      cancelled = true;
+      req?.destroy();
+    },
+  };
 }
 
 /** Runs a short job and collects its output. */

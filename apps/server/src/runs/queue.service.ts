@@ -15,12 +15,13 @@ import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { picksOf } from "../games/picks.js";
 import type { Plan, QueuedRun, User } from "../generated/prisma/client.js";
+import { HqAlert } from "../notify/hq-alert.js";
 import type { EndWhy } from "../notify/notices.js";
 import { PrismaService } from "../prisma.js";
 import { ProjectViews, toMessage, WITH_AUTHOR } from "../projects/views.js";
 import { turnAtOf, type RunKind } from "./queue-math.js";
 import { RunRegistry, type QueuedEntry } from "./registry.js";
-import { FAILED_TEXT, RunsService } from "./runs.service.js";
+import { FAILED_TEXT, RunsService, type RetryWhy } from "./runs.service.js";
 
 /** Why a waiting build didn't start at its turn, by the check that stopped it (credits.service `assertCanStart`). */
 export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
@@ -42,7 +43,7 @@ const ADOPT_EVERY_MS = 15_000;
 export type QueuedRunData = Omit<QueuedRun, "messageId">;
 
 /** `senderId`: who asked for it (its message's author, pair developing); the row's userId is who pays (the owner). */
-const entryOf = (row: Pick<QueuedRun, "projectId" | "messageId" | "userId" | "kind" | "lane" | "queuedAt" | "turnAt">, model: ModelChoice, effort: Effort, senderId: string | null): QueuedEntry => ({
+const entryOf = (row: Pick<QueuedRun, "projectId" | "messageId" | "userId" | "kind" | "lane" | "queuedAt" | "turnAt">, model: ModelChoice, effort: Effort, senderId: string | null, attempt = 1): QueuedEntry => ({
   projectId: row.projectId,
   messageId: row.messageId,
   userId: row.userId,
@@ -53,6 +54,7 @@ const entryOf = (row: Pick<QueuedRun, "projectId" | "messageId" | "userId" | "ki
   lane: row.lane,
   queuedAt: row.queuedAt.getTime(),
   turnAt: row.turnAt.getTime(),
+  ...(attempt > 1 ? { front: true } : {}),
 });
 
 @Injectable()
@@ -79,10 +81,20 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
     private readonly events: EventBus,
     private readonly views: ProjectViews,
     private readonly attachments: AttachmentsService,
+    private readonly hq: HqAlert,
   ) {}
 
   /** The line as a stopped server left it: mirrored and its credits held again. Started from onApplicationBootstrap. */
   async onModuleInit() {
+    // Runs a stopped server left "running": back to the front of the line once, or failed (runs.service), before the line
+    // is read, so the ones put back are in it.
+    await this.runs.recoverInterrupted();
+    // A run our server killed while this server goes on (runs.service `retry`): its row is written; mirrored here with its hold.
+    this.registry.onRequeue((entry, hold) => {
+      this.holds.set(entry.messageId, hold ?? this.credits.hold(entry.userId, 0));
+      this.told.delete(entry.projectId);
+      this.log.log(`queue ${entry.projectId}: put back at the front (our server killed its first attempt), ${this.registry.queued.size} in line`);
+    });
     // A build the queue had taken out of the line but not yet started when the server stopped: its message says queued.
     // Marked failed, and the player told as of any build a restart interrupted.
     const taken = await this.prisma.message.findMany({ where: { status: "queued", queued: { is: null } }, include: { project: { select: { currentVersion: true } } } });
@@ -91,13 +103,13 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
       await this.runs.ended({ userId: m.authorId, projectId: m.projectId, message, why: "interrupted", first: project.currentVersion == null });
     }
     if (taken.length) this.log.warn(`marked ${taken.length} build(s) a stopped server had taken from the line as failed`);
-    const rows = await this.prisma.queuedRun.findMany({ include: { message: { select: { model: true, effort: true, status: true, authorId: true } } } });
+    const rows = await this.prisma.queuedRun.findMany({ include: { message: { select: { model: true, effort: true, status: true, authorId: true, attempt: true } } } });
     for (const { message, ...row } of rows) {
       if (message.status !== "queued" || !message.model) {
         await this.prisma.queuedRun.delete({ where: { messageId: row.messageId } }); // its build has ended: not in line any more
         continue;
       }
-      this.registry.queued.set(row.projectId, entryOf(row, message.model, message.effort ?? "medium", message.authorId));
+      this.registry.queued.set(row.projectId, entryOf(row, message.model, message.effort ?? "medium", message.authorId, message.attempt));
       this.holds.set(row.messageId, this.credits.hold(row.userId, fromTenths(row.holdTenths)));
     }
     if (this.registry.queued.size) this.log.log(`${this.registry.queued.size} build(s) waiting in line`);
@@ -238,6 +250,7 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
 
   private async dispatch() {
     await this.expire();
+    this.watchLine();
     while (this.registry.freeBuilders > 0) {
       // In line order, skipping a game something else holds right now (it keeps its place).
       const next = this.registry.line().find((q) => this.registry.canStart(q.projectId));
@@ -256,14 +269,14 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
   /** A waiting build's turn: checked again and started, or out of the line with why it didn't start (`release` lets go of
    * its builder first, so the page hears the game idle). */
   private async begin(q: QueuedEntry, release: () => void) {
-    let row: (QueuedRun & { message: { model: ModelChoice | null; effort: Effort | null } }) | null;
+    let row: (QueuedRun & { message: { model: ModelChoice | null; effort: Effort | null; attempt: number; costUsd: unknown; runSpec: unknown } }) | null;
     let hold: CreditHold;
     let refusal: ApiException | null = null;
     let user: User;
     let claimed: { count: number };
     let images: RunImage[];
     try {
-      row = await this.prisma.queuedRun.findUnique({ where: { messageId: q.messageId }, include: { message: { select: { model: true, effort: true } } } });
+      row = await this.prisma.queuedRun.findUnique({ where: { messageId: q.messageId }, include: { message: { select: { model: true, effort: true, attempt: true, costUsd: true, runSpec: true } } } });
       if (!row) return; // stopped meanwhile: the Stop wrote its message
       images = await this.attachments.forRun(row.images); // the pictures its message carries, read before it leaves the line
       hold = this.holds.get(q.messageId) ?? this.credits.hold(q.userId, fromTenths(row.holdTenths));
@@ -322,7 +335,33 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
       maintenance: row.maintenance,
       hold,
       startedAt,
+      // A retry (2026-12-04): its attempt, and what the killed one cost us (written when it was put back), for our accounting.
+      ...(row.message.attempt > 1
+        ? { attempt: row.message.attempt, retryWhy: (row.message.runSpec as { retryWhy?: RetryWhy } | null)?.retryWhy ?? "oom", priorCostUsd: Number(row.message.costUsd ?? 0) }
+        : {}),
     });
+  }
+
+  /** When HQ was last told the line is long (ms; 0: never since this start). */
+  private lineAlertAt = 0;
+
+  /**
+   * The line grows past what the server carries (2026-12-04, docs/research/build-capacity-2026-11-07.md section 5, step 6):
+   * when a build has waited in line longer than QUEUE_ALERT_MIN (10), one Telegram line to HQ (notify/hq-alert.ts), at most
+   * once every QUEUE_ALERT_EVERY_MIN (60), with the line's length and the longest wait, so the server is upgraded in time.
+   */
+  watchLine(now = Date.now()) {
+    const line = [...this.registry.queued.values()];
+    if (!line.length) return;
+    const longestMs = Math.max(...line.map((q) => now - q.queuedAt));
+    if (longestMs <= config.queue.alertMin * 60_000) return;
+    if (this.lineAlertAt && now - this.lineAlertAt < config.queue.alertEveryMin * 60_000) return;
+    this.lineAlertAt = now;
+    const n = line.length;
+    void this.hq.send(
+      `TypePlay build line: ${n} build${n === 1 ? "" : "s"} waiting, the longest for ${Math.floor(longestMs / 60_000)} min (${config.maxRuns} builders, MAX_RUNS). ` +
+        `Players wait; time for more build capacity (deploy/README.md "Build capacity"). Builds that wait ${config.queue.waitMin} min leave the line.`,
+    );
   }
 
   /** Builds still waiting QUEUE_WAIT_MIN after their turn leave the line. */

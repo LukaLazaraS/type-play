@@ -34,7 +34,7 @@ const quantile = (xs: number[], q: number) => {
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "-");
 
 /** How an agent answer ended, from its status and the fixed texts the API writes (runs.service FAILED_TEXT, the queue's). */
-type End = "built" | "asked" | "too_big" | "answer" | "failed" | "stopped" | "timeout" | "interrupted" | "refused" | "waited" | "not_started" | "dirty" | "busy";
+type End = "built" | "asked" | "too_big" | "answer" | "failed" | "stopped" | "timeout" | "interrupted" | "refused" | "waited" | "not_started" | "dirty" | "busy" | "server_busy";
 function endOf(m: { status: string | null; versionN: number | null; questions: unknown; biggerModel: string | null; text: string }): End {
   if (m.status === "queued" || m.status === "running") return "busy";
   if (m.status === "refused") return "refused";
@@ -43,6 +43,8 @@ function endOf(m: { status: string | null; versionN: number | null; questions: u
   if (m.text === FAILED_TEXT.timedOut) return "timeout";
   if (m.text === FAILED_TEXT.interrupted || m.text === TAKEN_TEXT) return "interrupted";
   if (m.text === FAILED_TEXT.dirty) return "dirty";
+  // Our server killed it twice (2026-12-04, runs.service `retry`): "too busy", nothing charged.
+  if (m.text === FAILED_TEXT.busy || m.text === FAILED_TEXT.busyNew) return "server_busy";
   if (m.text === EXPIRED_TEXT) return "waited";
   // The queue's "didn't start" texts, and its fallback for a refusal it has no text for (`<reason> Nothing was charged.`).
   if (Object.values(NOT_STARTED).includes(m.text) || (m.text.endsWith("Nothing was charged.") && !m.text.startsWith("I couldn't"))) return "not_started";
@@ -180,6 +182,20 @@ export async function statsAdmin(prisma: PrismaClient, ledger: LedgerService, ar
     const shown = list[0].model && list[0].effort ? estimate(kind, list[0].model, "ultra", list[0].effort) : null;
     if (paid.length) console.log(`  ${"".padEnd(22)}      charged per built p10 ${quantile(paid, 0.1)} / median ${median(paid)?.toFixed(1)} / p90 ${quantile(paid, 0.9)} / max ${Math.max(...paid)}${shown ? `; the app's estimate ${shown.typical} (${shown.low}-${shown.high}), ${paid.filter((c) => c > shown.high).length} of ${paid.length} above its high` : ""}`);
     if (paid.length) console.log(`  ${"".padEnd(22)}      each: ${[...paid].sort((a, b) => a - b).join(" ")}`);
+  }
+
+  // 3b. The build queue (2026-12-04, apps/server/README.md "The build queue"): how long builds waited, how many waited past
+  // QUEUE_WAIT_MIN and left the line ("waited too long"), and the builds our server killed (retried once, or "too busy").
+  // Every agent answer, TypePlay's own included: they wait in the same line.
+  {
+    const all = messages.filter((m) => m.role === "agent" && m.model);
+    const waited = all.map((m) => min(m.createdAt, m.startedAt)).filter((x): x is number => x != null);
+    const tooLong = all.filter((m) => endOf(m) === "waited");
+    const retried = all.filter((m) => m.attempt > 1);
+    console.log(`\n== The build queue ==`);
+    console.log(`  waited in line (started builds): ${waited.length}, median ${median(waited)?.toFixed(1) ?? "-"} / p90 ${quantile(waited, 0.9)?.toFixed(1) ?? "-"} / max ${waited.length ? Math.max(...waited).toFixed(1) : "-"} min; over 10 min ${waited.filter((w) => w > 10).length}`);
+    console.log(`  waited too long (left the line after QUEUE_WAIT_MIN, nothing charged): ${tooLong.length}${tooLong.length ? `, last ${when(tooLong.reduce((a, b) => (a.createdAt > b.createdAt ? a : b)).createdAt)}` : ""}`);
+    console.log(`  killed by our server and retried at the front of the line: ${retried.length} (built ${retried.filter((m) => endOf(m) === "built").length}, "too busy" ${all.filter((m) => endOf(m) === "server_busy").length})`);
   }
 
   // 4. Every answer that didn't give the player a game or a change, with the words that started it.

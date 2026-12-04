@@ -4,6 +4,8 @@
 // The order: paid plans' builds first, first come first served; a free build lines up as if it had come `freeDelay`
 // later (aging, apps/server/README.md "The build queue"). A paid build that arrives within that delay goes ahead of it;
 // nothing that arrives later ever does, so every free build reaches the front, and a paid build's place never moves back.
+// A build our server killed and put back (`front`, 2026-12-04: out of memory, the runner lost, a restart) goes ahead of
+// all of them: it had its turn already.
 import type { Effort, ModelChoice } from "@typeplay/shared";
 
 export type Lane = "paid" | "free";
@@ -15,6 +17,12 @@ export type RunKind = "new" | "edit";
  * games since 10-17, when they grew to 2-3 steps: Haiku 16.6 (15 runs), Sonnet 9.1 (21); Opus at medium about 6 per step
  * (4). Edits: Haiku 2.3 (65), Sonnet 2.0 (17), Opus at medium 2.1 (3). The live server's vCPUs are slower than this PC's
  * cores, so waits there run longer. Rough on purpose: the site says "about".
+ *
+ * Browser slots (2026-12-04, BROWSER_SLOTS: at most 2 hidden browsers at once on the CPX32) leave these as they are: a run
+ * waits for a slot only while its check collides with two others' (the browser is ~2 of a build's 5-17 minutes), and the
+ * worst case measured, all three runs in their checks at once, made each check 0-35 s longer a page, about 5%
+ * (docs/research/build-capacity-2026-11-07.md section 2; scripts/capacity re-run 12-04). That is well inside "about" and
+ * the spread of the medians, so the slots are not modelled here.
  */
 export const TYPICAL_MIN: Record<RunKind, Record<ModelChoice, number>> = {
   new: { fast: 17, smart: 9, best: 7 },
@@ -39,11 +47,13 @@ export interface Waiting {
   kind: RunKind;
   model: ModelChoice;
   effort?: Effort;
+  /** A build our server killed, back in the line (attempt 2): first, before every turn. */
+  front?: boolean;
 }
 
-/** The line in order: by turn, then by when it was queued, then by id (builds queued in the same millisecond keep one order). */
+/** The line in order: builds put back after our server killed them first, then by turn, then by when it was queued, then by id (builds queued in the same millisecond keep one order). */
 export function inLine<T extends Waiting>(waiting: Iterable<T>): T[] {
-  return [...waiting].sort((a, b) => a.turnAt - b.turnAt || a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...waiting].sort((a, b) => Number(!!b.front) - Number(!!a.front) || a.turnAt - b.turnAt || a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** A build holding builders now: an agent run (one) or an Android build (two, `units`). */

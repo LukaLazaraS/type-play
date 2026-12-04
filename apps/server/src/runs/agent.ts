@@ -22,6 +22,8 @@ export interface AgentAuth {
 
 export interface AgentJob {
   dir: string;
+  /** Which attempt (runs.service `retry`): the fake agent's INFRAKILL1 kills only the first. */
+  attempt?: number;
   prompt: string;
   kind: "new" | "edit";
   model: ModelChoice;
@@ -86,6 +88,9 @@ export interface AgentResult {
   /** The last check exported a step that was then rolled back: export again before publishing. */
   staleExport?: boolean;
   error?: string;
+  /** Our server killed the run (runner-client.ts JobExit `infra`; on this PC, a SIGKILL we didn't send): runs.service puts
+   * it back at the front of the line once, uncharged. Never set for the game's or the AI's own failure. */
+  infra?: "oom" | "killed" | "runner";
 }
 
 export interface AgentHandle {
@@ -100,7 +105,7 @@ export const MODEL_FLAG: Record<ModelChoice, ModelFamily> = { fast: "haiku", sma
 // left out except the tool paths. On Luka's PC with AGENT_AUTH=max the Claude login (his Max) comes
 // from the user profile; with AGENT_AUTH=api the agent gets the key proxy's address and a run token.
 const KEEP = new Set(["GODOT_EXE", "BROWSER_EXE", "GODOT_VERSION", "AGENT_AUTH", "ASSET_LIBRARY"]);
-const OURS = ["DEV_AUTH", "AGENT_FAKE", "DATA_DIR", "GAMES_BUILDS_DIR", "GAMES_PUBLISH", "MAX_RUNS", "RUN_TIMEOUT_MIN", "QUEUE_WAIT_MIN", "QUEUE_FREE_DELAY_MIN", "PORT", "HOST",
+const OURS = ["DEV_AUTH", "AGENT_FAKE", "DATA_DIR", "GAMES_BUILDS_DIR", "GAMES_PUBLISH", "MAX_RUNS", "RUN_TIMEOUT_MIN", "QUEUE_WAIT_MIN", "QUEUE_FREE_DELAY_MIN", "QUEUE_ALERT_MIN", "QUEUE_ALERT_EVERY_MIN", "PORT", "HOST",
   "RUNNER_SOCKET", "KEY_PROXY_HOST", "KEY_PROXY_PORT", "KEY_PROXY_URL", "ANTHROPIC_UPSTREAM"];
 const MODEL_AUTH = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"];
 // A parent Claude Code session's variables (when the server is started from one, e.g. by the
@@ -208,11 +213,21 @@ function startLocal(job: AgentJob, args: string[], onLine: (l: string) => void, 
   child.stderr!.on("data", (d: Buffer) => {
     if ((stderrBytes += d.length) <= 1 << 20) onStderr(String(d));
   });
+  let ours = false;
   const exit = new Promise<JobExit>((resolve) => {
     child.on("error", (e) => resolve({ code: null, error: e.message }));
-    child.on("close", (code) => resolve({ code, error: code === 0 ? undefined : `exit code ${code}` }));
+    // A SIGKILL we didn't send (run.mjs ends itself so when its Claude Code was killed, or the OOM killer took it).
+    child.on("close", (code, signal) =>
+      resolve({ code, error: code === 0 ? undefined : signal ? `stopped (${signal})` : `exit code ${code}`, ...(signal === "SIGKILL" && !ours ? { infra: "killed" as const } : {}) }),
+    );
   });
-  return { exit, kill: () => killTree(child, job.dir) };
+  return {
+    exit,
+    kill: () => {
+      ours = true;
+      killTree(child, job.dir);
+    },
+  };
 }
 
 /** On the live server: run.mjs in the runner container, as that run's throwaway user. */
@@ -254,7 +269,7 @@ export function runAgent(job: AgentJob): AgentHandle {
   };
   const started = (config.runnerSocket ? startInRunner : startLocal)(job, args, onLine, (t) => log.write(t));
 
-  const done = started.exit.then(({ error }): AgentResult => {
+  const done = started.exit.then(({ error, infra }): AgentResult => {
     log.end();
     const r = record as FinalRecord | null;
     // run.mjs exits 0 after printing its record, built or not: a bad exit (killed, a crash, the runner
@@ -277,6 +292,7 @@ export function runAgent(job: AgentJob): AgentHandle {
         ...sideCosts,
         chargeUsd: 0,
         error: error ?? "the agent stopped without a result",
+        ...(infra ? { infra } : {}),
       };
     }
     // Questions need something to show: unreadable ones make it a plain failure (free), never an empty charged answer.

@@ -65,6 +65,10 @@ export interface StartRun {
   hold: CreditHold | null;
   /** When it started, as its message's `startedAt` says (after its time in line, if it waited). */
   startedAt: Date;
+  /** A retry after our server killed the first attempt (2026-12-04): 2, why, and what the killed attempt cost us. */
+  attempt?: number;
+  retryWhy?: RetryWhy;
+  priorCostUsd?: number;
 }
 
 export const FAILED_TEXT = {
@@ -77,9 +81,56 @@ export const FAILED_TEXT = {
   dirty: "Your game's files couldn't be put back in order after the last build, so nothing was built. Nothing was charged. Try again in a minute.",
   /** The Anthropic account is out of money (spend-guard.ts): every running build stops. */
   paused: PAUSED_LINE,
+  /** Our server killed the build twice (out of memory, the runner lost; 2026-12-04, `retry`): nothing charged. */
+  busy: "Our build server is too busy right now. Your game is unchanged and nothing was charged. Try again in a few minutes.",
+  busyNew: "Our build server is too busy right now, so your game wasn't built. Nothing was charged. Try again in a few minutes.",
   /** The run reached its credit limit (key-proxy.ts `maxUsd`): stopped, the game unchanged, the work it did charged. */
   limit: "This run reached its credit limit, so I stopped it. Your game is unchanged; the work it did was charged. Try a smaller step, or add credits.",
 };
+
+/**
+ * A build our server killed goes back to the front of the line once (2026-12-04, docs/research/build-capacity-2026-11-07.md
+ * section 4; apps/server/README.md "The build queue"): the chat's line while it starts again. Only the attempt that
+ * delivers is charged. `oom`: the kernel killed the job for memory, or another SIGKILL we didn't send; `runner`: the runner
+ * crashed or restarted under it; `restart`: our API restarted (a deploy) in the middle of it.
+ */
+export type RetryWhy = "oom" | "runner" | "restart";
+export const RETRY_TEXT: Record<RetryWhy, Record<"new" | "edit", string>> = {
+  oom: {
+    edit: "Our build server ran out of room, so I started your change again. Nothing extra is charged.",
+    new: "Our build server ran out of room, so I started building your game again. Nothing extra is charged.",
+  },
+  runner: {
+    edit: "Our build server had a problem, so I started your change again. Nothing extra is charged.",
+    new: "Our build server had a problem, so I started building your game again. Nothing extra is charged.",
+  },
+  restart: {
+    edit: "Our build server restarted, so I started your change again. Nothing extra is charged.",
+    new: "Our build server restarted, so I started building your game again. Nothing extra is charged.",
+  },
+};
+/** The longest a build goes: the first attempt and one retry. */
+export const MAX_ATTEMPTS = 2;
+/** The retry's line stays in the chat this long before the new attempt's own progress lines take over. */
+const RETRY_LINE_MS = 8_000;
+
+/** What a build was started with (Message.runSpec), so a restart can put it back in the line (`recoverInterrupted`). */
+interface RunSpec {
+  kind: "new" | "edit";
+  prompt: string;
+  userId: string;
+  platform: Platform | null;
+  genre: Genre | null;
+  tags: string[];
+  images: string[];
+  ask: boolean;
+  answered: boolean;
+  sized: boolean;
+  label: string | null;
+  maintenance: boolean;
+  holdTenths: number;
+  retryWhy?: RetryWhy;
+}
 
 /** A Stop that landed after the agent had finished but before the version was saved: no charge. */
 class CancelledLate extends Error {
@@ -166,21 +217,123 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  /** Runs left "running" by a server that stopped mid-run: failed, nothing charged, folder reset, the player told. */
-  async onModuleInit() {
+  onModuleInit() {
+    this.log.log(config.agentFake ? "AGENT_FAKE=1: runs are simulated" : `game agent: ${config.agentRunner}`);
+  }
+
+  /**
+   * Runs left "running" by a server that stopped mid-run (a deploy, a crash): the folder reset, then back to the front of
+   * the line once (2026-12-04: the attempt that delivers is the one charged), or, on its second attempt or with nothing to
+   * start it again from (older rows), failed with nothing charged and the player told. queue.service's start calls this
+   * before it reads the line.
+   */
+  async recoverInterrupted() {
     const stale = await this.prisma.message.findMany({ where: { status: "running" }, include: { project: true } });
+    let back = 0;
     for (const m of stale) {
       // On this PC `node --watch` (npm run dev) ends the old server without its shutdown hook, so the
       // old run's agent, Godot and browser may still be on the folder: stop them before resetting it.
       if (process.platform === "win32" && !config.agentFake) sweep(projectDir(m.projectId));
       await this.settleOrMark(m.projectId, m.project.currentVersion);
+      const spec = m.runSpec as RunSpec | null;
+      if (m.attempt < MAX_ATTEMPTS && spec?.prompt && m.model) {
+        const now = new Date();
+        await this.prisma.$transaction([
+          this.prisma.queuedRun.create({ data: this.rowOf(m.id, m.projectId, spec, m.plan, now) }),
+          this.prisma.message.update({ where: { id: m.id }, data: { status: "queued", attempt: m.attempt + 1, runSpec: { ...spec, retryWhy: "restart" } } }),
+        ]);
+        this.log.warn(`run ${m.projectId}: interrupted by a restart, back at the front of the line (attempt ${m.attempt + 1})`);
+        back++;
+        continue;
+      }
       // No finishedAt: when it really ended (the server going down) isn't known, and the chat's answer shows no build time
       // rather than one that counts the time the server was down.
       const message = await this.prisma.message.update({ where: { id: m.id }, data: { status: "failed", text: FAILED_TEXT.interrupted, credits: 0 } });
       await this.ended({ userId: m.authorId, projectId: m.projectId, message, why: "interrupted", first: m.project.currentVersion == null });
     }
-    if (stale.length) this.log.warn(`marked ${stale.length} interrupted run(s) as failed`);
-    this.log.log(config.agentFake ? "AGENT_FAKE=1: runs are simulated" : `game agent: ${config.agentRunner}`);
+    if (stale.length > back) this.log.warn(`marked ${stale.length - back} interrupted run(s) as failed`);
+  }
+
+  /** The QueuedRun row that puts a killed build back at the front of the line (its turn now; `front` comes from its
+   * message's attempt). */
+  private rowOf(messageId: string, projectId: string, spec: RunSpec, plan: Plan | null, now: Date) {
+    return {
+      messageId,
+      projectId,
+      userId: spec.userId,
+      kind: spec.kind,
+      prompt: spec.prompt,
+      platform: spec.platform,
+      genre: spec.genre,
+      tags: spec.tags,
+      images: spec.images,
+      ask: spec.ask,
+      answered: spec.answered,
+      sized: spec.sized,
+      label: spec.label,
+      maintenance: spec.maintenance,
+      lane: plan === "free" ? ("free" as const) : ("paid" as const),
+      queuedAt: now,
+      turnAt: now,
+      holdTenths: spec.holdTenths,
+    };
+  }
+
+  /** What `recoverInterrupted` and `retry` start a build again from (Message.runSpec). */
+  private specOf(run: ActiveRun): RunSpec {
+    return {
+      kind: run.kind,
+      prompt: run.prompt,
+      userId: run.userId,
+      platform: run.platform ?? null,
+      genre: run.genre ?? null,
+      tags: run.tags ?? [],
+      images: (run.images ?? []).map((i) => i.id),
+      ask: !!run.ask,
+      answered: !!run.answered,
+      sized: !!run.sized,
+      label: run.label ?? null,
+      maintenance: !!run.maintenance,
+      holdTenths: run.hold ? toTenths(run.hold.credits) : 0,
+    };
+  }
+
+  /**
+   * Our server killed the run (the kernel's OOM killer, the runner lost: never a failed check, a refusal, a Stop, the run
+   * timeout or a request too big, which `execute` never sends here). The folder goes back to the last version, as for any
+   * failure; then the first attempt goes back to the FRONT of the line with its hold, and its message says queued again
+   * (attempt 2). Nothing is charged for it: the attempt that delivers is charged for its own work only (its own agent
+   * record and its own key-proxy token). A second kill ends it: FAILED_TEXT.busy, nothing charged.
+   */
+  private async retry(run: ActiveRun, result: AgentResult, metered: number | null, why: RetryWhy) {
+    const spent = aiSpentUsd(result, metered);
+    const m = await this.prisma.message.findUniqueOrThrow({ where: { id: run.messageId }, select: { attempt: true, plan: true } });
+    if (m.attempt >= MAX_ATTEMPTS) {
+      this.log.warn(`run ${run.projectId}: killed by our server again (${why}): given up after ${m.attempt} attempts`);
+      return this.fail(run, result, metered, "busy");
+    }
+    const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId } });
+    await this.settleOrMark(run.projectId, project.currentVersion);
+    if (this.stopping || run.cancelled) return this.fail(run, result, metered);
+    // The AI the killed attempt used was paid for: it counts for the Free kill switch, as a failed run's does.
+    if (m.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, spent).catch((e) => this.log.error(`free spend ${run.projectId}: ${e}`));
+    const now = new Date();
+    const spec = { ...this.specOf(run), retryWhy: why };
+    const row = this.rowOf(run.messageId, run.projectId, spec, m.plan, now);
+    await this.prisma.$transaction([
+      this.prisma.queuedRun.create({ data: row }),
+      this.prisma.message.update({
+        where: { id: run.messageId },
+        data: { status: "queued", attempt: m.attempt + 1, runSpec: { ...spec }, costUsd: (run.priorCostUsd ?? 0) + spent, meteredUsd: metered },
+      }),
+    ]);
+    const hold = run.hold;
+    run.hold = null; // the queue keeps it now: start()'s finally must not release it
+    this.registry.requeue(
+      { projectId: run.projectId, messageId: run.messageId, userId: run.userId, senderId: run.senderId, kind: run.kind, model: run.model, effort: run.effort, lane: row.lane, queuedAt: now.getTime(), turnAt: now.getTime() },
+      hold,
+    );
+    this.log.warn(`run ${run.projectId}: killed by our server (${why}), back at the front of the line (attempt ${m.attempt + 1}); $${spent.toFixed(3)} of AI not charged`);
   }
 
   /** On shutdown, stop every run (its process tree, and a re-export going on). */
@@ -209,6 +362,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     };
     this.registry.active.set(s.projectId, run);
     this.events.emit(s.projectId, { type: "started", messageId: s.messageId, model: s.model, effort: s.effort, startedAt: startedAt.toISOString() });
+    if ((s.attempt ?? 1) > 1) {
+      // A retry: the chat says why it starts again (RETRY_TEXT), and a page that opens now hears it too.
+      const e = { type: "progress" as const, messageId: s.messageId, text: RETRY_TEXT[s.retryWhy ?? "oom"][s.kind], at: startedAt.toISOString() };
+      run.lastProgress = e;
+      this.events.emit(s.projectId, e);
+    }
     run.finished = this.execute(run)
       .catch(async (e) => {
         this.log.error(`run ${s.projectId}: ${(e as Error).stack ?? e}`);
@@ -296,6 +455,8 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       this.log.error(`run ${run.projectId}: folder still dirty: ${e}`);
       return this.fail(run, NO_RESULT, null, "dirty");
     }
+    // What it was started with: a restart that interrupts it puts it back in the line from this (recoverInterrupted).
+    await this.prisma.message.update({ where: { id: run.messageId }, data: { runSpec: { ...this.specOf(run), ...(run.retryWhy ? { retryWhy: run.retryWhy } : {}) } } });
     // A first build always starts clean (on the live server the runner clears the folder itself).
     if (run.kind === "new" && !config.runnerSocket) rmSync(dir, { recursive: true, force: true });
     // A change on Fast or Smart is sized before it is built (run.mjs): a stop offers the next AI up the run's plan has.
@@ -311,6 +472,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     const token = this.keyProxy.enabled ? this.keyProxy.issue(`run ${run.projectId}`, MODEL_FLAG[run.model], timeoutMin + 5, await this.limitOf(run)) : null;
     const job = {
       dir,
+      attempt: run.attempt ?? 1,
       prompt: run.prompt,
       kind: run.kind,
       model: run.model,
@@ -328,8 +490,15 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       logFile: join(config.dataDir, "logs", `${run.projectId}-${run.messageId}.log`),
       onProgress: (text: string) => {
         const e = { type: "progress" as const, messageId: run.messageId, text, at: new Date().toISOString() };
-        run.lastProgress = e;
-        this.events.emit(run.projectId, e);
+        // A retry's line (RETRY_TEXT) stays a few seconds before the new attempt's own lines take over.
+        const wait = (run.attempt ?? 1) > 1 ? run.startedAt + RETRY_LINE_MS - Date.now() : 0;
+        const say = () => {
+          if (run.lastProgress && run.lastProgress.at > e.at) return; // a later line is out already
+          run.lastProgress = e;
+          this.events.emit(run.projectId, e);
+        };
+        if (wait > 0) setTimeout(say, wait).unref();
+        else say();
       },
       auth: token ? { baseUrl: config.keyProxy.url, token } : undefined,
     };
@@ -350,6 +519,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       }
     });
     if (result.error) this.log.warn(`run ${run.projectId}: ${result.error}`);
+    // Our server killed it (agent.ts `infra`): never one we stopped (Stop, the run timeout, the credit limit, out of API
+    // money, a server going down), and never the game's or the AI's own failure, which carry no `infra`.
+    if (result.infra && !run.cancelled && !run.timedOut && !run.paused && !run.limited && !this.stopping) return this.retry(run, result, metered, result.infra === "runner" ? "runner" : "oom");
     if ((result.ok || result.tooBig || result.asked) && !run.cancelled && !run.timedOut && !run.paused) {
       try {
         return await (result.tooBig ? this.stopTooBig(run, result, metered, bigger) : result.asked ? this.stopAsked(run, result, metered) : this.succeed(run, result, metered));
@@ -434,7 +606,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     // the agent's shell made itself).
     const agentUsd = (result.chargeUsd ?? result.costUsd) + sideUsd(result);
     const chargeUsd = Math.max(agentUsd, metered ?? 0);
-    const costUsd = result.costUsd + sideUsd(result); // every attempt: our accounting
+    const costUsd = result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0); // every attempt (a killed one's too): our accounting
     // TypePlay's own change (`admin run`) is free: the cost is ours (costUsd, meteredUsd), nobody is charged.
     const credits = run.maintenance ? 0 : creditsForUsd(chargeUsd);
     const text = result.playerMessage?.trim() || "Your game is ready. Press play!";
@@ -512,7 +684,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       const charged = await this.chargeOf(tx, run, credits);
       const m = await tx.message.update({
         where: { id: run.messageId },
-        data: { status: "done", text: result.playerMessage!.trim(), credits: charged, costUsd: agentUsd, meteredUsd: metered, biggerModel: bigger, finishedAt: new Date() },
+        data: { status: "done", text: result.playerMessage!.trim(), credits: charged, costUsd: agentUsd + (run.priorCostUsd ?? 0), meteredUsd: metered, biggerModel: bigger, finishedAt: new Date() },
         include: WITH_AUTHOR,
       });
       if (m.plan === "free") await this.ledger.addFreeSpend(tx, aiSpentUsd(result, metered));
@@ -569,7 +741,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       const charged = await this.chargeOf(tx, run, credits);
       const m = await tx.message.update({
         where: { id: run.messageId },
-        data: { status: "done", text: asked.intro, questions, credits: charged, costUsd: agentUsd, meteredUsd: metered, finishedAt: new Date() },
+        data: { status: "done", text: asked.intro, questions, credits: charged, costUsd: agentUsd + (run.priorCostUsd ?? 0), meteredUsd: metered, finishedAt: new Date() },
         include: WITH_AUTHOR,
       });
       if (m.plan === "free") await this.ledger.addFreeSpend(tx, aiSpentUsd(result, metered));
@@ -618,7 +790,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     const limited = !why && !!run.limited && !run.cancelled && !run.timedOut && !run.paused;
     const refused = !!result.refused && !run.cancelled && !run.timedOut && !run.paused && !limited;
     const text = why
-      ? FAILED_TEXT[why]
+      ? why === "busy" && project.currentVersion == null
+        ? FAILED_TEXT.busyNew
+        : FAILED_TEXT[why]
       : run.paused
         ? FAILED_TEXT.paused
         : run.cancelled
@@ -640,7 +814,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
           status: refused ? "refused" : "failed",
           text,
           credits,
-          costUsd: result.costUsd + sideUsd(result),
+          costUsd: result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0),
           meteredUsd: metered,
           finishedAt: new Date(),
         },
@@ -669,7 +843,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       projectId: run.projectId,
       message,
       // A Stop (or the game or the account deleted meanwhile) wins over how far the run got, as the text above says.
-      why: why ? "failed" : run.cancelled ? "stopped" : run.timedOut ? "timeout" : refused ? "refused" : "failed",
+      why: why === "busy" ? "interrupted" : why ? "failed" : run.cancelled ? "stopped" : run.timedOut ? "timeout" : refused ? "refused" : "failed",
       first: project.currentVersion == null,
       event: async () => ({
         type: "failed",

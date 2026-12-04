@@ -96,6 +96,10 @@ export const config = {
   queue: {
     waitMin: num(env.QUEUE_WAIT_MIN, 30),
     freeDelayMin: num(env.QUEUE_FREE_DELAY_MIN, 10),
+    /** A build waiting in line longer than this tells HQ (one Telegram line, at most once an hour, queue.service
+     * `watchLine`, 2026-12-04): the server needs more builders before players wait long. */
+    alertMin: num(env.QUEUE_ALERT_MIN, 10),
+    alertEveryMin: num(env.QUEUE_ALERT_EVERY_MIN, 60),
   },
   /** The ledger's 10-minute settle sweep (credits/ledger.service.ts), the webhook inbox's 30-second loop and the
    * refund lookup job (billing/); BILLING_JOBS=0 turns them off (tests). */

@@ -34,6 +34,13 @@ ok(order([build("p1", "paid", 10), build("f1", "free", 0)]) === "f1 p1", "a tie 
   const line = [build("p1", "paid", 5), build("f1", "free", 0)];
   ok(inLine([...line, build("p2", "paid", 6), build("f2", "free", 5.5)]).findIndex((b) => b.id === "p1") === 0, "a waiting paid build keeps its place when later builds of either lane arrive");
 }
+{
+  // A build our server killed (2026-12-04) goes back to the front: ahead of paid builds whose turn came long before.
+  const again = { ...build("r1", "free", 30), front: true };
+  ok(order([build("p1", "paid", 0), build("f1", "free", -20), again]) === "r1 f1 p1", "a build put back after our server killed it is first, whatever its lane and time");
+  // Put back, a build's turn is the moment it was put back, whatever its lane (runs.service rowOf).
+  ok(order([{ ...build("r2", "paid", 31), front: true }, { ...build("r1", "paid", 30), front: true }]) === "r1 r2", "two put back: first come first served between them");
+}
 ok(order([build("b", "paid", 1), build("a", "paid", 1)]) === "a b", "the same millisecond: a stable order by id");
 
 console.log("the rough wait");

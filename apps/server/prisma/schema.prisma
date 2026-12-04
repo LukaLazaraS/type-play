@@ -396,6 +396,13 @@ model Message {
   questions Json?
   /// The plan the run started on (agent messages): the Free kill switch sums costUsd by plan and day.
   plan      Plan?
+  /// Agent messages: which attempt of the build this is (2026-12-04, apps/server/README.md "The build queue"): 2 after our
+  /// server killed the first (out of memory, the runner lost, a restart) and it went back to the front of the line. At
+  /// most 2; only the attempt that delivers is charged.
+  attempt   Int            @default(1)
+  /// Agent messages: what the build was started with (prompt, picks, pictures, hold), written when it starts, so a
+  /// restart that interrupts it can put it back in the line; null before 2026-12-04 and for answers that never ran.
+  runSpec   Json?
   createdAt DateTime       @default(now())
   /// Agent messages: when the build started (after createdAt when it waited in line) and when it ended.
   startedAt  DateTime?

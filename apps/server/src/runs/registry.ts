@@ -53,6 +53,13 @@ export interface ActiveRun {
   lastProgress: Extract<RunEvent, { type: "progress" }> | null;
   /** When it started (ms): the queue's rough wait counts from it. */
   startedAt: number;
+  /** Which attempt this is (2026-12-04): 2 after our server killed the first and it went back to the front of the line. */
+  attempt?: number;
+  /** Why the first attempt ended (runs.service RETRY_TEXT): the retry's line in the chat. */
+  retryWhy?: "oom" | "runner" | "restart";
+  /** What the attempts our server killed cost us in AI (the larger of reported and metered): added to this one's costUsd
+   * for our accounting, never charged. */
+  priorCostUsd?: number;
   /** Settles when the run is fully finished (folder settled, rows written, event sent). */
   finished: Promise<void>;
 }
@@ -70,7 +77,12 @@ export interface QueuedEntry {
   lane: Lane;
   queuedAt: number;
   turnAt: number;
+  /** Put back after our server killed its first attempt (2026-12-04): first in the line (queue-math.ts `inLine`). */
+  front?: boolean;
 }
+
+/** A run our server killed, going back to the front of the line (runs.service `retry`): the queue keeps its hold. */
+export type Requeue = (entry: QueuedEntry, hold: CreditHold | null) => void;
 
 /**
  * run: a build starting now (it holds a builder); queue: a build on its way into the line (no builder); export: an
@@ -93,6 +105,8 @@ export class RunRegistry {
   readonly queued = new Map<string, QueuedEntry>();
   /** Told whenever a builder or a project may have come free (queue.service.ts starts the next build). */
   private readonly freed = new Set<() => void>();
+  /** The queue's hand for a run put back in the line (queue.service.ts sets it). */
+  private requeueTo: Requeue | null = null;
 
   status(projectId: string): RunStatus {
     if (this.active.has(projectId)) return "running";
@@ -195,6 +209,23 @@ export class RunRegistry {
   /** Something that held a builder or a project let go: the queue looks again. */
   free() {
     for (const fn of this.freed) fn();
+  }
+
+  onRequeue(fn: Requeue) {
+    this.requeueTo = fn;
+  }
+
+  /**
+   * A run our server killed goes back to the front of the line in one synchronous step (2026-12-04): out of `active`, into
+   * `queued`, its hold handed to the queue, so nothing can claim the project or its builder in between. Its row
+   * (QueuedRun) is written first (runs.service `retry`).
+   */
+  requeue(entry: QueuedEntry, hold: CreditHold | null) {
+    if (!this.requeueTo) throw new Error("no queue to put the run back in");
+    this.active.delete(entry.projectId);
+    this.queued.set(entry.projectId, { ...entry, front: true });
+    this.requeueTo({ ...entry, front: true }, hold);
+    this.free();
   }
 
   onFree(fn: () => void): () => void {
