@@ -50,8 +50,15 @@ import { askQuestions } from './tools/questions.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
+import { ICON_DIR, hasIconFile, hasIconScene, iconDecision, iconOnlyRequest, makeIcon } from './tools/icon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// The agent's shell commands may run 10 minutes (2026-12-04, docs/research/build-capacity-2026-11-07.md section 5, step 3):
+// Claude Code's Bash tool stops waiting at 2 by default and leaves the command in the background, which cut every 3D
+// check on the server loose. Set here, so every Claude Code session this process starts gets them whatever the
+// runner's or the API's environment allow-lists pass.
+process.env.BASH_DEFAULT_TIMEOUT_MS = '600000';
+process.env.BASH_MAX_TIMEOUT_MS = '600000';
 const DEFAULT_EFFORT = { haiku: 'medium', sonnet: 'medium', opus: 'medium' };
 const GODOT = process.env.GODOT_EXE || 'C:/Users/lazar/Godot/4.7.2/Godot_v4.7.2-stable_win64.exe';
 // Safety caps in API-price dollars (an estimate on Max, real money on the API).
@@ -175,6 +182,14 @@ if (isEdit) {
 // The game's public line as its last good version has it (PITCH, tools/pitch.mjs): read before any session runs, so a
 // PITCH the build session wrote itself never counts; the closing call keeps or replaces this one.
 const pitchBefore = readPitch(dir);
+// The game's icon (tools/icon.mjs, 2026-12-04), decided the same way before any session runs: a new game gets one, a
+// change keeps it unless it asks for a new icon (or there is none yet), a change of the game's look renders its icon scene
+// again without AI. A message that asks only for a new icon (the game page's "New icon" button sends one) skips the
+// builder: the check exports the game as it is and the icon step is the whole run.
+const iconPlan = iconDecision({ isEdit, prompt, hasIcon: hasIconFile(dir), hasScene: hasIconScene(dir) });
+const iconOnly = isEdit && iconOnlyRequest(prompt);
+const ICON_MODEL = process.env.ICON_MODEL || 'haiku';
+const ICON_EFFORT = process.env.ICON_EFFORT || 'low';
 // Games from before 10-25 have no PLATFORM file: their window stretches to any shape (rules/SCREEN_LEGACY.md).
 const platformFile = join(dir, 'PLATFORM');
 const savedPlatform = existsSync(platformFile) ? readFileSync(platformFile, 'utf8').trim() : '';
@@ -320,7 +335,7 @@ mkdirSync(join(dir, 'lib'), { recursive: true });
 for (const f of readdirSync(join(HERE, 'templates', 'blank', 'lib'))) cpSync(join(HERE, 'templates', 'blank', 'lib', f), join(dir, 'lib', f));
 // A maintenance change (TypePlay's, --maintenance) lifts the game to the current template generation first: the check then
 // holds it to every budget and the colours, as a new game. A failed attempt's rollback takes the file back out.
-if (maintenance) writeFileSync(join(dir, 'TEMPLATE'), `${TEMPLATE}\n`);
+if (maintenance && !iconOnly) writeFileSync(join(dir, 'TEMPLATE'), `${TEMPLATE}\n`);
 // At most 3 catch-up physics steps a frame (Godot's default is 8): a late frame then turns into a moment of slow motion,
 // not a slide show (docs/research/game-performance-2026-11-01.md, 2b). Older games get the line on their next run.
 {
@@ -463,6 +478,10 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
     // attempt (the caller rolls back) instead of dying with the game half-changed.
     failure = String(e?.message || e).split('\n')[0].slice(0, 200);
     console.log(`\n[session ended early] ${failure}`);
+    // Its Claude Code was killed outright (SIGKILL: on the server only the kernel's OOM killer sends one; our Stop ends
+    // this process first): not the game's failure. End this process the same way, so the runner sees the job killed and
+    // the API puts the build back at the front of the line once, uncharged (apps/server runs.service `retry`).
+    if (/SIGKILL|signal 9\b|code 137\b/.test(failure)) process.kill(process.pid, 'SIGKILL');
   }
   progress('Testing the game');
   const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
@@ -513,7 +532,11 @@ const STEP_REQUEST = {
 };
 const attempts = [];
 let final;
-if (PLAN) {
+if (iconOnly) {
+  const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
+  final = { model: 'none', effort: '', ok: check.status === 0, minutes: 0, turns: 0, costUsd: 0, tokens: {}, reply: 'Made a new icon for the game.', checkOutput: check.stdout };
+  attempts.push(final);
+} else if (PLAN) {
   for (const [i, name] of PLAN.entries()) {
     const a = await attempt(route, { request: STEP_REQUEST[name] || prompt, extra: stepRules(name), label: `step ${i + 1}/${steps} ${name}` });
     attempts.push(a);
@@ -563,13 +586,14 @@ function captureAssets() {
 }
 // Beside it, the chat's 9 next-step ideas and the game's public line (tools/pitch.mjs: from NOTES.md, never the prompt):
 // only when the game changed; both part of the answer's charge (below).
-const [message, next, captured, pitched] = await Promise.all([
+const [message, next, captured, pitched, iconed] = await Promise.all([
   playerMessage(prompt, builderReply, { isNew: !isEdit }),
   final.ok
     ? nextSteps({ dir, reply: final.reply, query, options: { ...ISOLATED, model: MODELS.haiku, effort: 'low', tools: [], maxTurns: 1, systemPrompt: 'You suggest the next small change for a game a player is making by chat. Reply with a JSON array of strings only.' } })
     : { list: [], costUsd: 0 },
   final.ok ? captureAssets() : null,
   final.ok ? makePitch({ dir, current: pitchBefore, query, options: PITCH_OPTIONS }) : null,
+  final.ok ? makeIcon({ dir, decision: iconOnly ? 'new' : iconPlan, query, model: ICON_MODEL, effort: ICON_EFFORT }) : null,
 ]);
 if (captured) console.log(`${captured.line} (${captured.seconds} s with its start)`);
 if (pitched) {
@@ -580,6 +604,29 @@ if (pitched) {
   if (savePitch(dir, pitched.pitch)) {
     const before = git('rev-parse', 'HEAD').stdout.trim();
     git('add', '--all', '--', 'PITCH');
+    if (git('commit', '-q', '--amend', '--no-edit').status === 0) {
+      const after = git('rev-parse', 'HEAD').stdout.trim();
+      const stamp = join(dir, 'export', 'assets', 'captured.json');
+      try {
+        const json = JSON.parse(readFileSync(stamp, 'utf8'));
+        if (json.commit === before) writeFileSync(stamp, JSON.stringify({ ...json, commit: after }, null, 1) + '\n');
+      } catch { /* no capture: nothing to move */ }
+    }
+  }
+}
+// The icon (meta/ICON.png and its scene in icon/) goes into the build's own commit the same way, the capture's stamp moved
+// along; an icon-only message makes a commit of its own (its version is the same game with a new icon).
+if (iconed) {
+  console.log(`icon: ${iconed.action}${iconed.why ? ` (${iconed.why})` : ''}, $${iconed.costUsd.toFixed(4)}, ${iconed.seconds} s (render ${iconed.renderSeconds} s), ${iconed.calls} call(s)`);
+  git('add', '--all', '--', 'meta', ICON_DIR);
+  const staged = git('diff', '--cached', '--quiet').status === 1;
+  if (iconOnly) {
+    if (!staged || git('commit', '-qm', `icon: ${prompt}`.slice(0, 72)).status !== 0) {
+      final.ok = false;
+      message.text = "The new icon didn't come out this time, so the game keeps the icon it has. Try again in a moment.";
+    }
+  } else if (staged) {
+    const before = git('rev-parse', 'HEAD').stdout.trim();
     if (git('commit', '-q', '--amend', '--no-edit').status === 0) {
       const after = git('rev-parse', 'HEAD').stdout.trim();
       const stamp = join(dir, 'export', 'assets', 'captured.json');
@@ -609,6 +656,8 @@ const record = {
   minutes: +attempts.reduce((s, a) => s + a.minutes, 0).toFixed(1),
   attempts: attempts.map(({ reply, checkOutput, ...a }) => a),
   ...(captured && { captureSeconds: captured.seconds }),
+  // The icon: what the step did and its cost (part of the charge, as the public line's).
+  ...(iconed && { icon: iconed.action, iconOnly, iconCostUsd: +iconed.costUsd.toFixed(4), iconSeconds: iconed.seconds, iconRenderSeconds: iconed.renderSeconds, iconTokens: iconed.tokens }),
 };
 report(record, !record.ok && attempts.some((a) => a.refused));
 
