@@ -70,9 +70,10 @@ export function wantsLookRender(prompt) {
  * rendered again), or 'keep'. `hasScene`: the folder has icon/icon.tscn; `hasIcon`: it has meta/ICON.png.
  */
 export function iconDecision({ isEdit, prompt, hasIcon, hasScene }) {
-  if (!isEdit || !hasIcon || !hasScene) return 'new';
+  if (!isEdit || !hasIcon) return 'new';
   if (wantsNewIcon(prompt)) return 'new';
-  if (wantsLookRender(prompt)) return 'render';
+  // An icon cut from play (fallbackCut: the scene never rendered) has no scene to render again: it stays until asked.
+  if (hasScene && wantsLookRender(prompt)) return 'render';
   return 'keep';
 }
 
@@ -344,6 +345,72 @@ export async function makeIcon({ dir, decision = 'new', query, model = 'haiku', 
     return done({ action: 'new', changed: saveIcon(dir, r.png) });
   } catch (e) {
     return done({ action: 'failed', why: String(e?.message || e).split('\n')[0].slice(0, 160) });
+  }
+}
+
+// ---- Early start (the build's wall time) ------------------------------------------------------------------------------
+
+/**
+ * Starts a new icon on a snapshot of the folder as it is now (run.mjs: right after the session that made the game, so the
+ * call and its renders run beside the check, the polish step and the closing calls instead of after them). The snapshot
+ * is a copy without .git, export/, meta/ and icon/; makeIcon works there. Resolves with makeIcon's result + `snap`.
+ */
+export function startIcon({ dir, query, model = 'haiku', effort = 'low', review = true }) {
+  const snap = mkdtempSync(join(tmpdir(), 'tp-icon-early-'));
+  try {
+    for (const e of readdirSync(dir)) if (!['.git', 'export', 'meta', ICON_DIR, 'node_modules'].includes(e)) cpSync(join(dir, e), join(snap, e), { recursive: true });
+  } catch (e) {
+    return Promise.resolve({ action: 'failed', why: `snapshot: ${String(e?.message || e).slice(0, 120)}`, costUsd: 0, tokens: {}, calls: 0, seconds: 0, renderSeconds: 0, snap });
+  }
+  return makeIcon({ dir: snap, decision: 'new', query, model, effort, review }).then((r) => ({ ...r, snap }));
+}
+
+/** Throws a snapshot away (a build that failed). */
+export const dropIcon = (early) => { try { if (early?.snap) rmSync(early.snap, { recursive: true, force: true }); } catch {} };
+
+/**
+ * Brings an early icon into the game folder at the build's end. Its scene goes in icon/; when every game file the scene
+ * names (res:// paths outside icon/) is the same as in the snapshot, its picture is the game's as it is; otherwise the
+ * scene is rendered once more here (the game's look changed meanwhile), and when that fails the snapshot's picture is kept
+ * without its scene (a scene that no longer renders must not trouble the game). Never throws.
+ */
+export async function finishIcon({ dir, early }) {
+  const t0 = Date.now();
+  const out = (x) => ({ ...early, snap: undefined, ...x, finishSeconds: +((Date.now() - t0) / 1000).toFixed(1) });
+  try {
+    const png = readIconFile(early.snap);
+    if (early.action !== 'new' || !checkIcon(png).ok) return out({ action: 'failed', why: early.why || 'no icon', changed: false });
+    const files = sceneFiles(early.snap);
+    const refs = [...new Set(Object.values(files).join('\n').match(/res:\/\/[^"'\s)]+/g) ?? [])].map((r) => r.slice(6)).filter((r) => !r.startsWith(`${ICON_DIR}/`));
+    const same = refs.every((r) => {
+      const a = join(early.snap, r), b = join(dir, r);
+      try { return readFileSync(a).equals(readFileSync(b)); } catch { return false; }
+    });
+    putBack(dir, files);
+    if (same) return out({ action: 'new', changed: saveIcon(dir, png), rerendered: false });
+    const r = await renderIcon(dir);
+    if (r.ok) return out({ action: 'new', changed: saveIcon(dir, r.png), rerendered: true, renderSeconds: +(early.renderSeconds + r.seconds).toFixed(1) });
+    rmSync(join(dir, ICON_DIR), { recursive: true, force: true });
+    return out({ action: 'new', changed: saveIcon(dir, png), rerendered: 'failed', why: `render at the end: ${r.why}` });
+  } catch (e) {
+    return out({ action: 'failed', why: String(e?.message || e).split('\n')[0].slice(0, 160), changed: false });
+  } finally {
+    dropIcon(early);
+  }
+}
+
+/**
+ * The fallback when no code-made icon came out: the best square of the check's own pictures of play (method b), so every
+ * built game has an icon. Needs sharp (false without it). True when meta/ICON.png was written.
+ */
+export async function fallbackCut(dir) {
+  const shots = ['export/screenshot-play.png', 'export/screenshot-later.png', 'export/screenshot-busiest.png'].map((f) => join(dir, f)).filter(existsSync);
+  if (!shots.length) return false;
+  try {
+    const r = await cutIcon(shots.map((f) => readFileSync(f)));
+    return checkIcon(r.png).ok ? saveIcon(dir, r.png) || true : false;
+  } catch {
+    return false;
   }
 }
 

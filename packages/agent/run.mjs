@@ -50,7 +50,7 @@ import { askQuestions } from './tools/questions.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
-import { ICON_DIR, hasIconFile, hasIconScene, iconDecision, iconOnlyRequest, makeIcon } from './tools/icon.mjs';
+import { ICON_DIR, dropIcon, fallbackCut, finishIcon, hasIconFile, hasIconScene, iconDecision, iconOnlyRequest, makeIcon, startIcon } from './tools/icon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // The agent's shell commands may run 10 minutes (2026-12-04, docs/research/build-capacity-2026-11-07.md section 5, step 3):
@@ -190,6 +190,13 @@ const iconPlan = iconDecision({ isEdit, prompt, hasIcon: hasIconFile(dir), hasSc
 const iconOnly = isEdit && iconOnlyRequest(prompt);
 const ICON_MODEL = process.env.ICON_MODEL || 'haiku';
 const ICON_EFFORT = process.env.ICON_EFFORT || 'low';
+// TYPEPLAY_ICON=0 turns the step off (the wall-time measurement's "without" build).
+const ICON_ON = process.env.TYPEPLAY_ICON !== '0';
+// A new icon starts as soon as the session that made the game is done (a new game's core step, or the change), on a
+// snapshot of the folder, so it runs beside the check, the later steps and the closing calls (tools/icon.mjs startIcon).
+const EARLY_ICON = ICON_ON && !iconOnly && iconPlan === 'new';
+let earlyIcon = null;
+let earlyIconAt = 0;
 // Games from before 10-25 have no PLATFORM file: their window stretches to any shape (rules/SCREEN_LEGACY.md).
 const platformFile = join(dir, 'PLATFORM');
 const savedPlatform = existsSync(platformFile) ? readFileSync(platformFile, 'utf8').trim() : '';
@@ -483,8 +490,20 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
     // the API puts the build back at the front of the line once, uncharged (apps/server runs.service `retry`).
     if (/SIGKILL|signal 9\b|code 137\b/.test(failure)) process.kill(process.pid, 'SIGKILL');
   }
+  if (EARLY_ICON && !earlyIcon && result?.subtype === 'success') {
+    earlyIconAt = Date.now();
+    earlyIcon = startIcon({ dir, query, model: ICON_MODEL, effort: ICON_EFFORT });
+  }
   progress('Testing the game');
-  const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
+  // Run without blocking this process, so an icon started above goes on beside the check.
+  const check = await new Promise((done) => {
+    let stdout = '';
+    const child = spawn('node', [checkPath], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('close', (status) => done({ status, stdout }));
+    child.on('error', () => done({ status: 1, stdout }));
+  });
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
   for (const u of Object.values(result?.modelUsage || {})) {
     tokens.input += u.inputTokens; tokens.output += u.outputTokens; tokens.thinking += u.thinkingTokens || 0;
@@ -584,6 +603,19 @@ function captureAssets() {
     child.on('error', end);
   });
 }
+// The icon (tools/icon.mjs): the early one brought in (rendered again only if the game's look changed meanwhile), or made
+// now (a run with no early start: an icon-only message, a look change, a game's first icon at a change); when no code-made
+// icon came out, the best square of the check's pictures of play, so every built game has one.
+async function iconStep() {
+  if (!ICON_ON) return null;
+  const t = Date.now();
+  let r = earlyIcon
+    ? await finishIcon({ dir, early: await earlyIcon })
+    : await makeIcon({ dir, decision: iconOnly ? 'new' : iconPlan, query, model: ICON_MODEL, effort: ICON_EFFORT });
+  if (!iconOnly && !hasIconFile(dir) && (await fallbackCut(dir))) r = { ...r, action: 'cut', why: r.why || 'no code-made icon', changed: true };
+  // waitedSeconds: how long the build's end waited on the icon after its closing calls began (the wall-time cost).
+  return { ...r, waitedSeconds: +((Date.now() - t) / 1000).toFixed(1), earlySeconds: earlyIconAt ? +((Date.now() - earlyIconAt) / 1000).toFixed(1) : 0 };
+}
 // Beside it, the chat's 9 next-step ideas and the game's public line (tools/pitch.mjs: from NOTES.md, never the prompt):
 // only when the game changed; both part of the answer's charge (below).
 const [message, next, captured, pitched, iconed] = await Promise.all([
@@ -593,7 +625,7 @@ const [message, next, captured, pitched, iconed] = await Promise.all([
     : { list: [], costUsd: 0 },
   final.ok ? captureAssets() : null,
   final.ok ? makePitch({ dir, current: pitchBefore, query, options: PITCH_OPTIONS }) : null,
-  final.ok ? makeIcon({ dir, decision: iconOnly ? 'new' : iconPlan, query, model: ICON_MODEL, effort: ICON_EFFORT }) : null,
+  final.ok ? iconStep() : (earlyIcon?.then(dropIcon), null),
 ]);
 if (captured) console.log(`${captured.line} (${captured.seconds} s with its start)`);
 if (pitched) {
@@ -617,7 +649,7 @@ if (pitched) {
 // The icon (meta/ICON.png and its scene in icon/) goes into the build's own commit the same way, the capture's stamp moved
 // along; an icon-only message makes a commit of its own (its version is the same game with a new icon).
 if (iconed) {
-  console.log(`icon: ${iconed.action}${iconed.why ? ` (${iconed.why})` : ''}, $${iconed.costUsd.toFixed(4)}, ${iconed.seconds} s (render ${iconed.renderSeconds} s), ${iconed.calls} call(s)`);
+  console.log(`icon: ${iconed.action}${iconed.why ? ` (${iconed.why})` : ''}, $${(iconed.costUsd ?? 0).toFixed(4)}, ${iconed.seconds ?? 0} s (render ${iconed.renderSeconds ?? 0} s), ${iconed.calls ?? 0} call(s), early ${earlyIconAt ? 'yes' : 'no'}${iconed.rerendered ? `, rendered again at the end (${iconed.rerendered})` : ''}, the end waited ${iconed.waitedSeconds} s`);
   git('add', '--all', '--', 'meta', ICON_DIR);
   const staged = git('diff', '--cached', '--quiet').status === 1;
   if (iconOnly) {
@@ -657,7 +689,7 @@ const record = {
   attempts: attempts.map(({ reply, checkOutput, ...a }) => a),
   ...(captured && { captureSeconds: captured.seconds }),
   // The icon: what the step did and its cost (part of the charge, as the public line's).
-  ...(iconed && { icon: iconed.action, iconOnly, iconCostUsd: +iconed.costUsd.toFixed(4), iconSeconds: iconed.seconds, iconRenderSeconds: iconed.renderSeconds, iconTokens: iconed.tokens }),
+  ...(iconed && { icon: iconed.action, iconOnly, iconEarly: !!earlyIconAt, iconCostUsd: +(iconed.costUsd ?? 0).toFixed(4), iconSeconds: iconed.seconds, iconRenderSeconds: iconed.renderSeconds, iconWaitedSeconds: iconed.waitedSeconds, iconTokens: iconed.tokens }),
 };
 report(record, !record.ok && attempts.some((a) => a.refused));
 
