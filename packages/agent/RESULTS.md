@@ -1037,3 +1037,13 @@ Findings:
   the turtle's own bubbles are small and slow, so it reads more as a companion than a second gun; in the night version the
   headlight shows through the title panel while it fades in (the check's start picture); the demo starts play 0.9 s
   after the game is ready, so that moment is barely seen there.
+
+## 2026-12-04: the game's icon (method test and the build step)
+
+Every home and gallery game (26), sheet and numbers in `docs/research/game-icons-2026-12-04/` (README: the pick, the
+table). (a) code-made icon scene on Haiku 5.5 low: 14 of 14 made, mean $0.017 (max $0.025), a real store icon on 12 of
+14 by eye; uncontended 82-145 s with its renders (the sheet's longer times are waits on the shared hidden browser). On
+Sonnet 5.5 medium: 14 of 14, mean $0.128 (~8x), better only on Sky Hopper and Gingerbread Guard. (b) the best square of
+gameplay frames: $0 and ~1 s on top of the frames (45-175 s), but the frames' own words and HUD win the square too often:
+kept only as the fallback. In a real Haiku new game (a frog on lily pads, 2 steps) the icon started after the core step:
+$0.0097, 65.9 s with a 21.4 s render, finished during the polish step; the build's end waited 0.2 s for it.
