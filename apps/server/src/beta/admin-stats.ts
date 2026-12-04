@@ -35,7 +35,7 @@ const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : 
 
 /** How an agent answer ended, from its status and the fixed texts the API writes (runs.service FAILED_TEXT, the queue's). */
 type End = "built" | "asked" | "too_big" | "answer" | "failed" | "stopped" | "timeout" | "interrupted" | "refused" | "waited" | "not_started" | "dirty" | "busy" | "server_busy";
-function endOf(m: { status: string | null; versionN: number | null; questions: unknown; biggerModel: string | null; text: string }): End {
+export function endOf(m: { status: string | null; versionN: number | null; questions: unknown; biggerModel: string | null; text: string }): End {
   if (m.status === "queued" || m.status === "running") return "busy";
   if (m.status === "refused") return "refused";
   if (m.status === "done") return m.versionN != null ? "built" : m.questions != null ? "asked" : m.biggerModel != null ? "too_big" : "answer";

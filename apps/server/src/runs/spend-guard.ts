@@ -70,6 +70,16 @@ export function writeSpendState(state: SpendState, file = config.spend.stateFile
   renameSync(`${file}.tmp`, file);
 }
 
+/** The month's API spend so far (UTC), in dollars: each build's larger of reported and metered (admin stats' sum; the daily
+ * health report's too, notify/health-report.ts). */
+export async function monthSpendOf(prisma: Pick<PrismaService, "$queryRaw">, now = new Date()): Promise<number> {
+  const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const rows = await prisma.$queryRaw<{ usd: number | null }[]>`
+    SELECT sum(greatest(coalesce("costUsd", 0), coalesce("meteredUsd", 0)))::float AS usd
+    FROM "Message" WHERE role = 'agent' AND coalesce("finishedAt", "createdAt") >= ${from}`;
+  return Number(rows[0]?.usd ?? 0);
+}
+
 @Injectable()
 export class SpendGuard {
   private readonly log = new Logger("spend");
@@ -159,11 +169,7 @@ export class SpendGuard {
 
   /** The month's API spend so far (UTC), in dollars: each build's larger of reported and metered (admin stats' sum). */
   async monthSpendUsd(now = new Date()): Promise<number> {
-    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const rows = await this.prisma.$queryRaw<{ usd: number | null }[]>`
-      SELECT sum(greatest(coalesce("costUsd", 0), coalesce("meteredUsd", 0)))::float AS usd
-      FROM "Message" WHERE role = 'agent' AND coalesce("finishedAt", "createdAt") >= ${from}`;
-    return Number(rows[0]?.usd ?? 0);
+    return monthSpendOf(this.prisma, now);
   }
 
   /** After a build's end: tells HQ once per UTC month when the month's spend passes API_SPEND_ALERT_USD. Never throws. */

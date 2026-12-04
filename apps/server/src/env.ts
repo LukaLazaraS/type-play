@@ -101,6 +101,12 @@ export const config = {
     alertMin: num(env.QUEUE_ALERT_MIN, 10),
     alertEveryMin: num(env.QUEUE_ALERT_EVERY_MIN, 60),
   },
+  /** The daily health report to HQ (notify/health-report.ts, 2026-12-04): at HEALTH_REPORT_HOUR (9) Tbilisi time, where
+   * HQ_ALERT_URL is set; HEALTH_REPORT=0 turns it off. */
+  healthReport: {
+    on: env.HEALTH_REPORT !== "0",
+    hour: num(env.HEALTH_REPORT_HOUR, 9),
+  },
   /** The ledger's 10-minute settle sweep (credits/ledger.service.ts), the webhook inbox's 30-second loop and the
    * refund lookup job (billing/); BILLING_JOBS=0 turns them off (tests). */
   billingJobs: env.BILLING_JOBS !== "0",

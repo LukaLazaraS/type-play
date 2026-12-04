@@ -1,0 +1,7 @@
+[Unit]
+Description=TypePlay: host numbers for the daily health report (apps/server/src/notify/health-report.ts)
+
+[Service]
+Type=oneshot
+# Installed by the Part 2 deploy with this folder at /opt/typeplay-api/health (deploy/README.md "Build capacity").
+ExecStart=/bin/bash /opt/typeplay-api/health/host-health.sh

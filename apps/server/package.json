@@ -19,6 +19,7 @@
     "test:ledger": "node test/ledger-math.mjs",
     "test:queue": "node test/queue-math.mjs",
     "test:retry:e2e": "node test/retry-e2e.mjs",
+    "test:health": "node test/health-report.mjs",
     "test:pictures": "node test/pictures.mjs",
     "test:billing": "node test/billing.mjs",
     "test:proxy": "node test/key-proxy.mjs",

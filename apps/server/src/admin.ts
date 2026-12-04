@@ -31,6 +31,7 @@
 //   npm run admin -w @typeplay/server -- feedback list [--open]             (the testers' notes, newest first)
 //   npm run admin -w @typeplay/server -- feedback show <id>                 (the whole note, the game's build, the message)
 //   npm run admin -w @typeplay/server -- feedback done <id>                 (dealt with: it leaves list --open)
+//   npm run admin -w @typeplay/server -- health [--days N]                   (read only: the daily health report HQ gets at 09:00 Tbilisi, for the last N days; src/notify/health-report.ts)
 //   npm run admin -w @typeplay/server -- stats [--since YYYY-MM-DD]         (read only: the funnel, builds by how they ended, AI cost per account; src/beta/admin-stats.ts)
 // The public gallery's moderation (src/gallery/admin-gallery.ts):
 //   npm run admin -w @typeplay/server -- gallery reports [--all]             (the open reports by game; --all: handled ones too)
@@ -64,6 +65,7 @@ import { createPrisma } from "./prisma.js";
 import { RUN_USAGE, runAdmin } from "./runs/admin-run.js";
 import { BUILDS_USAGE, buildsAdmin } from "./runs/spend-guard.js";
 import { STATS_USAGE, statsAdmin } from "./beta/admin-stats.js";
+import { collectHealth, formatHealth } from "./notify/health-report.js";
 import { WAITLIST_USAGE, waitlistAdmin } from "./beta/admin-waitlist.js";
 
 // Which database this is, before anything is read or written (docs/environments.md).
@@ -264,6 +266,12 @@ async function main() {
     await feedbackAdmin(prisma, ledger, args, actor);
   } else if (cmd === "stats") {
     await statsAdmin(prisma, ledger, args, actor);
+  } else if (cmd === "health") {
+    // The daily health report (notify/health-report.ts), now, for the last N days (default 1); read only, nothing sent.
+    const i = args.indexOf("--days");
+    const days = i >= 0 ? Number(args[i + 1]) : 1;
+    if (!(days > 0)) throw new Error("usage: health [--days N]");
+    console.log(formatHealth(await collectHealth(prisma, days * 24)));
   } else {
     console.log(
       "usage: admin grant <email> <amount> [note] | plan <email> <plan> | list | user <email> | audit [email] | flag <email> clear\n" +

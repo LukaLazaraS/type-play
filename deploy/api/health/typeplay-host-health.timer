@@ -1,0 +1,9 @@
+[Unit]
+Description=TypePlay: host numbers every 15 minutes for the daily health report
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

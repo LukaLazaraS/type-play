@@ -31,6 +31,7 @@ import { MeController } from "./me.controller.js";
 import { MembersController } from "./members/members.controller.js";
 import { MembersService } from "./members/members.service.js";
 import { NotifyController } from "./notify/notify.controller.js";
+import { HealthReport } from "./notify/health-report.js";
 import { HqAlert } from "./notify/hq-alert.js";
 import { PushService } from "./notify/push.service.js";
 import { PlayController } from "./play/play.controller.js";
@@ -77,6 +78,7 @@ import { RunsService } from "./runs/runs.service.js";
     BetaCodeService,
     WaitlistService,
     HqAlert,
+    HealthReport,
     SpendGuard,
     CreditsService,
     EventBus,
