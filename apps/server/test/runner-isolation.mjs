@@ -39,6 +39,18 @@ writeFileSync(PROBE, `
 import { readFileSync, readdirSync, writeFileSync, appendFileSync } from 'node:fs';
 const arg = (f) => process.argv[process.argv.indexOf(f) + 1];
 const dir = arg('--dir'), data = dir.replace(/\\/projects\\/[^/]+$/, '');
+if (readFileSync(arg('--prompt-file'), 'utf8') === 'selfkill') process.kill(process.pid, 'SIGKILL'); // as the OOM killer would
+if (readFileSync(arg('--prompt-file'), 'utf8') === 'wait') await new Promise((r) => setTimeout(r, 60_000));
+if (readFileSync(arg('--prompt-file'), 'utf8') === 'slots') {
+  // The browser slots (web.mjs): readable and lockable, never writable or removable by a job's user.
+  const { execFileSync } = await import('node:child_process');
+  const d = process.env.BROWSER_SLOT_DIR;
+  const tryIt = (fn) => { try { fn(); return 'ALLOWED'; } catch (e) { return e.code ?? String(e.message); } };
+  let lock = 'no';
+  try { execFileSync('flock', ['-n', d + '/slot-0', 'true']); lock = 'ALLOWED'; } catch (e) { lock = String(e.status); }
+  console.log(JSON.stringify({ slots: { files: readdirSync(d).sort(), lock, write: tryIt(() => appendFileSync(d + '/slot-0', 'x')), create: tryIt(() => writeFileSync(d + '/mine', '')), k: process.env.BROWSER_SLOTS, mem: process.env.BROWSER_MEM_MB } }));
+  process.exit(0);
+}
 if (readFileSync(arg('--prompt-file'), 'utf8') === 'disk') {
   const mb = Buffer.alloc(1 << 20, 1);
   writeFileSync(process.env.HOME + '/tmp/fill', '');
@@ -73,6 +85,7 @@ chmodSync(PROBE, 0o644);
 const baseEnv = {
   PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', DATA_DIR: DATA, RUNNER_SOCKET: SOCK, RUNNER_HOMES: join(T, 'homes'),
   AGENT_SCRIPT: PROBE, RUNNER_SLOTS: '2', RUNNER_MAX_JOB_DISK_MB: '16', RUNNER_DISK_CHECK_MS: '500', TYPEPLAY_SERVER: '1',
+  BROWSER_SLOT_DIR: join(T, 'slots'), BROWSER_SLOTS: '3',
 };
 const exitOf = (child) => new Promise((r) => child.on('exit', (code) => r(code)));
 
@@ -113,7 +126,7 @@ try {
   if (p) {
     ok(p.uid === 10001 || p.uid === 10002, `as a slot user (uid ${p.uid})`);
     ok(/^0+$/.test(p.capEff), `no capabilities (CapEff ${p.capEff})`);
-    const allowed = new Set(['AGENT_LOG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ASSET_LIBRARY', 'BROWSER_ARGS', 'BROWSER_EXE', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+    const allowed = new Set(['AGENT_LOG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'ASSET_LIBRARY', 'BROWSER_ARGS', 'BROWSER_EXE', 'BROWSER_MEM_MB', 'BROWSER_SLOTS', 'BROWSER_SLOT_DIR', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
       'CLAUDE_CODE_TMPDIR', 'DISABLE_AUTOUPDATER', 'GODOT_EXE', 'GODOT_VERSION', 'HOME', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TMPDIR', 'TYPEPLAY_BROWSER_LOCK', 'TYPEPLAY_SERVER', 'USER']);
     const extra = p.envNames.filter((k) => !allowed.has(k));
     ok(extra.length === 0, `its environment: only the job's own names${extra.length ? ` (also: ${extra.join(', ')})` : ''}`);
@@ -135,6 +148,19 @@ try {
   ok(/MB of disk/.test(said), 'stopped for its disk use');
   ok(secs < 20, `within seconds (${secs.toFixed(1)} s; the probe would wait 60 s)`);
   ok(pidsOf(10001).length === 0 && pidsOf(10002).length === 0 && readdirSync(join(T, 'homes')).length === 0, 'nothing of it is left');
+
+  console.log('browser slots and killed jobs (2026-12-04)');
+  const slots = (await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'slots'] })).lines.map((l) => (l.o ? (() => { try { return JSON.parse(l.o).slots; } catch { return null; } })() : null)).find(Boolean);
+  ok(slots?.files?.join(',') === 'slot-0,slot-1,slot-2' && slots.k === '3' && slots.mem === '2560', `the runner made BROWSER_SLOTS (3) slot files and passes K and the browser cap (${JSON.stringify(slots)})`);
+  ok(slots?.lock === 'ALLOWED' && slots.write === 'EACCES' && slots.create === 'EACCES', 'a job can lock a slot, never write one or add its own');
+  const selfKilled = await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'selfkill'] });
+  const end = selfKilled.lines.at(-1);
+  ok(end?.s === 'SIGKILL' && (end.k === 'killed' || end.k === 'oom'), `a job killed by a SIGKILL we didn't send says so (k: ${end?.k}): the API retries it once`);
+  const stopped = await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'wait'] }, 3000);
+  await new Promise((r) => setTimeout(r, 1500));
+  ok(stopped.status === 0 || !stopped.lines.some((l) => l.k), 'a job we stop (the request closed) carries no k');
+  const timedOut = await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'read'] });
+  ok(!('k' in (timedOut.lines.at(-1) ?? {})), 'a job that ends by itself carries no k');
 
   console.log('refused jobs');
   ok((await job({ kind: 'agent', project: 'pa', args: ['--dir', '/'] })).status === 400, 'an agent job that names its folder: 400');

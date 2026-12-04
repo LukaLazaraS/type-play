@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync, appendFileSync, existsSync, readdirSync, readFileSync, rmSync, cpSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serve, openPage, sleep } from './web.mjs';
+import { serve, openPage, sleep, browserRecords } from './web.mjs';
 import { analyse as colourOf } from './colours.mjs';
 import { limitThisProcess } from './cpu.mjs';
 import { cleanExit, crashAtClose, lambdaProblems } from './exit-check.mjs';
@@ -300,7 +300,8 @@ if (built) {
     frameRates.push(fpsPlay, fpsLater);
     // Only a page that stops answering counts as an error: a still screen (game over, between
     // waves) legitimately shows 0 frames a second in the hidden browser, so the rate is info.
-    if (fpsPlay === null || fpsLater === null) {
+    // A browser stopped past its memory cap (web.mjs) is said as such below, not as a freeze.
+    if ((fpsPlay === null || fpsLater === null) && !page.memoryKill) {
       errors.push('[browser] the game froze: the page stopped responding while it played (look for a loop that never ends, e.g. a while loop in _process or _draw)');
     }
     for (const [size, name, screen] of more) {
@@ -372,6 +373,12 @@ if (built) {
     if (l.type === 'error' || l.type === 'exception' || /SCRIPT ERROR|ERROR:/.test(text)) {
       errors.push(`[browser] ${text.trim()}`);
     }
+  }
+  // The browser needed more memory than its cap (BROWSER_MEM_MB, web.mjs): stopped there, and said as what it is.
+  const memoryKill = browserRecords.find((r) => r.memoryKill)?.memoryKill;
+  if (memoryKill) {
+    const gb = (mb) => (mb / 1024).toFixed(1);
+    errors.push(`[browser] the game needed more than ${gb(memoryKill.capMb)} GB of memory in the browser (it reached ${gb(memoryKill.mb)} GB; a normal game stays under 1.3 GB), so the check stopped it: look for something that grows without end, e.g. nodes, textures, images or arrays made every frame and never freed`);
   }
 }
 
@@ -457,6 +464,9 @@ for (const e of unique) console.log('  ' + e);
 if (!platform) console.log(`orientation: ${portrait ? 'portrait' : 'landscape'} (${viewW}×${viewH} viewport${portrait ? `; screenshots are ${PHONE.width}×${PHONE.height}, a phone held upright` : ''})`);
 else if (fill) console.log(`screen: fills every screen (stretch aspect expand, base ${viewW}×${viewH}: the short side is 720, the long side grows)`);
 else console.log(`screen: one shape, ${portrait ? 'portrait' : 'landscape'} ${viewW}×${viewH}, scaled to fit any screen with bars (stretch aspect keep)`);
+// Waits for a browser slot (the build server checks a few games at once): why a check took longer, never an error.
+const slotWaits = browserRecords.map((r) => Math.round(r.slotWaitMs / 1000));
+if (slotWaits.some((s) => s > 0)) console.log(`hidden browser: waited ${slotWaits.join(' + ')} s for a free browser slot (other builds were checking their games)`);
 if (frameRates.length) console.log(`frames a second while playing (hidden browser, software rendering; 0 is normal on a still screen): ${frameRates.map((f) => f ?? 'froze').join(', then ')}`);
 if (testSummary.length) console.log(`tests: ${testSummary.join('; ')}`);
 if (tuningLine) console.log(`tuning: ${tuningLine}`);

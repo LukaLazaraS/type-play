@@ -80,6 +80,19 @@ const PASS_ENV = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'AGENT_AUTH
 /** Processes one job's user may have at once (prlimit --nproc): a fork bomb from an agent's shell
  * can't take the runner-wide pids_limit (compose.yaml) from the other jobs. */
 const MAX_PROCS = Number(env.RUNNER_MAX_PROCS || 512);
+// Browser slots (2026-12-04, docs/research/build-capacity-2026-11-07.md sections 2 and 5): at most BROWSER_SLOTS hidden
+// browsers at once across all jobs (2 on the CPX32, 4 on a CPX42), so three runs in their checks at once neither fill the
+// container's memory nor starve each other's CPU into false "the game froze" verdicts. The runner makes the K slot files
+// (root's, readable by every job user); a job's browser takes a flock on one and holds it, so the kernel frees the slot
+// when the browser dies, however it dies (packages/agent/tools/web.mjs). BROWSER_MEM_MB: each browser's memory cap, its
+// kill reported as such ("the game needed more than 2.5 GB in the browser").
+const BROWSER_SLOTS = Math.max(1, Math.floor(Number(env.BROWSER_SLOTS || 2)));
+const BROWSER_SLOT_DIR = env.BROWSER_SLOT_DIR || '/run/typeplay-browser-slots';
+const BROWSER_MEM_MB = String(Math.max(0, Number(env.BROWSER_MEM_MB ?? 2560)));
+// The container's memory events (cgroup v2): `oom_kill` counts the kernel's OOM kills inside it. A job whose process died
+// by a SIGKILL we didn't send while it rose was killed for memory: the API retries it once (runs.service `retry`).
+const MEMORY_EVENTS = env.RUNNER_MEMORY_EVENTS || '/sys/fs/cgroup/memory.events';
+const oomKills = () => { try { return Number(/^oom_kill (\d+)$/m.exec(readFileSync(MEMORY_EVENTS, 'utf8'))?.[1] ?? 0); } catch { return 0; } };
 const PRLIMIT = existsSync('/usr/bin/prlimit') ? '/usr/bin/prlimit' : null;
 const FIND = existsSync('/usr/bin/find') ? '/usr/bin/find' : null;
 /** A game folder bigger than this after an agent job fails the job (the API resets the folder). */
@@ -125,6 +138,16 @@ for (const d of [AGENT_LOGS, join(DATA, 'logs'), ATTACHMENTS]) {
 }
 mkdirSync(HOMES, { recursive: true });
 chmodSync(HOMES, 0o711);
+// The browser slots: root's folder and files, readable (a flock needs no more) and never writable by a job's user.
+mkdirSync(BROWSER_SLOT_DIR, { recursive: true });
+chownSync(BROWSER_SLOT_DIR, 0, 0);
+chmodSync(BROWSER_SLOT_DIR, 0o755);
+for (let i = 0; i < BROWSER_SLOTS; i++) {
+  const f = join(BROWSER_SLOT_DIR, `slot-${i}`);
+  if (!existsSync(f)) writeFileSync(f, '');
+  chownSync(f, 0, 0);
+  chmodSync(f, 0o644);
+}
 
 // --- users, files, processes ---------------------------------------------------------------------
 
@@ -551,7 +574,7 @@ function jobEnv(slot, home, extra, kind) {
     BROWSER_EXE: env.BROWSER_EXE || '/usr/bin/chromium',
     // In a container Chromium's own sandbox can't start; the job's user and container are the sandbox.
     BROWSER_ARGS: env.BROWSER_ARGS ?? '--no-sandbox --disable-dev-shm-usage',
-    ...BROWSER_LOCK_ENV,
+    ...BROWSER_ENV,
     // The live server (compose.yaml): the check uses every core the container gives it (packages/agent/tools/cpu.mjs).
     // Without it, as in the WSL tests, the check keeps cores free as on a developer PC.
     ...(env.TYPEPLAY_SERVER ? { TYPEPLAY_SERVER: env.TYPEPLAY_SERVER } : {}),
@@ -570,10 +593,9 @@ function jobEnv(slot, home, extra, kind) {
   }
   return e;
 }
-// No cross-process browser lock here (packages/agent/tools/web.mjs): the container caps the CPU
-// of all jobs together, and a lock in a shared folder is one a dead job's user leaves behind for
-// every other job to wait on.
-const BROWSER_LOCK_ENV = { TYPEPLAY_BROWSER_LOCK: '0' };
+// Not the developer PC's browser lock (a folder a dead job's user would leave behind for every other job to wait on): the
+// browser slots above, held by flock, which the kernel frees with the browser (packages/agent/tools/web.mjs).
+const BROWSER_ENV = { TYPEPLAY_BROWSER_LOCK: '0', BROWSER_SLOT_DIR, BROWSER_SLOTS: String(BROWSER_SLOTS), BROWSER_MEM_MB };
 
 async function runJob(job, req, res) {
   const project = String(job.project ?? '');
@@ -605,7 +627,7 @@ async function runJob(job, req, res) {
       return;
     }
     res.writeHead(200, { 'content-type': 'application/x-ndjson' });
-    let code = 0, signal = null;
+    let code = 0, signal = null, killed = null;
     // TypePlay's own change to a game (`admin run`, run.mjs --maintenance) reworks a whole game: twice an agent job's time,
     // as the API's own timer gives it (runs.service).
     const maintenance = job.kind === 'agent' && Array.isArray(job.args) && job.args.includes('--maintenance');
@@ -623,7 +645,7 @@ async function runJob(job, req, res) {
     }, DISK_CHECK_MS);
     for (const step of steps) {
       if (gone || diskOver) break;
-      ({ code, signal } = await runStep(step, slot, home, job.env, send, deadline, (fn) => (stop = fn), job.kind));
+      ({ code, signal, killed } = await runStep(step, slot, home, job.env, send, deadline, (fn) => (stop = fn), job.kind));
       if (code !== 0) break;
     }
     if (gone) return;
@@ -640,7 +662,9 @@ async function runJob(job, req, res) {
         return;
       }
     }
-    exit = { x: code, s: signal };
+    // k: the job was killed by something other than us (the API retries it once): "oom" when the container's OOM kill
+    // count rose meanwhile.
+    exit = { x: code, s: signal, ...(killed ? { k: killed } : {}) };
   } finally {
     clearInterval(diskWatch);
     stop = null;
@@ -674,7 +698,9 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
     });
     // Under memory pressure the kernel kills game work before the runner itself.
     try { writeFileSync(`/proc/${child.pid}/oom_score_adj`, '800'); } catch { /* gone already */ }
-    const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone already */ } void killUser(uid); };
+    const oomBefore = oomKills();
+    let ours = false; // a kill below (the API's stop, the deadline, too much output or disk) is ours, not the kernel's
+    const kill = () => { ours = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone already */ } void killUser(uid); };
     setStop(kill);
     const timer = setTimeout(kill, Math.max(1000, deadline - Date.now()));
     const flood = () => { send({ e: `stopped: the job wrote more than ${MAX_OUTPUT >> 20} MB of output\n` }); kill(); };
@@ -686,8 +712,13 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
       if (stderrBytes <= 1 << 20) send({ e: String(d) });
       else if (stderrBytes > MAX_OUTPUT && !stderrOver) { stderrOver = true; flood(); }
     });
-    child.on('error', (e) => { clearTimeout(timer); send({ e: `could not start ${step.cmd}: ${e.message}\n` }); resolve({ code: 127, signal: null }); });
-    child.on('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
+    child.on('error', (e) => { clearTimeout(timer); send({ e: `could not start ${step.cmd}: ${e.message}\n` }); resolve({ code: 127, signal: null, killed: null }); });
+    // A SIGKILL we didn't send: only the kernel sends one here (a job's user can't signal another's, and run.mjs ends
+    // itself so when its Claude Code was killed). With the OOM count up meanwhile, it was memory.
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal, killed: signal === 'SIGKILL' && !ours ? (oomKills() > oomBefore ? 'oom' : 'killed') : null });
+    });
   });
 }
 

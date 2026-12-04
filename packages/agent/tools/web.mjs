@@ -66,6 +66,36 @@ const MAX_LIFE_MS = 5 * 60_000;
 const LOCK_ON = process.env.TYPEPLAY_BROWSER_LOCK !== '0';
 const LOCK = join(process.env.BROWSER_LOCK_DIR || tmpdir(), 'typeplay-hidden-browser.lock');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+// Browser slots across processes and users (the live server, 2026-12-04; docs/research/build-capacity-2026-11-07.md
+// sections 2 and 5): BROWSER_SLOT_DIR is a folder of BROWSER_SLOTS files (slot-0 ...) the runner makes. The browser's
+// watchdog takes a flock on a free one before the browser starts, the browser inherits it and the watchdog lets go, so
+// the kernel frees the slot when the browser dies, however it dies (a killed run leaves no stale slot, unlike the lock
+// folder above). A browser waits for its slot before its start timer, its lifetime and the check's timers run: more
+// builds at once mean a longer check, never a false "the game froze". Linux only (util-linux flock); unset (this PC),
+// the lock above as before.
+const SLOT_DIR = process.platform === 'win32' ? '' : process.env.BROWSER_SLOT_DIR || '';
+const SLOTS = Math.max(1, Math.floor(Number(process.env.BROWSER_SLOTS) || 2));
+const SLOT_WAIT_MS = Number(process.env.BROWSER_SLOT_WAIT_MS) || 20 * 60_000;
+// Each hidden browser's memory cap (Linux; BROWSER_MEM_MB, 2560 = 2.5 GB, twice a normal check's 1.3 GB peak; 0 = none):
+// past it the browser is stopped and the page says why (`memoryKill`), so the check reports a game that needs too much
+// memory instead of "the game froze", and no other run's browser or agent is touched.
+const MEM_CAP_MB = process.platform === 'win32' ? 0 : Number(process.env.BROWSER_MEM_MB ?? 2560);
+// Every hidden browser this process opened: its wait for a slot and, if it was stopped for memory, how much it used
+// (check.mjs reports both).
+export const browserRecords = [];
+// The browser's whole process group's memory (MB, proportional: shared pages counted once), from /proc.
+function groupMemMb(pgid) {
+  let kb = 0;
+  for (const name of readdirSync('/proc')) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const stat = readFileSync(`/proc/${name}/stat`, 'utf8');
+      if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[2]) !== pgid) continue; // pgrp
+      kb += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${name}/smaps_rollup`, 'utf8'))?.[1] ?? 0);
+    } catch {}
+  }
+  return Math.round(kb / 1024);
+}
 
 async function takeLock() {
   if (!LOCK_ON) return;
@@ -106,7 +136,9 @@ function sweepOrphans() {
     if (uptime) for (const name of readdirSync('/proc')) {
       if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
       try {
-        if (!readFileSync(`/proc/${name}/cmdline`, 'latin1').includes('gf-browser-')) continue;
+        const cmd = readFileSync(`/proc/${name}/cmdline`, 'latin1');
+        // A watchdog ends with its browser, and one may wait long for a slot: never swept by age.
+        if (!cmd.includes('gf-browser-') || cmd.includes('browser-watchdog')) continue;
         const started = Number(readFileSync(`/proc/${name}/stat`, 'utf8').split(') ')[1].split(' ')[19]) / 100; // field 22, in clock ticks
         if ((uptime - started) * 1000 > MAX_LIFE_MS) process.kill(Number(name), 'SIGKILL');
       } catch {}
@@ -130,6 +162,34 @@ const WATCHDOG = [
   '"$@" &',
   'B=$!',
   'exec 3<&- 4>&-',
+  'while kill -0 "$PARENT" 2>/dev/null && kill -0 "$B" 2>/dev/null; do sleep 1; done',
+  'kill -9 -- -$$ 2>/dev/null',
+].join('\n');
+// The same with a browser slot first (BROWSER_SLOT_DIR): it tries each slot file's flock, every 0.5 s until one is free
+// (or its parent is gone), says "slot <n>" on stdout, then starts the browser holding the lock (fd 9) and lets go of it
+// itself, so only the browser holds it. "noslots": none of the files can be opened.
+const SLOT_WATCHDOG = [
+  'PARENT="$1"; DIR="$2"; K="$3"; shift 3',
+  'while :; do',
+  '  n=0; seen=0',
+  '  while [ "$n" -lt "$K" ]; do',
+  '    if [ -r "$DIR/slot-$n" ]; then',
+  '      seen=1',
+  '      exec 9<"$DIR/slot-$n"',
+  '      if flock -n 9; then break 2; fi',
+  '      exec 9<&-',
+  '    fi',
+  '    n=$((n+1))',
+  '  done',
+  '  [ "$seen" = 1 ] || { echo noslots; exit 1; }',
+  '  kill -0 "$PARENT" 2>/dev/null || exit 0',
+  '  sleep 0.5',
+  'done',
+  'echo "slot $n"',
+  'exec 1>/dev/null',
+  '"$@" &',
+  'B=$!',
+  'exec 3<&- 4>&- 9<&-',
   'while kill -0 "$PARENT" 2>/dev/null && kill -0 "$B" 2>/dev/null; do sleep 1; done',
   'kill -9 -- -$$ 2>/dev/null',
 ].join('\n');
@@ -185,10 +245,12 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
     // BROWSER_ARGS: extra flags, e.g. --no-sandbox in the server's container (Chromium on Linux).
     ...(process.env.BROWSER_ARGS || '').split(' ').filter(Boolean), 'about:blank',
   ];
-  const stdio = ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'];
+  const stdio = ['ignore', SLOT_DIR ? 'pipe' : 'ignore', 'ignore', 'pipe', 'pipe'];
   const proc = process.platform === 'win32'
     ? spawn(BROWSER_EXE, args, { windowsHide: true, stdio })
-    : spawn('/bin/sh', ['-c', WATCHDOG, 'browser-watchdog', String(process.pid), BROWSER_EXE, ...args], { windowsHide: true, stdio, detached: true }); // own process group, killed as one
+    : SLOT_DIR
+      ? spawn('/bin/sh', ['-c', SLOT_WATCHDOG, 'browser-watchdog', String(process.pid), SLOT_DIR, String(SLOTS), BROWSER_EXE, ...args], { windowsHide: true, stdio, detached: true })
+      : spawn('/bin/sh', ['-c', WATCHDOG, 'browser-watchdog', String(process.pid), BROWSER_EXE, ...args], { windowsHide: true, stdio, detached: true }); // own process group, killed as one
   proc.on('error', () => {}); // a missing browser is reported below ("did not start"), not as a crash
   try { setPriority(proc.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch {}
   const toBrowser = proc.stdio[3];
@@ -199,9 +261,11 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
   // whole tree, then anything still carrying this browser's profile folder. Synchronous: it also
   // runs from the 'exit' handler. The profile goes too (what is still locked, the next sweep gets).
   let killed = false;
+  let memWatch = null;
   const kill = () => {
     if (killed) return;
     killed = true;
+    clearInterval(memWatch);
     if (process.platform === 'win32') {
       spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15_000 });
       const name = basename(profile).replace(/[^\w-]/g, '');
@@ -214,6 +278,38 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
     dropLock();
     try { rmSync(profile, { recursive: true, force: true }); } catch {}
   };
+  // A browser slot first (BROWSER_SLOT_DIR): the waiting counts before every timer below and the check's.
+  const record = { slotWaitMs: 0, slot: null, memoryKill: null, peakMb: 0 };
+  browserRecords.push(record);
+  if (SLOT_DIR) {
+    const t0 = Date.now();
+    const got = await new Promise((done) => {
+      let said = '';
+      const timer = setTimeout(() => done(null), SLOT_WAIT_MS);
+      proc.stdout.setEncoding('utf8');
+      proc.stdout.on('data', (d) => {
+        said += d;
+        const m = /slot (\d+)\n/.exec(said);
+        if (m || said.includes('noslots')) { clearTimeout(timer); done(m ? Number(m[1]) : -1); }
+      });
+      proc.on('exit', () => { clearTimeout(timer); done(null); });
+    });
+    record.slotWaitMs = Date.now() - t0;
+    if (got === null || got < 0) {
+      kill();
+      throw new Error(got === -1 ? `no browser slot files in ${SLOT_DIR}` : `no free browser slot within ${Math.round(SLOT_WAIT_MS / 60_000)} minutes: the build server is busy`);
+    }
+    record.slot = got;
+  }
+  // The memory cap: the browser's process group (the watchdog leads it) read every second.
+  if (MEM_CAP_MB > 0) {
+    memWatch = setInterval(() => {
+      const mb = groupMemMb(proc.pid);
+      if (mb > record.peakMb) record.peakMb = mb;
+      if (mb > MEM_CAP_MB && !killed) { record.memoryKill = { mb, capMb: MEM_CAP_MB }; kill(); }
+    }, 1000);
+    memWatch.unref();
+  }
   const lifetime = setTimeout(kill, MAX_LIFE_MS);
   lifetime.unref();
   process.once('exit', kill);
@@ -283,6 +379,9 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
 
   return {
     console: lines,
+    // How long it waited for a browser slot (ms), and, when it was stopped past BROWSER_MEM_MB, { mb, capMb }.
+    slotWaitMs: record.slotWaitMs,
+    get memoryKill() { return record.memoryKill; },
     // false when the page is stuck and can't draw one (it would otherwise wait forever).
     async shot(path, timeoutMs = 10_000) {
       const r = await page('Page.captureScreenshot', { format: 'png' }, timeoutMs);
