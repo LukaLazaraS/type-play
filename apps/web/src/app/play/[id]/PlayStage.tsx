@@ -65,7 +65,7 @@ export function PlayStage({
         <div className="play__titles">
           {icons && icon ? (
             <div className="play__name-row">
-              <GameIconImage src={icon} size={56} className="play__icon" />
+              <GameIconImage src={icon} size={48} className="play__icon" />
               <h1 id="play-name" className="title play__name">
                 {name}
               </h1>

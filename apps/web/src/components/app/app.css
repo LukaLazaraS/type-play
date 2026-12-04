@@ -2024,9 +2024,19 @@ body:has(.ws) .ground-band {
   gap: 14px;
   min-width: 0;
 }
+/* No taller than the name's own line, so the game's frame stays on the first screen of a phone. */
 .play__icon {
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
+}
+@media (max-width: 640px) {
+  .play__name-row {
+    gap: 10px;
+  }
+  .play__icon {
+    width: 28px;
+    height: 28px;
+  }
 }
 .gamecard__name {
   display: -webkit-box;
