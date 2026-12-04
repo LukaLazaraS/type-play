@@ -26,6 +26,9 @@ export type Game = {
   image: string;
   /** Square crop for icons, 240x240 */
   icon: string;
+  /** The game's app icon (2026-12-04: drawn by the game's own icon scene, tools/icon.mjs), 240x240; the icons look shows it
+   * instead of `icon` (lib/look.ts). */
+  appIcon?: string;
   edits?: string[];
 };
 

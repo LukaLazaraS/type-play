@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import { GameIconImage } from "@/components/ui/GameIconImage";
+import { useGameIcons } from "@/lib/look";
 import type { Orientation } from "@typeplay/shared";
 import { FullScreenPill, GameFrame, type GameFrameHandle } from "@/components/GameFrame";
 import { ReportDialog, type ReportHandle } from "@/components/app/ReportDialog";
@@ -17,6 +19,7 @@ export type ShownDate = { text: string; iso: string };
  * it went in and was last changed, Play, Full screen outside the game, and Report this game. The game's first start on
  * this page view counts one play. */
 export function PlayStage({
+  icon,
   id,
   buildId,
   name,
@@ -31,6 +34,8 @@ export function PlayStage({
   id: string;
   buildId: string;
   name: string;
+  /** The game's icon (a URL): beside the name in the icons look (lib/look.ts). */
+  icon?: string | null;
   /** Its public line, one sentence of at most 150 letters, or null (no line yet: the name and the figures only). */
   pitch?: string | null;
   orientation: Orientation;
@@ -53,13 +58,23 @@ export function PlayStage({
     counted.current = true;
     countPlay(id);
   }, [id]);
+  const icons = useGameIcons();
   return (
     <section className="widget widget--ink play__stage" aria-labelledby="play-name" data-pitch={pitch ? "" : undefined}>
       <header className="play__bar">
         <div className="play__titles">
-          <h1 id="play-name" className="title play__name">
-            {name}
-          </h1>
+          {icons && icon ? (
+            <div className="play__name-row">
+              <GameIconImage src={icon} size={56} className="play__icon" />
+              <h1 id="play-name" className="title play__name">
+                {name}
+              </h1>
+            </div>
+          ) : (
+            <h1 id="play-name" className="title play__name">
+              {name}
+            </h1>
+          )}
           {pitch && <p className="play__pitch">{pitch}</p>}
           <p className="figures play__by">
             <FigureParts parts={[genre, "Made with TypePlay", plays > 0 ? playsWord(plays) : null]} />

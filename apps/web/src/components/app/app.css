@@ -1978,6 +1978,56 @@ body:has(.ws) .ground-band {
 .gamecard[data-orientation="landscape"] .gamecard__pic img {
   object-fit: contain;
 }
+/* The icons look (2026-12-04): a picture of play covers the card whatever its shape (a wide one cut to its middle, where
+   the play is), and the game's icon sits beside its name. */
+.gamecard[data-crop] .gamecard__pic img {
+  object-fit: cover;
+}
+.gamecard__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 12px 14px 0;
+}
+.gamecard__title .gamecard__name {
+  margin: 0;
+}
+.gamecard__link:last-child .gamecard__title {
+  margin-bottom: 14px;
+}
+.gameicon {
+  flex: none;
+  display: block;
+  border-radius: 22.5%;
+  object-fit: cover;
+  background: var(--ink-2);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+.gamecard__icon {
+  width: 36px;
+  height: 36px;
+}
+@container (max-width: 149px) {
+  .gamecard__icon {
+    width: 28px;
+    height: 28px;
+  }
+  .gamecard__title {
+    gap: 8px;
+    margin: 10px 10px 0;
+  }
+}
+.play__name-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.play__icon {
+  width: 56px;
+  height: 56px;
+}
 .gamecard__name {
   display: -webkit-box;
   margin: 14px 16px 0;

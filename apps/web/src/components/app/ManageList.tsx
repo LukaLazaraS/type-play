@@ -17,6 +17,8 @@ import { GameTile } from "./GameTile";
 const summaryOf = (p: Project): ProjectSummary => ({
   id: p.id,
   name: p.name,
+  icon: p.icon,
+  ownIcon: p.ownIcon,
   orientation: p.orientation,
   platform: p.platform,
   pickedGenre: p.pickedGenre,

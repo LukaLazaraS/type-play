@@ -5,6 +5,7 @@ import Image, { getImageProps } from "next/image";
 import type { Game } from "@/content/games";
 import { AppIcon } from "@/components/ui/AppIcon";
 import { Pressable } from "@/components/ui/Pressable";
+import { useGameIcons } from "@/lib/look";
 import { useLauncher } from "./Launcher";
 
 /**
@@ -37,10 +38,12 @@ function iconImage(src: string) {
 export function GameIcon({ game, stat }: { game: Game; stat?: string }) {
   const { open } = useLauncher();
   const reduce = useReducedMotion();
+  // The icons look (lib/look.ts): the game's own app icon instead of the square cut of a screenshot.
+  const icons = useGameIcons();
   return (
     <AppIcon
       // eslint-disable-next-line @next/next/no-img-element -- next/image's props, srcset trimmed
-      picture={<img {...iconImage(game.icon)} alt="" />}
+      picture={<img {...iconImage(icons && game.appIcon ? game.appIcon : game.icon)} alt="" />}
       name={game.name}
       stat={stat ?? `${game.tier} · ${game.minutes} min`}
       layoutId={reduce ? undefined : `game-${game.slug}`}

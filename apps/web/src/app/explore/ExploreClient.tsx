@@ -23,7 +23,8 @@ import { genreBreakable, genreName, sorts } from "@/content/gallery";
 import { howToPlay } from "@/content/games";
 import { playsShort, playsWord } from "@/lib/format";
 import { countPlay, galleryPage, galleryQuery, type GalleryView } from "@/lib/gallery";
-import { posterUrl } from "@/lib/urls";
+import { useGameIcons } from "@/lib/look";
+import { gameIconUrl, playShotUrl, posterUrl } from "@/lib/urls";
 
 const noop = () => () => {};
 const useCanShare = () => useSyncExternalStore(noop, () => typeof navigator.share === "function", () => false);
@@ -350,13 +351,18 @@ function Listing({ game, sort, onReport }: { game: GalleryGame; sort: GallerySor
   const n = playsIn(game, sort);
   const words = playsWords(n, sort);
   const genre = genreOf(game);
+  // The icons look (lib/look.ts): a picture of play when the build has one, the game's icon beside its name.
+  const icons = useGameIcons();
+  const picture = icons && game.shot ? playShotUrl(game.buildId) : game.poster ? posterUrl(game.buildId) : null;
   return (
     <GameCard
       name={game.name}
       label={`Play ${game.name}`}
       href={`/play/${game.id}`}
       orientation={game.orientation}
-      picture={<GameTile id={game.id} name={game.name} building={false} poster={game.poster ? posterUrl(game.buildId) : null} fill />}
+      icon={icons && game.icon ? gameIconUrl(game.icon) : null}
+      crop={icons && game.shot}
+      picture={<GameTile id={game.id} name={game.name} building={false} poster={picture} fill />}
     >
       {(words || genre) && (
         <p className="figures glist__meta">

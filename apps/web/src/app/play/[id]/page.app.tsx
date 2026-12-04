@@ -6,7 +6,7 @@ import { genreBreakable } from "@/content/gallery";
 import { gameDescription, gamePreview, gameStructuredData, gameTitle } from "@/content/seo";
 import { site } from "@/content/site";
 import { publicGame, UNAVAILABLE } from "@/lib/public";
-import { posterUrl } from "@/lib/urls";
+import { gameIconUrl, posterUrl } from "@/lib/urls";
 import { MoreGames } from "./MoreGames";
 import { PlayStage, type ShownDate } from "./PlayStage";
 
@@ -54,6 +54,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     // The link preview: the game's start screen on the dusk desert (./preview.png, card.tsx).
     openGraph: { type: "website", siteName: site.name, locale: "en_US", title, description, url: `/play/${game.id}`, images: [image] },
     twitter: { card: "summary_large_image", title, description, images: [image] },
+    // The game's own icon as the page's tab and home-screen icon (2026-12-04); the link preview stays its picture.
+    ...(game.icon ? { icons: { icon: [{ url: gameIconUrl(game.icon), type: "image/png" }], apple: [{ url: gameIconUrl(game.icon) }] } } : {}),
   };
 }
 
@@ -86,6 +88,7 @@ export default async function Play({ params }: Props) {
         orientation={game.orientation}
         fits={game.platform === "fill"}
         poster={game.poster ? posterUrl(game.buildId) : undefined}
+        icon={game.icon ? gameIconUrl(game.icon) : null}
         plays={game.plays ?? 0}
         genre={game.genre ? genreBreakable[game.genre] : null}
         dates={game.listed === true ? galleryDates(game.listedAt ?? null, game.builtAt ?? null) : null}

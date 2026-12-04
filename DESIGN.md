@@ -374,6 +374,17 @@ What happened away from the page the player is on (2026-10-29: the build pill's 
 ### Dock and slots (`.dock`, `.dock__cap`, `.slot`, `.slot--live`)
 The platform dock: an 880px ink bar at 34px radius, 14px 18px 14px 28px padding, a 150px caption ("One game. / Every screen.", 600/15px) and four equal slots. A slot is Ink Recess at 22px radius, 10px 12px padding, a 36px regular Phosphor icon, the name 600/15px and the availability in figures ("now", "at launch", "after launch"). The one live slot (Web) is hot orange with ink text. Below 900px the dock stacks and the slots form a 2x2 grid; the same `PlatformSlots` sit inside the ship widget as a 2x2 grid.
 
+### Game card, icons look (`.gamecard[data-crop]`, `.gamecard__title`, `.gameicon`; 2026-12-04, beside the current look)
+
+Built beside the current look until Luka picks (`lib/look.ts`: `NEXT_PUBLIC_GAME_ICONS=1`, or `?look=icons` /
+`?look=classic`). The gallery card's picture is the build's picture of play (`play.png`), not its start screen, and it
+covers the 3:4 card whatever the game's shape: a wide game is cut to its middle, where play is (shown whole it sat small in
+a dark band, Luka's 12-04 screenshot; a blurred fill keeps it small too). Without a picture of play the card shows the start
+screen as before. Under it, the game's app icon (36px, 28px on a card under 150px, corners at 22.5% like a phone's, a
+hairline so a light icon keeps its edge on paper; `components/ui/GameIconImage.tsx`, which takes no room if it fails) sits
+beside the name (Onest 700, still cut at two lines). The home page's tiles show the game's icon instead of the square cut of
+a screenshot (`Game.appIcon`), and the share page puts a 56px icon beside the game's name.
+
 ### Listing (`.strip`, `.listing`)
 A game as a store listing in a horizontal snap strip (18px gaps, a thin hot-orange scrollbar): a paper card 420px wide (82vw on phones) at 28px radius, a 1128:556 screenshot, then the name 700/17px with figures right-aligned, and the prompt as a quoted `<q>` in 15px muted. It is a button; press scales to 0.98.
 
