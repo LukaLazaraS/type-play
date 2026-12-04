@@ -1044,7 +1044,7 @@ async function galleryChecks(db) {
     ok(both.status === 200 && both.body.shared === true && both.body.listed === true, "share and list in one go");
     const pubListed = await publicOf(g1);
     ok(pubListed.status === 200 && pubListed.body.listed === true && pubListed.body.genre === "runner", "its share page: listed (so it may be in search), with its genre");
-    ok(Object.keys(pubListed.body).sort().join() === "buildId,builtAt,genre,id,listed,listedAt,name,orientation,pitch,platform,plays,poster,updatedAt", "the share page's game carries nothing about its maker");
+    ok(Object.keys(pubListed.body).sort().join() === "buildId,builtAt,genre,icon,id,listed,listedAt,name,orientation,pitch,platform,plays,poster,shot,updatedAt", "the share page's game carries nothing about its maker");
     // Milliseconds from SQL: node-postgres reads a timestamp without a time zone as this PC's local time, the API as UTC.
     const listedMs = (await db.query(`SELECT round(extract(epoch FROM "listedAt") * 1000)::bigint AS ms FROM "Project" WHERE id = $1`, [g1])).rows[0]?.ms;
     ok(Date.parse(pubListed.body.listedAt) === Number(listedMs) && Number.isFinite(Date.parse(pubListed.body.builtAt)), "…when it went into the gallery, and when its playing version was made");
@@ -1104,7 +1104,7 @@ async function galleryChecks(db) {
     const pagedNew = await gallery("new", 1);
     ok(mine(pagedNew.games) === [g4, g3, g2, g1].join() && pagedNew.games.length === neu.games.length, "New one at a time: the same order, every game once");
     const card = pop.games.find((g) => g.id === g1);
-    ok(Object.keys(card ?? {}).sort().join() === "buildId,genre,id,listedAt,name,orientation,platform,plays,playsWeek,poster", "a card carries the game and its figures, nothing about its maker");
+    ok(Object.keys(card ?? {}).sort().join() === "buildId,genre,icon,id,listedAt,name,orientation,platform,plays,playsWeek,poster,shot", "a card carries the game and its figures, nothing about its maker");
     const genres = (await gallery("new")).games;
     ok(genres.find((g) => g.id === g1)?.genre === "runner" && genres.find((g) => g.id === g4)?.genre === "puzzle" && genres.find((g) => g.id === g3)?.genre === null && genres.find((g) => g.id === g2)?.genre === null, "genre: the build's GENRE file when it names a genre skill, else null");
     ok((await db.query(`SELECT genre::text AS genre FROM "Project" WHERE id = $1`, [g1])).rows[0]?.genre === "runner", "database: the build kept the genre on the game (what the filter reads)");

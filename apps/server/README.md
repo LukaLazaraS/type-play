@@ -372,9 +372,10 @@ every game ... when someone builds a game ... changeable"). The method was picke
 - **The site's icons look is built beside the current one** (`apps/web/src/lib/look.ts`): off unless
   `NEXT_PUBLIC_GAME_ICONS=1`; on any page `?look=icons` or `?look=classic` switches it without a rebuild (kept in the
   cookie `tp_look`). Luka picks (docs/parked.md).
-- **Existing games, once.** The home and showcase games: their icons were made on Luka's PC by the same step and committed
-  (`apps/web/public/games/icons/`, and `icon.png` + `play.png` in each showcase build folder under `apps/games/builds/`,
-  which `node deploy/deploy.mjs games` uploads); `gallery showcase` then marks their versions (`Version.icon`/`shot`, "given
+- **Existing games, once.** The home and showcase games: their icons were made on Luka's PC by the same step (the method
+  test's Haiku icons): the home tiles' 240 px copies are committed (`apps/web/public/games/icons/`), and each showcase build
+  folder got `icon.png` + `play.png` (`apps/games/builds/` is git-ignored: the files live on Luka's PC, and
+  `node deploy/deploy.mjs games` uploads them; the 1024 originals are also in `data/icon-sheet/<game>/`); `gallery showcase` then marks their versions (`Version.icon`/`shot`, "given
   their icon"). **The testers' gallery games**: `admin gallery icons` (a dry run: the gallery's games with no build icon and
   no owner icon, not ours) then `--write`, which queues TypePlay's own change (`admin run`, free for the player, ours)
   "Make a new icon for this game." per game: an icon-only run on the runner, its next version. It must run on the live

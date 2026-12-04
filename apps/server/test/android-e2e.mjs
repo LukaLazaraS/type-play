@@ -330,7 +330,7 @@ try {
   const done = await s.until(buildIs("done", `${p.id}-a1`));
   const seen = s.events.filter((e) => e.type === "android" && e.build.id === `${p.id}-a1`).map((e) => e.build.status);
   ok(seen.includes("running") && seen.includes("signing") && seen.at(-1) === "done", `events: ${seen.join(" → ")}`);
-  ok(done.build.bytes > 0 && /^[0-9a-f]{64}$/.test(done.build.sha256) && done.build.icon === "poster", "done: bytes, sha256, icon from the poster");
+  ok(done.build.bytes > 0 && /^[0-9a-f]{64}$/.test(done.build.sha256) && done.build.icon === "own", "done: bytes, sha256, icon from the game's own icon (meta/ICON.png, before the poster)");
   ok(done.build.checks.length === 8 && done.build.checks.every((c) => c.ok), "checks list all green");
   ok(done.build.expiresAt && (Date.parse(done.build.expiresAt) - Date.now()) / 86_400_000 > 29, "expires in 30 days");
   const row = (await db.query('select status, path, "versionCode", checks from "AndroidBuild" where id = $1', [`${p.id}-a1`])).rows[0];
