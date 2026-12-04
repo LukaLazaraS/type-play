@@ -2008,6 +2008,23 @@ body:has(.ws) .ground-band {
   width: 36px;
   height: 36px;
 }
+/* Beside the icon the name keeps no margins of its own (the phone and narrow-card rules give the bare name some). */
+.gamecard .gamecard__link .gamecard__title .gamecard__name {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .gamecard__title {
+    gap: 8px;
+    margin: 12px 12px 0;
+  }
+  .gamecard__icon {
+    width: 30px;
+    height: 30px;
+  }
+  .gamecard__link:last-child .gamecard__title {
+    margin-bottom: 12px;
+  }
+}
 @container (max-width: 149px) {
   .gamecard__icon {
     width: 28px;
