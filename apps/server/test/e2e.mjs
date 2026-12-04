@@ -742,7 +742,9 @@ async function queueChecks(db) {
     for (const s of streams.splice(0)) s.close();
     q.kill(); // no shutdown hooks: as if the server died
     await sleep(1500);
-    q = await spawnApi(env, q.port);
+    // A longer wait limit for the API after the restart: the builds that waited through it must not leave the line while
+    // the interrupted build, started again first, holds the one builder.
+    q = await spawnApi({ ...env, QUEUE_WAIT_MIN: "3" }, q.port);
     let hold4After = null;
     for (let i = 0; i < 20 && hold4After?.status !== "running"; i++) {
       hold4After = (await call(P, "GET", `/projects/${hold4.body.id}`)).body;
@@ -3233,7 +3235,9 @@ async function main() {
     ok(!existsSync(join(DATA, "projects", tGame.id)), "timed out before a first version: the folder is gone");
     ok((await send("GET", "/me")).body.credits.available === 20, "nothing charged for the timed-out build");
     // Now pretend the API died mid-run: the message is 'running' again when a new API starts.
-    await db.query(`UPDATE "Message" SET status = 'running', text = '' WHERE id = $1`, [last.id]);
+    // On its second attempt (2026-12-04): a first attempt left "running" goes back to the front of the line instead
+    // (runs.service recoverInterrupted; test:retry:e2e and the queue checks cover that).
+    await db.query(`UPDATE "Message" SET status = 'running', text = '', attempt = 2 WHERE id = $1`, [last.id]);
     slow.kill();
     await new Promise((r) => setTimeout(r, 1500));
     const again = await spawnApi({ RUN_TIMEOUT_MIN: "0.05" }, slow.port);

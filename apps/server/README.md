@@ -1205,19 +1205,34 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   ends it, nothing charged: "Our build server is too busy right now. Your game is unchanged and nothing was charged. Try
   again in a few minutes." (`FAILED_TEXT.busy`; a restart during the retry: the usual "interrupted"). Tested by
   `npm run test:retry:e2e` (fake agent: `INFRAKILL1` kills the first attempt, `INFRAKILL2` both).
-- **Browser slots** (2026-12-04, `packages/agent/tools/web.mjs`): at most `BROWSER_SLOTS` (2) hidden browsers at once
+- **Browser slots** (2026-12-04, `packages/agent/tools/web.mjs`): at most `BROWSER_SLOTS` (1 on the CPX32) hidden browsers at once
   across all runs, a `flock` on one of the files the runner makes in `BROWSER_SLOT_DIR` (`/run/typeplay-browser-slots`,
   root's, readable by the job users), held by the browser itself, so the kernel frees the slot when it dies. A browser
   waits for its slot (every 0.5 s, up to 20 min) before its start timer and the check's timers run: more builds at once
   make checks longer, never false "the game froze" verdicts or a full container. Each browser is stopped past
   `BROWSER_MEM_MB` (2560) of proportional memory across its process group, and the check says "the game needed more than
-  2.5 GB of memory in the browser" instead of "froze". The rough waits leave slot waits out (`queue-math.ts`: ~5% on a
-  check in the worst collision measured). `packages/agent/tests/browser-slots.mjs` (WSL) tests it.
+  2.5 GB of memory in the browser" instead of "froze". The rough waits leave slot waits out (`queue-math.ts`: a check
+  waits up to ~3 minutes in the worst collision measured, all runs in their checks at once, small against a build's). `packages/agent/tests/browser-slots.mjs` (WSL) tests it.
 - **The line tells HQ when it grows** (`queue.service` `watchLine`): once a build has waited in line past
   `QUEUE_ALERT_MIN` (10), one Telegram line through `notify/hq-alert.ts` ("TypePlay build line: N builds waiting, the
   longest for M min …"), at most every `QUEUE_ALERT_EVERY_MIN` (60). `admin stats` has "== The build queue ==": waits in
   line (median, p90, max, over 10 min), the builds that waited too long (`QUEUE_WAIT_MIN`), and the ones our server killed
   (retried, built, "too busy").
+
+## The daily health report (2026-12-04)
+
+One Telegram message to HQ every day at 09:00 Tbilisi (`HEALTH_REPORT_HOUR`, UTC+4 all year), sent by the API on the
+server through `notify/hq-alert.ts` (`src/notify/health-report.ts` `HealthReport`), so it comes when HQ's PC is off; only
+where `HQ_ALERT_URL` is set, `HEALTH_REPORT=0` turns it off. The last 24 hours: builds done, failed (by reason, admin
+stats' `endOf`) and stopped; builds our server killed, retried and built, and "too busy"; the longest wait in line and the
+builds that waited too long; the API's starts (each start appends to `<DATA_DIR>/api-starts.log`); the host's numbers from
+`<DATA_DIR>/host-health.json` (kernel OOM kills from `journalctl -k`, the runner's `memory.events` `oom_kill`, container
+restarts and (re)starts, Caddy's 5xx answers, disk and memory), written every 15 minutes by
+`deploy/api/health/host-health.sh` (root, `typeplay-host-health.timer`); the month's Anthropic spend against
+`API_SPEND_ALERT_USD`; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
+first line names what is off, the worst first (an old or missing host file is named too). `admin health [--days N]` prints
+it now (read only). Tested from fixture numbers by `npm run test:health` (no send; the real one starts with the Part 2
+deploy).
 
 Tests: `npm run test:queue` (the order and the waits, no database) and the e2e's "the build queue" (its own API
 with one builder, a 3 s free delay and a 15 s wait limit): paid before free, no starvation, nothing charged while

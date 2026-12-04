@@ -81,12 +81,12 @@ const PASS_ENV = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'AGENT_AUTH
  * can't take the runner-wide pids_limit (compose.yaml) from the other jobs. */
 const MAX_PROCS = Number(env.RUNNER_MAX_PROCS || 512);
 // Browser slots (2026-12-04, docs/research/build-capacity-2026-11-07.md sections 2 and 5): at most BROWSER_SLOTS hidden
-// browsers at once across all jobs (2 on the CPX32, 4 on a CPX42), so three runs in their checks at once neither fill the
+// browsers at once across all jobs (1 on the CPX32, measured 12-04; deploy/api/compose.yaml), so three runs in their checks at once neither fill the
 // container's memory nor starve each other's CPU into false "the game froze" verdicts. The runner makes the K slot files
 // (root's, readable by every job user); a job's browser takes a flock on one and holds it, so the kernel frees the slot
 // when the browser dies, however it dies (packages/agent/tools/web.mjs). BROWSER_MEM_MB: each browser's memory cap, its
 // kill reported as such ("the game needed more than 2.5 GB in the browser").
-const BROWSER_SLOTS = Math.max(1, Math.floor(Number(env.BROWSER_SLOTS || 2)));
+const BROWSER_SLOTS = Math.max(1, Math.floor(Number(env.BROWSER_SLOTS || 1)));
 const BROWSER_SLOT_DIR = env.BROWSER_SLOT_DIR || '/run/typeplay-browser-slots';
 const BROWSER_MEM_MB = String(Math.max(0, Number(env.BROWSER_MEM_MB ?? 2560)));
 // The container's memory events (cgroup v2): `oom_kill` counts the kernel's OOM kills inside it. A job whose process died

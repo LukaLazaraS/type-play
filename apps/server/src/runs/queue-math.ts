@@ -18,11 +18,11 @@ export type RunKind = "new" | "edit";
  * (4). Edits: Haiku 2.3 (65), Sonnet 2.0 (17), Opus at medium 2.1 (3). The live server's vCPUs are slower than this PC's
  * cores, so waits there run longer. Rough on purpose: the site says "about".
  *
- * Browser slots (2026-12-04, BROWSER_SLOTS: at most 2 hidden browsers at once on the CPX32) leave these as they are: a run
- * waits for a slot only while its check collides with two others' (the browser is ~2 of a build's 5-17 minutes), and the
- * worst case measured, all three runs in their checks at once, made each check 0-35 s longer a page, about 5%
- * (docs/research/build-capacity-2026-11-07.md section 2; scripts/capacity re-run 12-04). That is well inside "about" and
- * the spread of the medians, so the slots are not modelled here.
+ * Browser slots (2026-12-04, BROWSER_SLOTS: 1 hidden browser at once on the CPX32) leave these as they are: a run waits
+ * for the slot only while its check collides with another's (the browser is ~2-4 of a build's 5-17 minutes, and the agent's
+ * thinking, most of a build, needs no slot). The worst case measured, all three runs in their checks at the same moment,
+ * made checks 0-199 s longer (scripts/capacity re-run 12-04, docs/research/build-capacity-2026-11-07.md status): rare in
+ * practice and inside the spread of the medians and the site's "about", so the slots are not modelled here.
  */
 export const TYPICAL_MIN: Record<RunKind, Record<ModelChoice, number>> = {
   new: { fast: 17, smart: 9, best: 7 },

@@ -33,6 +33,9 @@ writeFileSync(join(out, 'pool.json'), JSON.stringify({ pool: POOL, pid: process.
 //   the browser inherits; the kernel drops the lock when the browser dies, so a killed job never leaves a stale slot.
 const slotsDir = join(out, 'slots');
 mkdirSync(slotsDir, { recursive: true });
+// Since 12-04 the slots are web.mjs's own (BROWSER_SLOT_DIR + BROWSER_SLOTS, the code the live runner uses): the files
+// slot-0 ... as runner.mjs makes them; the wrapper below only moves a browser into a capped cgroup (--browser-mem).
+for (let i = 0; i < (cfg.browserSlots || 0); i++) writeFileSync(join(slotsDir, `slot-${i}`), '');
 const wrapper = join(out, 'browser-wrap.sh');
 writeFileSync(wrapper, [
   '#!/bin/bash',
@@ -67,8 +70,21 @@ function jobStats(dir) {
   };
 }
 
+// MAX_RUNS (--max-runs): at most that many jobs at once, the rest wait in line in order, as the API's build queue does.
+let running = 0;
+const line = [];
+const takeRun = () => (!cfg.maxRuns || running < cfg.maxRuns ? (running++, Promise.resolve()) : new Promise((r) => line.push(r)));
+const freeRun = () => { const next = line.shift(); if (next) next(); else running--; };
+
 async function runJob(job) {
   await sleep(job.startAfterSec * 1000);
+  const queued = Date.now();
+  await takeRun();
+  const queuedSec = (Date.now() - queued) / 1000;
+  try { await runOne(job, queuedSec); } finally { freeRun(); }
+}
+
+async function runOne(job, queuedSec) {
   const dir = join(POOL, job.name);
   mkdirSync(dir);
   writeFileSync(join(dir, 'memory.swap.max'), '0');
@@ -79,14 +95,16 @@ async function runJob(job) {
     TMPDIR: job.tmp,
     LANG: 'C.UTF-8',
     GODOT_EXE: cfg.godot,
-    BROWSER_EXE: cfg.browserMem || cfg.browserSlots ? wrapper : cfg.chrome,
+    BROWSER_EXE: cfg.browserMem ? wrapper : cfg.chrome,
+    ...(cfg.browserSlots ? { BROWSER_SLOT_DIR: slotsDir, BROWSER_SLOTS: String(cfg.browserSlots) } : {}),
+    BROWSER_MEM_MB: String(cfg.browserMemMb ?? 2560), // web.mjs's own cap per browser, as the runner passes it
     BROWSER_ARGS: '--no-sandbox --disable-dev-shm-usage', // as runner.mjs gives every job
     TYPEPLAY_SERVER: '1',
     TYPEPLAY_BROWSER_LOCK: cfg.lock ? '1' : '0',
     BROWSER_LOCK_DIR: cfg.lockDir,
     AGENT_LOG_DIR: job.logs, // never the repo's learn/errors.jsonl
     LD_LIBRARY_PATH: cfg.libPath,
-    TPM_POOL: POOL, TPM_JOB: job.name, TPM_SHOTS: out, TPM_CHROME: cfg.chrome, TPM_BROWSER_MEM: String(cfg.browserMem || 'max'), TPM_SLOTS: String(cfg.browserSlots || 0),
+    TPM_POOL: POOL, TPM_JOB: job.name, TPM_SHOTS: out, TPM_CHROME: cfg.chrome, TPM_BROWSER_MEM: String(cfg.browserMem || 'max'), TPM_SLOTS: '0',
   };
   const t0 = Date.now();
   // The shell joins the job's cgroup first, so everything it starts is counted there.
@@ -112,7 +130,9 @@ async function runJob(job) {
   const verdict = (text.match(/^CHECK: .*$/m) || ['CHECK: (none: the check died)'])[0];
   const errors = text.split('\n').filter((l) => /^ {2}\[/.test(l)).slice(0, 8);
   const speed = text.split('\n').filter((l) => /^speed at|^start freezes/.test(l));
-  appendFileSync(join(out, 'jobs.jsonl'), JSON.stringify({ job: job.name, game: job.game, code, wallSec, verdict, errors, speed, ...stats, browsers }) + '\n');
+  // web.mjs's slot waits, as check.mjs prints them ("hidden browser: waited 0 + 35 s for a free browser slot").
+  const slotWaits = (/^hidden browser: waited ([\d +]+) s/m.exec(text)?.[1] ?? '').split('+').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && String(x) !== '');
+  appendFileSync(join(out, 'jobs.jsonl'), JSON.stringify({ job: job.name, game: job.game, code, wallSec, queuedSec, verdict, errors, speed, slotWaits, ...stats, browsers }) + '\n');
   appendFileSync(join(out, 'events.jsonl'), JSON.stringify({ t: Date.now(), job: job.name, event: 'end', code }) + '\n');
   for (const b of browsers) { try { rmdirSync(join(POOL, b.name)); } catch {} }
   try { rmdirSync(dir); } catch {}

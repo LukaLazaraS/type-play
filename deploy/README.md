@@ -99,14 +99,21 @@ and re-run 12-04 with the slot code (`scripts/capacity/`):
 
 | Server | Runner | `MAX_RUNS` | `BROWSER_SLOTS` | $ a month |
 |---|---|---|---|---|
-| CPX32 (today) | `cpus: 3.0`, `mem_limit`/`memswap_limit` 5632m | 3 | 2 | 41.99 |
-| CPX42 (launch) | `cpus: 7.0`, ~13 GB | 8 | 4 | 81.99 |
+| CPX32 (today) | `cpus: 3.0`, `mem_limit`/`memswap_limit` 5632m | 3 | 1 (measured 12-04: 2 made all 3 checks read "froze") | 41.99 |
+| CPX42 (launch) | `cpus: 7.0`, ~13 GB | 8 | 2-3: measure first (`measure.mjs --pool-cpu 450 --pool-mem 13G --browser-slots N --max-runs 8`; the 11-07 figure of 4 was with a lighter check) | 81.99 |
 
 More players at once never crash a build or fail a check: past `MAX_RUNS` builds wait in line, past `BROWSER_SLOTS`
 browsers wait for a slot. A build our server still kills is retried once at the front of the line, uncharged
 (`apps/server/README.md` "The build queue"). **When the line grows** (a build waits over 10 minutes), the API sends HQ one
 Telegram line, at most hourly: that is the signal to rescale (`node scripts/capacity/hetzner-stock.mjs`, then the table's
 next row and `deploy.mjs api` at a quiet moment). `admin stats` shows the waits and the builds that waited too long.
+
+**The daily health report** (2026-12-04, `apps/server/README.md` "The daily health report"): at 09:00 Tbilisi the API sends
+HQ one Telegram message on the last 24 hours (builds, kills and retries, the line, OOM kills, restarts, 5xx, disk, memory,
+spend, sign-ups, gallery reports). The host's part comes from `api/health/host-health.sh`, run as root every 15 minutes by
+`typeplay-host-health.timer`; the Part 2 deploy installs it once:
+`cp health/typeplay-host-health.* /etc/systemd/system/ && systemctl enable --now typeplay-host-health.timer` (in
+`/opt/typeplay-api`). Until then the report says the host's numbers are missing.
 
 ## The API (api.typeplay.app): ready, not live yet
 

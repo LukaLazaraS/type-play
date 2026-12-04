@@ -6,6 +6,25 @@ runs (Dead Haul, Scrap Siege, Buzz Bite, Mosquito Night: $3.58 metered, ~94 minu
 Research and a plan only: measured on this PC (WSL, the runner's own limits), never on the live server or with players' data;
 no code, server, deploy or Hetzner change. The measuring scripts are in [scripts/capacity/](../../scripts/capacity/).
 
+**Status 2026-12-04: the "Now" list is built and tested on this PC, not deployed** (it ships with the open launch Part 2
+deploy, `docs/parked.md` row 15; job typeplay-build-capacity-20261204). Re-run with the new code in WSL on the CPX32
+runner's limits (3 vCPU ≈ 2 threads, 5.5 GB; agent stand-ins 550 MB; [results](../../scripts/capacity/results-2026-12-04.txt)):
+- **Step 2, browser slots: built** (`web.mjs` flock slots held by the browser, runner `BROWSER_SLOTS`, a 2.5 GB cap per
+  browser with its own check message). With today's check (up to 4 browser pages, the stress test in the browser) **2
+  slots kept memory at 4.59 GB but all 3 checks said "the game froze" falsely**; **1 slot: 3.93 GB, 0 OOM kills, all 3
+  checks right**, slot waits 0-199 s a page, checks 300-480 s (one alone: 139 s). So the CPX32 runs `MAX_RUNS` 3 with
+  **1** slot (`deploy/api/compose.yaml`); the CPX42's slot count is to be measured before its rescale (the 4 below was
+  with the lighter check of 11-07).
+- **Burst, 10 runs started together** (`MAX_RUNS` 3, 1 slot): **4.43 GB peak of 5.5, 0 OOM kills, 10 of 10 checks right**
+  (no false "froze"); the extra 7 runs waited in line 295-1314 s, browsers waited 0-222 s a page for the slot, checks
+  221-623 s. More load means a longer wait, never a failed check.
+- **Step 3, the agent's 10-minute command timeout: built** (run.mjs sets `BASH_DEFAULT_TIMEOUT_MS` and
+  `BASH_MAX_TIMEOUT_MS` itself); not yet seen in a real build (unverified).
+- **Step 4, the retry: built** (`runs.service` `retry`, `npm run test:retry:e2e`): out of memory, the runner lost, or a
+  restart: once, at the front of the line, the attempt that delivers charged; then "too busy", nothing charged.
+- **Step 6 in part: built**: a Telegram line to HQ when a build waits over 10 minutes (at most hourly), the waits and
+  "waited too long" drops in `admin stats`, and a daily health report at 09:00 Tbilisi (`apps/server/README.md`).
+
 ## In plain words
 
 **What happened on 11-06.** The cause wasn't one giant browser. Three builds were in their checks at the same moment.

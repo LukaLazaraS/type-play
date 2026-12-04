@@ -43,7 +43,8 @@ mkdirSync(join(work, 'lock'), { recursive: true });
 const tools = join(M, 'agent', 'tools');
 rmSync(join(M, 'agent'), { recursive: true, force: true });
 mkdirSync(tools, { recursive: true });
-for (const f of ['check.mjs', 'web.mjs', 'colours.mjs', 'cpu.mjs']) cpSync(join(REPO, 'packages', 'agent', 'tools', f), join(tools, f));
+// The whole tools folder: check.mjs's imports change (web.mjs's browser slots since 12-04 are what is measured).
+cpSync(join(REPO, 'packages', 'agent', 'tools'), tools, { recursive: true });
 
 const jobs = games.map((game, i) => {
   // url:<build id> plays a public build from typeplay.dev (play-public.mjs) instead of checking a game copy.
@@ -75,6 +76,10 @@ const cfg = {
   browserMem: opt('browser-mem') ? toBytes(opt('browser-mem')) : 0,
   agentMb: Number(opt('agent-mb', 0)),
   browserSlots: Number(opt('browser-slots', 0)),
+  // --max-runs: at most that many jobs at once, the rest wait in line (the API's MAX_RUNS); --games may repeat a game.
+  maxRuns: Number(opt('max-runs', 0)),
+  // --browser-mem-mb: web.mjs's own cap per browser (BROWSER_MEM_MB; 0 = none), 2560 as the runner passes it.
+  browserMemMb: opt('browser-mem-mb') != null ? Number(opt('browser-mem-mb')) : 2560,
 };
 writeFileSync(join(out, 'config.json'), JSON.stringify({ ...cfg, args }, null, 1));
 
@@ -163,7 +168,7 @@ const rows = read(samples).trim().split('\n').filter(Boolean).map((l) => JSON.pa
 const ended = read(join(out, 'jobs.jsonl')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const poolEnd = JSON.parse(read(join(out, 'pool-end.json')) || '{}');
 const lines = [];
-lines.push(`${label}: games ${games.join(', ')}; pool ${poolMem} / CPU ${poolCpu}%${cfg.lock ? '; one browser at a time' : ''}${cfg.browserSlots ? `; at most ${cfg.browserSlots} browsers at once (flock slots)` : ''}${cfg.jobMem ? `; per job ${opt('job-mem')}` : ''}${cfg.browserMem ? `; per browser ${opt('browser-mem')}` : ''}${cfg.agentMb ? `; agent stand-in ${cfg.agentMb} MB a job` : ''}; stagger ${stagger.join(',')} s`);
+lines.push(`${label}: games ${games.join(', ')}; pool ${poolMem} / CPU ${poolCpu}%${cfg.maxRuns ? `; MAX_RUNS ${cfg.maxRuns}` : ''}${cfg.lock ? '; one browser at a time' : ''}${cfg.browserSlots ? `; at most ${cfg.browserSlots} browsers at once (web.mjs flock slots)` : ''}${cfg.jobMem ? `; per job ${opt('job-mem')}` : ''}${cfg.browserMem ? `; per browser ${opt('browser-mem')}` : ''}${cfg.agentMb ? `; agent stand-in ${cfg.agentMb} MB a job` : ''}; stagger ${stagger.join(',')} s`);
 const poolPeakSampled = Math.max(...rows.map((r) => r.pool.cur));
 const poolAnonPeak = Math.max(...rows.map((r) => (r.pool.anon ?? 0) + (r.pool.shmem ?? 0)));
 lines.push(`pool: kernel peak ${GB(poolEnd.peak ?? 0)} GB (sampled ${GB(poolPeakSampled)}; anon+shmem at most ${GB(poolAnonPeak)} GB); OOM kills ${poolEnd.events?.oom_kill ?? '?'}; CPU ${((poolEnd.cpuUsec ?? 0) / 1e6).toFixed(0)} CPU-s over ${rows.at(-1)?.t ?? 0} s`);
@@ -188,7 +193,7 @@ for (const j of ended) {
     else segs.push({ stage, from: r.t, to: r.t, mem: memJob, anon: anonJob, chrome: chromeAnon, cpu: [cpu] });
   }
   const bPeaks = j.browsers?.length ? `; browsers' own peaks ${j.browsers.map((b) => `${GB(b.peak)}${b.events?.oom_kill ? ` (OOM ${b.events.oom_kill})` : ''}`).join(', ')} GB` : '';
-  lines.push(`\n${j.job}: ${j.verdict} in ${j.wallSec.toFixed(0)} s, exit ${j.code}; job peak ${GB(j.peak)} GB (kernel), OOM kills ${j.events?.oom_kill ?? 0}; ${(j.cpuUsec / 1e6).toFixed(0)} CPU-s${bPeaks}`);
+  lines.push(`\n${j.job}: ${j.verdict} in ${j.wallSec.toFixed(0)} s${j.queuedSec ? ` after ${j.queuedSec.toFixed(0)} s in line` : ''}${j.slotWaits?.length ? ` (slot waits ${j.slotWaits.join('+')} s)` : ''}, exit ${j.code}; job peak ${GB(j.peak)} GB (kernel), OOM kills ${j.events?.oom_kill ?? 0}; ${(j.cpuUsec / 1e6).toFixed(0)} CPU-s${bPeaks}`);
   for (const e of j.errors) lines.push(`   ${e.slice(0, 220)}`);
   for (const s of j.speed) lines.push(`   ${s.slice(0, 220)}`);
   for (const s of segs) {
