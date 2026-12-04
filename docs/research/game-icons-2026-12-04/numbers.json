@@ -1,0 +1,618 @@
+{
+ "show-racer-polished": {
+  "framesSeconds": 71.8,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-23s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-18s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-20s\"},{\"name\":\"shot-4.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-5s\"},{\"name\":\"shot-5.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-7s\"},{\"na",
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0205,
+   "seconds": 2678.2,
+   "renderSeconds": 2212.9,
+   "calls": 3,
+   "tokens": {
+    "input": 11625,
+    "output": 16490,
+    "cacheRead": 228458,
+    "cacheWrite": 43965
+   }
+  },
+  "cut": {
+   "seconds": 1.7,
+   "costUsd": 0,
+   "frame": "shot-3.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1576,
+   "seconds": 312.3,
+   "renderSeconds": 252.1,
+   "calls": 2,
+   "tokens": {
+    "input": 7750,
+    "output": 4955,
+    "cacheRead": 84362,
+    "cacheWrite": 24789
+   }
+  }
+ },
+ "show-arcade-polished": {
+  "framesSeconds": 72.2,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-14s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-17s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-12s\"},{\"name\":\"shot-4.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-9s\"},{\"name\":\"shot-5.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-19s\"},{\"n",
+  "cut": {
+   "seconds": 0.6,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0115,
+   "seconds": 681.9,
+   "renderSeconds": 495.4,
+   "calls": 2,
+   "tokens": {
+    "input": 7050,
+    "output": 11587,
+    "cacheRead": 91115,
+    "cacheWrite": 20372
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1476,
+   "seconds": 263.7,
+   "renderSeconds": 197.5,
+   "calls": 2,
+   "tokens": {
+    "input": 7052,
+    "output": 6443,
+    "cacheRead": 79125,
+    "cacheWrite": 18720
+   }
+  }
+ },
+ "show-td-polished": {
+  "framesSeconds": 50.3,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-19s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":49949}",
+  "cut": {
+   "seconds": 0.5,
+   "costUsd": 0,
+   "frame": "shot-3.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0235,
+   "seconds": 2869.8,
+   "renderSeconds": 2351.9,
+   "calls": 3,
+   "tokens": {
+    "input": 12976,
+    "output": 18279,
+    "cacheRead": 244341,
+    "cacheWrite": 53054
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1855,
+   "seconds": 132.6,
+   "renderSeconds": 57.4,
+   "calls": 3,
+   "tokens": {
+    "input": 12966,
+    "output": 8465,
+    "cacheRead": 90487,
+    "cacheWrite": 22774
+   }
+  }
+ },
+ "show-match3-polished": {
+  "framesSeconds": 82.3,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-61s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":82117}",
+  "cut": {
+   "seconds": 0.5,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0112,
+   "seconds": 82.4,
+   "renderSeconds": 36.4,
+   "calls": 2,
+   "tokens": {
+    "input": 7540,
+    "output": 7182,
+    "cacheRead": 94523,
+    "cacheWrite": 29336
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1502,
+   "seconds": 92.2,
+   "renderSeconds": 28.2,
+   "calls": 2,
+   "tokens": {
+    "input": 7542,
+    "output": 5556,
+    "cacheRead": 81628,
+    "cacheWrite": 21508
+   }
+  }
+ },
+ "show-runner-polished": {
+  "framesSeconds": 45.5,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-5s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-14s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-19s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-22s\"},{\"n",
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0251,
+   "seconds": 365.9,
+   "renderSeconds": 225.8,
+   "calls": 3,
+   "tokens": {
+    "input": 10478,
+    "output": 20333,
+    "cacheRead": 286799,
+    "cacheWrite": 55136
+   }
+  },
+  "cut": {
+   "seconds": 0.6,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1139,
+   "seconds": 181.8,
+   "renderSeconds": 131.2,
+   "calls": 2,
+   "tokens": {
+    "input": 6974,
+    "output": 5088,
+    "cacheRead": 52253,
+    "cacheWrite": 14367
+   }
+  }
+ },
+ "show-3d-polished": {
+  "framesSeconds": 95.8,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-18s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-10s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-23s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-28s\"},{\"",
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0232,
+   "seconds": 238.5,
+   "renderSeconds": 149.3,
+   "calls": 2,
+   "tokens": {
+    "input": 7476,
+    "output": 20884,
+    "cacheRead": 182790,
+    "cacheWrite": 50845
+   }
+  },
+  "cut": {
+   "seconds": 0.8,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1619,
+   "seconds": 190.4,
+   "renderSeconds": 127,
+   "calls": 2,
+   "tokens": {
+    "input": 7474,
+    "output": 7333,
+    "cacheRead": 87853,
+    "cacheWrite": 19838
+   }
+  }
+ },
+ "robot-runner": {
+  "framesSeconds": 49.2,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-9s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-22s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":48782}",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.014,
+   "seconds": 502,
+   "renderSeconds": 323.3,
+   "calls": 2,
+   "tokens": {
+    "input": 5500,
+    "output": 15074,
+    "cacheRead": 100043,
+    "cacheWrite": 24496
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0939,
+   "seconds": 173.4,
+   "renderSeconds": 130.9,
+   "calls": 2,
+   "tokens": {
+    "input": 5498,
+    "output": 3512,
+    "cacheRead": 61365,
+    "cacheWrite": 13095
+   }
+  }
+ },
+ "fruit-match": {
+  "framesSeconds": 81.9,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-45s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":81682}",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0109,
+   "seconds": 529.7,
+   "renderSeconds": 475.1,
+   "calls": 2,
+   "tokens": {
+    "input": 5406,
+    "output": 8846,
+    "cacheRead": 92607,
+    "cacheWrite": 24853
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1013,
+   "seconds": 88.2,
+   "renderSeconds": 39.3,
+   "calls": 2,
+   "tokens": {
+    "input": 5408,
+    "output": 3916,
+    "cacheRead": 61861,
+    "cacheWrite": 13933
+   }
+  }
+ },
+ "town-driver": {
+  "framesSeconds": 93,
+  "frames": "@@store {\"ok\":false,\"error\":\"The game stopped answering in the browser, so there were not enough pictures.\"}",
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.019,
+   "seconds": 690.3,
+   "renderSeconds": 604.9,
+   "calls": 2,
+   "tokens": {
+    "input": 6608,
+    "output": 15654,
+    "cacheRead": 153282,
+    "cacheWrite": 44732
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1244,
+   "seconds": 65.5,
+   "renderSeconds": 24.2,
+   "calls": 2,
+   "tokens": {
+    "input": 6600,
+    "output": 5837,
+    "cacheRead": 52634,
+    "cacheWrite": 15109
+   }
+  }
+ },
+ "night-runner": {
+  "framesSeconds": 54.2,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-22s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-19s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-17s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-14s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-9s\"},{\"name\":\"shot-6.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":54035}",
+  "cut": {
+   "seconds": 45.8,
+   "costUsd": 0,
+   "frame": "shot-6.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1065,
+   "seconds": 62.6,
+   "renderSeconds": 23.7,
+   "calls": 2,
+   "tokens": {
+    "input": 7428,
+    "output": 4031,
+    "cacheRead": 55057,
+    "cacheWrite": 15056
+   }
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0151,
+   "seconds": 95.4,
+   "renderSeconds": 46.8,
+   "calls": 2,
+   "tokens": {
+    "input": 7438,
+    "output": 12654,
+    "cacheRead": 134826,
+    "cacheWrite": 33358
+   }
+  }
+ },
+ "fruit-match-night": {
+  "framesSeconds": 174.1,
+  "frames": "@@store {\"ok\":false,\"error\":\"Taking the pictures took longer than 170 s.\"}",
+  "cut": {
+   "seconds": 0.2,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1229,
+   "seconds": 60.9,
+   "renderSeconds": 14.3,
+   "calls": 2,
+   "tokens": {
+    "input": 7594,
+    "output": 4822,
+    "cacheRead": 59018,
+    "cacheWrite": 17078
+   }
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.017,
+   "seconds": 255.1,
+   "renderSeconds": 194.4,
+   "calls": 2,
+   "tokens": {
+    "input": 7594,
+    "output": 13174,
+    "cacheRead": 123801,
+    "cacheWrite": 41889
+   }
+  }
+ },
+ "desert-dash": {
+  "framesSeconds": 73,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-17s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-14s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-12s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-7s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-22s\"},{\"name\":\"shot-6.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":72773}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1073,
+   "seconds": 132.9,
+   "renderSeconds": 79.2,
+   "calls": 2,
+   "tokens": {
+    "input": 5692,
+    "output": 4663,
+    "cacheRead": 72968,
+    "cacheWrite": 13269
+   }
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0125,
+   "seconds": 506.8,
+   "renderSeconds": 434.4,
+   "calls": 2,
+   "tokens": {
+    "input": 5686,
+    "output": 12726,
+    "cacheRead": 75297,
+    "cacheWrite": 23937
+   }
+  }
+ },
+ "box-push": {
+  "framesSeconds": 98.9,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-10s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-27s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":98272}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-3.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0149,
+   "seconds": 144.2,
+   "renderSeconds": 95.1,
+   "calls": 2,
+   "tokens": {
+    "input": 5590,
+    "output": 11912,
+    "cacheRead": 101482,
+    "cacheWrite": 36901
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0911,
+   "seconds": 151.2,
+   "renderSeconds": 114.7,
+   "calls": 2,
+   "tokens": {
+    "input": 5588,
+    "output": 3514,
+    "cacheRead": 49100,
+    "cacheWrite": 12682
+   }
+  }
+ },
+ "little-car": {
+  "framesSeconds": 133.1,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-19s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-32s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":132951}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-4.png"
+  },
+  "haiku": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.0201,
+   "seconds": 363.3,
+   "renderSeconds": 261.6,
+   "calls": 2,
+   "tokens": {
+    "input": 5444,
+    "output": 17478,
+    "cacheRead": 203446,
+    "cacheWrite": 43750
+   }
+  },
+  "sonnet": {
+   "action": "new",
+   "why": "",
+   "costUsd": 0.1281,
+   "seconds": 170.6,
+   "renderSeconds": 100.9,
+   "calls": 2,
+   "tokens": {
+    "input": 5440,
+    "output": 6184,
+    "cacheRead": 72416,
+    "cacheWrite": 14679
+   }
+  }
+ },
+ "j8e82myss6": {
+  "framesSeconds": 94.6,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-10s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-16s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-33s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-25s\"},{\"",
+  "cut": {
+   "seconds": 0.5,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  }
+ },
+ "kktodcn7nf": {
+  "framesSeconds": 93.3,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":93044}",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  }
+ },
+ "l4fo6bytz6": {
+  "framesSeconds": 51.4,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-22s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-19s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-17s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-9s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-7s\"},{\"n",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  }
+ },
+ "v9o7wo86rr": {
+  "framesSeconds": 52.1,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-26s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-19s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":51905}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  }
+ },
+ "klee2o0zjl": {
+  "framesSeconds": 53.9,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-19s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-5s\"},{\"name\":\"shot-4.png\",\"width\":1080,\"height\":1920,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":53246}",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  }
+ },
+ "33lipw1tw5": {
+  "framesSeconds": 51.1,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-14s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-12s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-17s\"},{\"name\":\"shot-4.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-19s\"},{\"name\":\"shot-5.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-22s\"},{\"",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  }
+ },
+ "ukxn2q2blx": {
+  "framesSeconds": 100.7,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-11s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-23s\"},{\"name\":\"shot-3.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"},{\"name\":\"shot-4.png\",\"width\":1080,\"height\":1920,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":100295}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-3.png"
+  }
+ },
+ "gv8e4lq3y7": {
+  "framesSeconds": 83,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-11s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-20s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":82799}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  }
+ },
+ "rwrcgqhnik": {
+  "framesSeconds": 98.4,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-44s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":97371}",
+  "cut": {
+   "seconds": 0.2,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  }
+ },
+ "pm0krhm73s": {
+  "framesSeconds": 81.8,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"landscape\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-5s\"},{\"name\":\"shot-3.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-7s\"},{\"name\":\"shot-4.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-12s\"},{\"name\":\"shot-5.png\",\"width\":1920,\"height\":1080,\"moment\":\"play-14s\"},{\"na",
+  "cut": {
+   "seconds": 0.4,
+   "costUsd": 0,
+   "frame": "shot-2.png"
+  }
+ },
+ "i9ffyvejxg": {
+  "framesSeconds": 81,
+  "frames": "@@store {\"ok\":false,\"error\":\"The game showed fewer than 2 different screens in 29 s of play, so there were not enough screenshots.\"}"
+ },
+ "pyudgc4gzc": {
+  "framesSeconds": 71.3,
+  "frames": "@@store {\"ok\":true,\"orientation\":\"portrait\",\"shots\":[{\"name\":\"shot-1.png\",\"width\":1080,\"height\":1920,\"moment\":\"play-3s\"},{\"name\":\"shot-2.png\",\"width\":1080,\"height\":1920,\"moment\":\"start\"}],\"feature\":{\"name\":\"feature.jpg\",\"width\":1024,\"height\":500},\"ms\":70944}",
+  "cut": {
+   "seconds": 0.3,
+   "costUsd": 0,
+   "frame": "shot-1.png"
+  }
+ }
+}

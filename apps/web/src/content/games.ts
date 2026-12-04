@@ -47,6 +47,7 @@ export const games: Game[] = [
     orientation: "portrait",
     image: "/games/show-racer-polished.jpg",
     icon: "/games/show-racer-polished_sq.jpg",
+    appIcon: "/games/icons/show-racer-polished.webp",
     edits: ["I can not read the hint text at the bottom when I drive over the sand, it just blends in. Please make it easier to read."],
   },
   {
@@ -60,6 +61,7 @@ export const games: Game[] = [
     orientation: "portrait",
     image: "/games/show-arcade-polished.jpg",
     icon: "/games/show-arcade-polished_sq.jpg",
+    appIcon: "/games/icons/show-arcade-polished.webp",
     edits: ["The +1 popups that float up when I drop a block are really hard to see against the sky. Please make them easier to read."],
   },
   {
@@ -76,6 +78,7 @@ export const games: Game[] = [
     orientation: "portrait",
     image: "/games/show-td-polished.jpg",
     icon: "/games/show-td-polished_sq.jpg",
+    appIcon: "/games/icons/show-td-polished.webp",
     edits: [
       "The game gets really slow and choppy when there are lots of bugs on the screen. Can you make it run smoother?",
       "The map does not look like candy at all, it just looks like a green field. Please make it look like a candy land, with a candy road and sweets everywhere.",
@@ -94,6 +97,7 @@ export const games: Game[] = [
     orientation: "portrait",
     image: "/games/show-match3-polished.jpg",
     icon: "/games/show-match3-polished_sq.jpg",
+    appIcon: "/games/icons/show-match3-polished.webp",
     // The edit before these two moved the board the wrong way and was rolled back (RESULTS.md, 10-20).
     edits: [
       "The board still sits too high and the grass under it is empty. Please move the board lower, closer to the bottom buttons, so it fills the screen better.",
@@ -112,6 +116,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/show-runner-polished.jpg",
     icon: "/games/show-runner-polished_sq.jpg",
+    appIcon: "/games/icons/show-runner-polished.webp",
     edits: ["The ninja cat is hard to see against the dark rooftops. Please make it stand out more."],
   },
   {
@@ -126,6 +131,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/show-3d-polished-v3.jpg",
     icon: "/games/show-3d-polished-v3_sq.jpg",
+    appIcon: "/games/icons/show-3d-polished.webp",
     edits: [
       "From behind my character looks like a plain white ball. Please give it ears, a tail and a little backpack so it looks like a real character.",
       "The grass on the islands looks pale and washed out. Please make it a richer, greener green.",
@@ -142,6 +148,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/robot-runner-v2.jpg",
     icon: "/games/robot-runner-v2_sq.jpg",
+    appIcon: "/games/icons/robot-runner.webp",
   },
   {
     slug: "fruit-match-v2",
@@ -153,6 +160,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/match3.jpg",
     icon: "/games/match3_sq.jpg",
+    appIcon: "/games/icons/fruit-match.webp",
   },
   {
     slug: "town-driver-v2",
@@ -165,6 +173,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/car_city.jpg",
     icon: "/games/car_city_sq.jpg",
+    appIcon: "/games/icons/town-driver.webp",
   },
   {
     slug: "night-runner-v2",
@@ -177,6 +186,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/runner_night.jpg",
     icon: "/games/runner_night_sq.jpg",
+    appIcon: "/games/icons/night-runner.webp",
     // Every edit it got by chat, in order; four of its versions were the home page's edit demo until 2026-12-01.
     edits: [
       "Make the robot jump a little higher.",
@@ -199,6 +209,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/match3_dark.jpg",
     icon: "/games/match3_dark_sq.jpg",
+    appIcon: "/games/icons/fruit-match-night.webp",
   },
   {
     slug: "desert-dash-v2",
@@ -211,6 +222,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/desert-dash-v2.jpg",
     icon: "/games/desert-dash-v2_sq.jpg",
+    appIcon: "/games/icons/desert-dash.webp",
   },
   {
     slug: "box-push-v2",
@@ -223,6 +235,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/boxpush.jpg",
     icon: "/games/boxpush_sq.jpg",
+    appIcon: "/games/icons/box-push.webp",
   },
   {
     slug: "little-car-v2",
@@ -235,6 +248,7 @@ export const games: Game[] = [
     orientation: "landscape",
     image: "/games/little-car-v2.jpg",
     icon: "/games/little-car-v2_sq.jpg",
+    appIcon: "/games/icons/little-car.webp",
   },
 ];
 

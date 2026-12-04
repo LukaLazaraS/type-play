@@ -77,9 +77,12 @@ async function frames(g) {
 async function cut(g) {
   const shots = join(WORK, g.key, 'shots');
   if (!existsSync(shots)) return;
-  const json = JSON.parse((numbers[g.key]?.frames ?? '@@store {}').replace('@@store ', '') || '{}');
+  let json = {};
+  try { json = JSON.parse((numbers[g.key]?.frames ?? '@@store {}').replace('@@store ', '') || '{}'); } catch { /* a line cut short by an older run */ }
   const play = (json.shots ?? []).filter((s) => !s.start).map((s) => s.name);
-  const files = (play.length ? play : readdirSync(shots).filter((f) => /^shot-\d+\.png$/.test(f))).map((f) => join(shots, f)).filter(existsSync);
+  // Without the list: every shot but the last (store-shots puts the start screen last).
+  const listed = readdirSync(shots).filter((f) => /^shot-\d+\.png$/.test(f)).sort((x, y) => parseInt(x.slice(5)) - parseInt(y.slice(5)));
+  const files = (play.length ? play : listed.length > 1 ? listed.slice(0, -1) : listed).map((f) => join(shots, f)).filter(existsSync);
   if (!files.length) return;
   const t0 = Date.now();
   const r = await cutIcon(files.map((f) => readFileSync(f)));
