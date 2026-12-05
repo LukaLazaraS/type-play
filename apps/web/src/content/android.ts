@@ -91,11 +91,13 @@ export const android = {
     icon: {
       label: "Icon",
       poster: "The game's start screen, cropped square.",
+      game: "The game's icon (change it in Share).",
       own: "Your own PNG.",
       placeholder: "A neutral icon, until the game has a start screen or you upload one.",
       upload: "Upload a PNG",
       replace: "Upload another",
       usePoster: "Use the game's picture",
+      useGame: "Use the game's icon",
       rules: "A square PNG, 512×512 or bigger, under 1 MB.",
       notPng: "That isn't a PNG file.",
       notSquare: "That file isn't square, or is smaller than 512×512.",

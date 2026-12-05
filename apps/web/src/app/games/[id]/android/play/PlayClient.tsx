@@ -302,7 +302,7 @@ export function PlayClient() {
   } else if (step === "aab") {
     body = <AabStep project={project} state={state} now={now} onBuild={(b) => setState((s) => (s ? withBuild(s, b) : s))} />;
   } else if (step === "pictures") {
-    body = <PicturesStep state={state} projectId={id} save={saver.save} onState={setState} />;
+    body = <PicturesStep state={state} projectId={id} gameIcon={!!project.icon} save={saver.save} onState={setState} />;
   } else if (step === "text") {
     body = <TextStep state={state} save={saver.save} />;
   } else if (step === "check") {

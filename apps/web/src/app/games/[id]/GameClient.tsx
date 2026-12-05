@@ -23,6 +23,7 @@ import { PageWidget } from "@/components/ui/PageWidget";
 import { Tabs } from "@/components/ui/PillBar";
 import { api, ApiFailure, watchProject, type StreamState } from "@/lib/api";
 import { assetPictureFile } from "@/lib/assets";
+import { pictureUrl } from "@/lib/pictures";
 import { assets as assetWords, inLine, people as together, questions } from "@/content/app";
 import { aheadWord, creditsWord } from "@/lib/format";
 import { refreshMe, setCredits, signOut, useSession } from "@/lib/session";
@@ -290,6 +291,12 @@ export function GameClient() {
     requestAnimationFrame(focusQuestions);
   };
   const stop = async () => setProject(await api.cancel(id));
+  // "Use this picture as the icon" in the chat (the owner's): the picture in the box, as uploaded, becomes the game's icon.
+  const iconFrom = async (imageId: string) => {
+    const picture = await (await fetch(await pictureUrl(imageId, "full"))).blob();
+    const summary = await api.icon.set(id, picture);
+    setProject((p) => (p ? { ...p, ...summary } : p));
+  };
   // Change it (the Assets tab): the asset's sentence into the box, and its picture (a picture, a look, a model's still)
   // handed to the box's tray as a file, exactly as if the player had dropped it there. On a phone the chat is its own
   // tab: it opens there; on a computer the box is beside the list, which stays open for more.
@@ -451,6 +458,7 @@ export function GameClient() {
           paidBy={member ? access.owner.name : null}
           othersBuild={othersBuild}
           stopsOthers={stopsOthers}
+          onIcon={member ? null : iconFrom}
         />
       </section>
 

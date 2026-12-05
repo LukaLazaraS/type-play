@@ -10,7 +10,8 @@ import { TextField } from "@/components/ui/Field";
 import { FileButton } from "@/components/ui/FileButton";
 import { TextButton } from "@/components/ui/TextButton";
 import { android, APP_NAME_MAX, defaultPackageName, packageNameProblem } from "@/content/android";
-import { posterUrl } from "@/lib/urls";
+import { IconTile } from "@/components/ui/IconTile";
+import { gameIconUrl, posterUrl } from "@/lib/urls";
 import { readIcon } from "./readIcon";
 
 /**
@@ -79,7 +80,8 @@ export function IdentityForm({
   const chosenPackage = own ? packageName.trim() : suggested;
   const locked = !!app?.packageLocked && chosenPackage !== app.packageName;
   // What the icon tile shows: the upload, the game's start screen, or the neutral icon.
-  const shows: "own" | "poster" | "placeholder" = icon.kind === "own" || (icon.kind === "keep" && app?.hasIcon) ? "own" : project.poster ? "poster" : "placeholder";
+  // Without an upload the API uses the game's icon, else its start screen (AndroidService.iconFor).
+  const shows: "own" | "game" | "poster" | "placeholder" = icon.kind === "own" || (icon.kind === "keep" && app?.hasIcon) ? "own" : project.icon ? "game" : project.poster ? "poster" : "placeholder";
   const shownPreview = icon.kind === "own" ? icon.preview : icon.kind === "keep" ? (iconPreview ?? null) : null;
 
   const pick = async (file: File | undefined) => {
@@ -172,20 +174,12 @@ export function IdentityForm({
           {t.icon.label}
         </span>
         <div className="ident__icon" role="group" aria-labelledby="droid-icon-label">
-          <span className="ident__tile" aria-hidden="true">
-            {shows === "own" && shownPreview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={shownPreview} alt="" />
-            ) : shows === "poster" && project.buildId ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={posterUrl(project.buildId)} alt="" />
-            ) : (
-              <AndroidLogo size={28} weight="fill" className={shows === "own" ? "ident__late" : undefined} />
-            )}
-          </span>
+          <IconTile src={shows === "own" ? shownPreview : shows === "game" && project.icon ? gameIconUrl(project.icon) : shows === "poster" && project.buildId ? posterUrl(project.buildId) : null}>
+            <AndroidLogo size={28} weight="fill" className={shows === "own" ? "ident__late" : undefined} />
+          </IconTile>
           <div className="ident__icon-text">
             <p className="field-hint">
-              {shows === "own" ? t.icon.own : shows === "poster" ? t.icon.poster : t.icon.placeholder} {t.icon.rules}
+              {t.icon[shows]} {t.icon.rules}
             </p>
             <div className="ident__icon-actions">
               <FileButton accept="image/png,.png" disabled={busy} onFile={(file) => void pick(file)}>
@@ -193,7 +187,7 @@ export function IdentityForm({
               </FileButton>
               {shows === "own" && (
                 <TextButton look="standalone" disabled={busy} onClick={() => setIcon({ kind: "poster" })}>
-                  {t.icon.usePoster}
+                  {project.icon ? t.icon.useGame : t.icon.usePoster}
                 </TextButton>
               )}
             </div>

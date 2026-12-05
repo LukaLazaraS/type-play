@@ -65,6 +65,7 @@ const OWNED = [
   [/^checks(__[a-z-]+)?$/, "CheckLines"],
   [/^picture(--[a-z-]+|__[a-z-]+)?$/, "Picture"],
   [/^picktile(__[a-z-]+)?$/, "PickTile"],
+  [/^icontile$/, "IconTile"],
 ];
 const ownerOf = (cls) => OWNED.find(([re]) => re.test(cls))?.[1] ?? null;
 

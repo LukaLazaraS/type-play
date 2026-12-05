@@ -12,7 +12,8 @@ import { TextArea } from "@/components/ui/Field";
 import { Strip } from "@/components/ui/Strip";
 import { TextLink } from "@/components/ui/TextLink";
 import { android } from "@/content/android";
-import { inLine, MAX_TEXT, people as together, pictures, questions } from "@/content/app";
+import { gameIcon, inLine, MAX_TEXT, people as together, pictures, questions } from "@/content/app";
+import { picturesAsIcon } from "@/lib/icon";
 import { checkoutHref, HOLD_LINE, pack, paddleOn, planAbove, planFacts } from "@/content/billing";
 import { credits as siteCredits } from "@/content/site";
 import { ApiFailure } from "@/lib/api";
@@ -60,6 +61,10 @@ type Props = {
   /** Pair developing (2026-11-04): someone else owns this game and pays for what is sent here: their name. The cost says
    * whose credits, the out-of-credits answers are theirs to solve (no checkout here), and no strip about your own plan. */
   paidBy?: string | null;
+  /** "Use this picture as the icon" with one picture in the box (lib/icon.ts picturesAsIcon, 2026-12-05): the picture
+   * becomes the game's icon (its uploaded id), with no message and no credits. null: not the owner (pair developing),
+   * who is told only the owner can; left out, such a message goes to the AI like any other. */
+  onIcon?: ((imageId: string) => Promise<void>) | null;
   /** The build going or waiting is someone else's (their name): only they or the owner stop it, so no Stop here. */
   othersBuild?: string | null;
   /** The owner, and the build going or waiting is a member's (their name): Stop asks first, as it ends their work. */
@@ -108,6 +113,7 @@ export function Composer({
   paidBy = null,
   othersBuild = null,
   stopsOthers = null,
+  onIcon,
 }: Props) {
   const going = running || queued; // a build of this game going or waiting: Stop instead of Send (yours, or as the owner)
   const stoppable = going && !othersBuild;
@@ -133,6 +139,8 @@ export function Composer({
   // The API's sentence for a panel (a member's: in the owner's terms, so it is shown as it is).
   const [panelText, setPanelText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The chat line that set the icon: said in the tip line until the box changes.
+  const [iconSet, setIconSet] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   // The pictures in the box (Pictures.tsx): attached with the picture button, pasted, or dropped on the composer.
   const tray = usePictureTray(setError);
@@ -175,6 +183,27 @@ export function Composer({
     const t = text.trim();
     if (!t) {
       box.current?.focus();
+      return;
+    }
+    // "Use this picture as the icon": set it, no AI (the owner's; a member is told it is the owner's).
+    if (onIcon !== undefined && !answering && picturesAsIcon(t)) {
+      setAsk(null);
+      if (!onIcon) return setError(gameIcon.ownerOnly);
+      if (tray.items.length !== 1) return setError(gameIcon.onePicture);
+      setBusy(true);
+      setError(null);
+      try {
+        const [picture] = tray.items;
+        const [imageId] = await tray.ids();
+        await onIcon(imageId);
+        setText("");
+        tray.remove(picture.key); // made into the icon: the picture waiting to be sent goes
+        setIconSet(true);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     // An answer to open questions goes on the AI and effort they were asked on: its price was agreed when the idea was sent.
@@ -313,6 +342,7 @@ export function Composer({
         placeholder={going || exporting ? "Say your next change" : answering ? questions.answerHere : kind === "new" ? "Say what game to make" : "Say what to change"}
         onChange={(e) => {
           setText(e.target.value);
+          setIconSet(false);
           if (error) setError(null);
           if (ask) setAsk(null);
         }}
@@ -393,6 +423,8 @@ export function Composer({
       <p id="say-tip" className="composer__tip" aria-live="polite">
         {drop.over ? (
           pictures.drop
+        ) : iconSet ? (
+          gameIcon.set
         ) : tray.busy ? (
           pictures.uploading(tray.items.filter((p) => p.busy).length)
         ) : exporting ? (

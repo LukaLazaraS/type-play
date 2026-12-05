@@ -395,6 +395,37 @@ export const pictures = {
 } as const;
 
 /**
+ * The game's icon, owner's side (2026-12-05; lib/icon.ts, components/app/IconPart.tsx): the Share menu's Icon part and the
+ * chat line that sets an attached picture as the icon. The AI makes one with every new game; the owner can have it make
+ * another (an icon-only change, charged like one), upload their own, or go back.
+ */
+export const gameIcon = {
+  title: "Icon",
+  where: "On its page, in the gallery and on the phone.",
+  own: "Yours. Changes to the game leave it as it is.",
+  ai: "Made by the AI from your game. Changes keep it.",
+  none: "None yet: the game's picture shows instead. The AI can make one, or upload your own.",
+  making: "The AI is making a new icon. It shows here when it's done.",
+  waiting: "New icon waits until the change that's running is done.",
+  make: "New icon",
+  starting: "Starting…",
+  upload: "Upload",
+  uploading: "Uploading…",
+  remove: "Remove",
+  removing: "Removing…",
+  /** Under the buttons: what New icon costs (the estimate of a small change on Fast), and what Upload takes. */
+  cost: (credits: string | null) => `New icon: ${credits ? `about ${credits}` : "a small change's credits"}. Upload: PNG, JPEG or WebP, up to 8 MB, free.`,
+  alt: "The game's icon",
+  wrongType: "That isn't a PNG, JPEG or WebP picture.",
+  tooBig: "That picture is over 8 MB. Make it smaller and upload it again.",
+  tooSmall: "That picture is too small: at least 256 × 256 pixels.",
+  /** The chat line ("use this picture as the icon"): done, and the two ways it can't go. */
+  set: "Done: that picture is the game's icon now. Remove it any time in Share.",
+  onePicture: "Attach one picture to use it as the icon, then send again.",
+  ownerOnly: "Only the game's owner can change its icon.",
+} as const;
+
+/**
  * The Assets tab (2026-11-04, docs/design/assets.md): every picture, 3D model, sound and font the game's current version
  * uses, with Download and Change it. Change it's sentence names the asset and its handle in the code (the look's key, the
  * sound's name, the file's path) in brackets, so the AI changes that one thing (packages/agent/rules/EDIT.md).

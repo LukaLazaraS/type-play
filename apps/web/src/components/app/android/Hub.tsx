@@ -12,7 +12,8 @@ import { Pulse } from "@/components/ui/Pulse";
 import { android } from "@/content/android";
 import { api } from "@/lib/api";
 import { ago, clock } from "@/lib/format";
-import { posterUrl } from "@/lib/urls";
+import { IconTile } from "@/components/ui/IconTile";
+import { gameIconUrl, posterUrl } from "@/lib/urls";
 import { useNow } from "../useNow";
 import { ACTIVE, BuildList } from "./BuildList";
 import { IdentityForm, type Identity } from "./IdentityForm";
@@ -192,7 +193,8 @@ function IdentityCard({ project, state, iconPreview: initialPreview, onState }: 
     }
   };
 
-  const icon: "own" | "poster" | "placeholder" = app.hasIcon ? "own" : project.poster ? "poster" : "placeholder";
+  // The launcher icon's source as the API picks it (AndroidService.iconFor): the upload, the game's icon, its start screen.
+  const icon: "own" | "game" | "poster" | "placeholder" = app.hasIcon ? "own" : project.icon ? "game" : project.poster ? "poster" : "placeholder";
   return (
     <Card title={t.title} titleId="droid-app" className="droid__app">
       {editing ? (
@@ -200,18 +202,10 @@ function IdentityCard({ project, state, iconPreview: initialPreview, onState }: 
       ) : (
         <>
           <div className="droid__who">
-            <span className="ident__tile" aria-hidden="true">
-              {icon === "own" && shown ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={shown} alt="" />
-              ) : icon === "poster" && project.buildId ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={posterUrl(project.buildId)} alt="" />
-              ) : (
-                // An uploaded icon is on its way from the API: the neutral icon waits a moment before it shows.
-                <AndroidLogo size={28} weight="fill" className={icon === "own" ? "ident__late" : undefined} />
-              )}
-            </span>
+            <IconTile src={icon === "own" ? shown : icon === "game" && project.icon ? gameIconUrl(project.icon) : icon === "poster" && project.buildId ? posterUrl(project.buildId) : null}>
+              {/* An uploaded icon is on its way from the API: the neutral icon waits a moment before it shows. */}
+              <AndroidLogo size={28} weight="fill" className={icon === "own" ? "ident__late" : undefined} />
+            </IconTile>
             <div className="droid__who-text">
               <b className="droid__appname">{app.appName}</b>
               <span className="acct__note">

@@ -172,6 +172,12 @@ export const api = {
     thumb: (id: string) => picture(`/attachments/${encodeURIComponent(id)}/thumb`),
     full: (id: string) => picture(`/attachments/${encodeURIComponent(id)}`),
   },
+  /** The game's icon (2026-12-04; owner only, a member gets 403 owner_only): the owner's own picture (PNG, JPEG or WebP up
+   * to 8 MB, sent as it is; the API cuts it square, 1024 PNG, metadata dropped), and back to the build's. */
+  icon: {
+    set: (projectId: string, file: Blob) => call<ProjectSummary>(`/projects/${id(projectId)}/icon`, { method: "PUT", file }),
+    remove: (projectId: string) => call<ProjectSummary>(`/projects/${id(projectId)}/icon`, { method: "DELETE" }),
+  },
   /** The Assets tab (2026-11-04): a version's list, and each asset's file (Download), picture and thumbnail (owner only). */
   assets: {
     list: (projectId: string, buildId: string) => call<GameAssets>(`/projects/${id(projectId)}/assets/${encodeURIComponent(buildId)}`),

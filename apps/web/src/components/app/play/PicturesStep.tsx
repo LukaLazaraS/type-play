@@ -35,7 +35,9 @@ export function pickedShots(state: PlayState): string[] {
 
 /** Step 4: the icon (at once), then the feature graphic and screenshots made by a capture of the game (about a minute),
  * the screenshots picked in order, each picture downloadable, and all of them with the texts as one .zip. */
-export function PicturesStep({ state, projectId, save, onState }: { state: PlayState; projectId: string; save: Save; onState: (s: PlayState) => void }) {
+/** `gameIcon`: the game has its own icon (made by the AI or uploaded in Share), which the store icon is made from when no
+ * icon was uploaded here: then it is no cut of the start screen. */
+export function PicturesStep({ state, projectId, gameIcon = false, save, onState }: { state: PlayState; projectId: string; gameIcon?: boolean; save: Save; onState: (s: PlayState) => void }) {
   const t = play.pictures;
   const a = state.assets;
   const [busy, setBusy] = useState(false);
@@ -90,7 +92,7 @@ export function PicturesStep({ state, projectId, save, onState }: { state: PlayS
         </h3>
         <p className="field-hint">{t.icon.size}</p>
         {a.icon ? <OnePicture projectId={projectId} picture={a.icon} stamp={`${a.icon.bytes}:${iconStamp}`} what={t.icon.title.toLowerCase()} className="playwiz__icon" round="icon" /> : <p className="playwiz__text">{t.icon.none}</p>}
-        {a.icon && !state.app.hasIcon && <Callout>{t.icon.cut}</Callout>}
+        {a.icon && !state.app.hasIcon && !gameIcon && <Callout>{t.icon.cut}</Callout>}
         <IconUpload projectId={projectId} own={state.app.hasIcon} onState={onState} onSaved={() => setIconStamp((n) => n + 1)} />
       </section>
 

@@ -14,6 +14,7 @@ import { site } from "@/content/site";
 import { api } from "@/lib/api";
 import { playsWord } from "@/lib/format";
 import { withAddresses } from "@/components/ui/Address";
+import { IconPart } from "./IconPart";
 
 const noop = () => () => {};
 /** The page's own address (http://localhost:3000 in dev, https://typeplay.app live). */
@@ -171,7 +172,8 @@ function Description({ project, onChange }: { project: Project; onChange: (p: Pr
 /**
  * Share: a switch that makes the game public at /play/<id>, and its link to copy or send; then, while it is
  * shared, a second switch that also shows it in the public gallery (/explore), which lets search engines list its page
- * too (2026-11-20), and how often it was played; and the game's description, which its page shows (Description).
+ * too (2026-11-20), and how often it was played; the game's icon (IconPart, 2026-12-05: where an owner looks for what the
+ * public sees of the game, beside its description); and the game's description, which its page shows (Description).
  * Private by default; turning sharing off makes the page disappear (404) at once and takes it out of the gallery.
  */
 export function ShareMenu({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
@@ -307,6 +309,7 @@ export function ShareMenu({ project, onChange }: { project: Project; onChange: (
       ) : (
         <p className="share__note">Turn it on to get a link for friends. Turn it off any time and the link stops working.</p>
       )}
+      <IconPart project={project} onChange={onChange} />
       <Description project={project} onChange={onChange} />
       {error && <ErrorLine>{error}</ErrorLine>}
     </Popover>

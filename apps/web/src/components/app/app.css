@@ -4627,12 +4627,12 @@ body:has(main.play-gone) > .ground-band {
   align-items: flex-start;
   gap: 14px;
 }
-.ident__tile {
+.icontile {
   display: grid;
   flex: none;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: var(--tile, 64px);
+  height: var(--tile, 64px);
   overflow: hidden;
   border-radius: var(--r-icon);
   background: var(--ink-2);
@@ -4641,7 +4641,7 @@ body:has(main.play-gone) > .ground-band {
   outline: 1px solid rgba(23, 13, 51, 0.12);
   outline-offset: -1px;
 }
-.ident__tile img {
+.icontile img {
   display: block;
   width: 100%;
   height: 100%;
@@ -4664,7 +4664,7 @@ body:has(main.play-gone) > .ground-band {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ident__tile img {
+  .icontile img {
     animation: none;
   }
 }
@@ -6037,6 +6037,26 @@ body:has(main.explore) > .ground-band {
   line-height: 1.45;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+/* The Share menu's Icon part (2026-12-05, IconPart.tsx): the icon as a 72px tile beside whose it is, then New icon, Upload
+   and Remove, then what New icon costs. At 200% text the line goes under the tile (a tile beside a 3-word column reads
+   worse than one above it). */
+.share__icon {
+  container-type: inline-size;
+}
+.share__iconrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.share__iconrow .share__note {
+  flex: 1 1 0;
+  min-width: min(100%, 9em);
+}
+@container (max-width: 12.5em) {
+  .share__iconrow {
+    flex-wrap: wrap;
+  }
 }
 /* 12px: the box's focus ring (3px out, 3px wide) keeps clear of Save. */
 .share__edit {
