@@ -246,7 +246,11 @@ function AgentMessage({
   }
   const failed = m.status === "failed" || m.status === "refused";
   // A build that left the line without starting (stopped, waited too long, not allowed at its turn) never ran.
-  const cost = failed
+  // A run stopped at its credit limit is the one failure that is charged (runs.service.ts fail(): status failed, credits
+  // > 0): its line says what it cost, never "not charged".
+  const cost = failed && (m.credits ?? 0) > 0
+    ? ["Stopped at your limit", creditsWord(m.credits ?? 0)]
+    : failed
     ? [m.status === "refused" ? "Not made, not charged" : m.startedAt ? "Didn't work, not charged" : "Didn't start, not charged"]
     : [creditsWord(m.credits ?? 0), m.versionN ? `version ${m.versionN}` : null];
   // The build time (HQ 11-04, a trial; to take it out, drop `ran` here and from the line): from the run's start to its
