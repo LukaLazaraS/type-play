@@ -58,6 +58,8 @@ export const config = {
   spend: {
     stateFile: resolve(env.SPEND_STATE_FILE || join(env.DATA_DIR || join(ROOT, "data"), "api-spend.json")),
     alertUsd: num(env.API_SPEND_ALERT_USD, 300),
+    /** The org's monthly cap itself (Anthropic's, set in its Console): shown beside the warning line in the daily report. */
+    capUsd: num(env.API_SPEND_CAP_USD, 500),
     hqAlertUrl: env.HQ_ALERT_URL || "",
   },
   /** Set on the live server: game agent runs, Godot exports and git in game folders go to the runner

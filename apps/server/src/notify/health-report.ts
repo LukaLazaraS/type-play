@@ -1,12 +1,13 @@
 // The daily health report to HQ (Luka, 2026-12-04: "tell HQ when something is off, before players do"): one Telegram
 // message at 09:00 Tbilisi through notify/hq-alert.ts (the hq-heartbeat container's alert path), sent by the API on the
-// server itself, so it comes when HQ's PC is off. The last 24 hours: builds done and failed (failures by reason), builds our
-// server killed and their retries, the longest wait in line and the builds that waited too long, the API's starts, the
+// server itself, so it comes when HQ's PC is off. An API that was down at 09:00 sends it when it starts again (the last
+// sent day in <DATA_DIR>/health-report-sent), and hq-heartbeat tells HQ at 09:20 when none came (heartbeat.mjs). The last 24 hours: builds done and failed (failures by reason), builds our
+// server killed, their retries and the AI those cost us, the longest wait in line and the builds that waited too long, the API's starts, the
 // host's numbers (kernel OOM kills, the runner's OOM count, container restarts, API 5xx, disk and memory, from
 // <DATA_DIR>/host-health.json, written every 15 minutes by deploy/api/health/host-health.sh), the month's Anthropic spend
-// against API_SPEND_ALERT_USD, sign-ups and new gallery reports. Short: "all OK" and the numbers, or what is off first.
+// against API_SPEND_ALERT_USD and the org's cap (API_SPEND_CAP_USD), sign-ups and new gallery reports. Short: "all OK" and the numbers, or what is off first.
 // `admin health [--days N]` prints the same on demand. apps/server/README.md "The daily health report".
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from "@nestjs/common";
 import { endOf } from "../beta/admin-stats.js";
@@ -31,10 +32,12 @@ export interface HostHealth {
 export interface Health {
   hours: number;
   builds: { done: number; failed: Record<string, number>; stopped: number };
-  killed: { retried: number; retriedBuilt: number; busy: number };
+  /** retryUsd: the AI every attempt of the retried builds used; absorbedUsd: what of it we paid (the killed attempts, and
+   * all of a build that ended "too busy"), never charged to the player. */
+  killed: { retried: number; retriedBuilt: number; busy: number; retryUsd: number; absorbedUsd: number };
   queue: { longestWaitMin: number | null; waitedTooLong: number };
   apiStarts: number;
-  spend: { monthUsd: number; alertUsd: number };
+  spend: { monthUsd: number; alertUsd: number; capUsd: number };
   signups: number;
   reports: number;
   host: HostHealth | null;
@@ -45,13 +48,32 @@ export interface Health {
 /** Where the API notes each of its starts (the report counts restarts from it). */
 const startsFile = () => join(config.dataDir, "api-starts.log");
 export const hostFile = () => join(config.dataDir, "host-health.json");
+/** The Tbilisi day (YYYY-MM-DD) of the last report HQ took. */
+export const sentFile = () => join(config.dataDir, "health-report-sent");
+
+/** The Tbilisi day (UTC+4 all year) of `now`, YYYY-MM-DD. */
+export const tbilisiDay = (now = new Date()) => new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
+
+/** A start after today's report time with today's report not sent (the API was down or restarting at 09:00): send now. */
+export function dueOnBoot(now: Date, sentDay: string | null, hour = config.healthReport.hour): boolean {
+  const day = tbilisiDay(now);
+  const at = Date.parse(`${day}T00:00:00Z`) + (hour - 4) * 3_600_000;
+  return now.getTime() >= at && sentDay !== day;
+}
+
+/** The longest wait in line, in minutes, of builds on their first attempt only: a retry's `startedAt` is its own start,
+ * so its "wait" would hold the whole killed attempt (the line alert counts a retry's wait from `queuedAt` instead). */
+export function longestWaitMin(msgs: { attempt: number; createdAt: Date; startedAt: Date | null }[]): number | null {
+  const waits = msgs.filter((m) => m.startedAt && m.attempt === 1).map((m) => (m.startedAt!.getTime() - m.createdAt.getTime()) / 60_000);
+  return waits.length ? Math.max(...waits) : null;
+}
 
 /** The report's numbers for the `hours` before `now`. */
 export async function collectHealth(prisma: PrismaClient, hours = 24, now = new Date()): Promise<Health> {
   const since = new Date(now.getTime() - hours * 3_600_000);
   const msgs = await prisma.message.findMany({
     where: { role: "agent", model: { not: null }, OR: [{ finishedAt: { gte: since } }, { createdAt: { gte: since } }] },
-    select: { status: true, versionN: true, questions: true, biggerModel: true, text: true, attempt: true, createdAt: true, startedAt: true },
+    select: { status: true, versionN: true, questions: true, biggerModel: true, text: true, attempt: true, createdAt: true, startedAt: true, costUsd: true, runSpec: true },
   });
   const failed: Record<string, number> = {};
   let done = 0, stopped = 0, waitedTooLong = 0, busy = 0;
@@ -63,7 +85,15 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
     else if (e !== "busy") failed[e] = (failed[e] ?? 0) + 1;
     if (e === "server_busy") busy++;
   }
-  const waits = msgs.filter((m) => m.startedAt).map((m) => (m.startedAt!.getTime() - m.createdAt.getTime()) / 60_000);
+  // The retries' AI (Luka, 2026-12-05: "make sure nothing loops and use all of tokens"): every attempt of a retried build,
+  // and what of it we paid: the killed attempts (runSpec.absorbedUsd, runs.service `retry`) or a "too busy" end's all.
+  let retryUsd = 0, absorbedUsd = 0;
+  for (const m of msgs) {
+    const busyEnd = endOf(m) === "server_busy";
+    if (m.attempt > 1) retryUsd += Number(m.costUsd ?? 0);
+    if (busyEnd) absorbedUsd += Number(m.costUsd ?? 0);
+    else if (m.attempt > 1) absorbedUsd += Number((m.runSpec as { absorbedUsd?: number } | null)?.absorbedUsd ?? 0);
+  }
   let host: HostHealth | null = null;
   try {
     host = JSON.parse(readFileSync(hostFile(), "utf8")) as HostHealth;
@@ -79,10 +109,10 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
   return {
     hours,
     builds: { done, failed, stopped },
-    killed: { retried: msgs.filter((m) => m.attempt > 1).length, retriedBuilt: msgs.filter((m) => m.attempt > 1 && endOf(m) === "built").length, busy },
-    queue: { longestWaitMin: waits.length ? Math.max(...waits) : null, waitedTooLong },
+    killed: { retried: msgs.filter((m) => m.attempt > 1).length, retriedBuilt: msgs.filter((m) => m.attempt > 1 && endOf(m) === "built").length, busy, retryUsd, absorbedUsd },
+    queue: { longestWaitMin: longestWaitMin(msgs), waitedTooLong },
     apiStarts,
-    spend: { monthUsd: await monthSpendOf(prisma, now), alertUsd: config.spend.alertUsd },
+    spend: { monthUsd: await monthSpendOf(prisma, now), alertUsd: config.spend.alertUsd, capUsd: config.spend.capUsd },
     signups: await prisma.user.count({ where: { createdAt: { gte: since } } }),
     reports: await prisma.gameReport.count({ where: { createdAt: { gte: since } } }),
     host,
@@ -96,7 +126,7 @@ export function formatHealth(h: Health, now = new Date()): string {
   const failedN = Object.values(h.builds.failed).reduce((a, b) => a + b, 0);
   const restarts = Object.entries(h.host?.containerRestarts ?? {}).filter(([, n]) => n > 0);
   if (h.host?.kernelOomKills24h) off.push(`${h.host.kernelOomKills24h} kernel OOM kill(s)`);
-  if (h.killed.busy) off.push(`${h.killed.busy} build(s) failed "too busy" (killed twice)`);
+  if (h.killed.busy) off.push(`${h.killed.busy} build(s) failed "too busy" (killed 3 times, or with retries off)`);
   if (h.killed.retried) off.push(`${h.killed.retried} build(s) killed by our server and retried`);
   if (h.queue.waitedTooLong) off.push(`${h.queue.waitedTooLong} build(s) waited too long and left the line`);
   if ((h.queue.longestWaitMin ?? 0) > 10) off.push(`a build waited ${Math.round(h.queue.longestWaitMin!)} min in line`);
@@ -114,10 +144,10 @@ export function formatHealth(h: Health, now = new Date()): string {
   const reasons = Object.entries(h.builds.failed).map(([k, n]) => `${k} ${n}`).join(", ");
   return [
     `TypePlay daily report, last ${h.hours} h (${tbilisi} Tbilisi): ${off.length ? `needs a look: ${off.join("; ")}.` : "all OK."}`,
-    `Builds: ${h.builds.done} done, ${failedN} failed${reasons ? ` (${reasons})` : ""}, ${h.builds.stopped} stopped. Killed by our server: ${h.killed.retried} (retried and built ${h.killed.retriedBuilt}, "too busy" ${h.killed.busy}).`,
+    `Builds: ${h.builds.done} done, ${failedN} failed${reasons ? ` (${reasons})` : ""}, ${h.builds.stopped} stopped. Killed by our server: ${h.killed.retried} (retried and built ${h.killed.retriedBuilt}, "too busy" ${h.killed.busy}); retries' AI $${h.killed.retryUsd.toFixed(2)} (we paid $${h.killed.absorbedUsd.toFixed(2)}).`,
     `Line: longest wait ${h.queue.longestWaitMin == null ? "-" : `${Math.round(h.queue.longestWaitMin)} min`}, waited too long ${h.queue.waitedTooLong}.`,
     `Server: kernel OOM kills ${h.host?.kernelOomKills24h ?? "?"}, runner OOM count ${h.host?.runnerOomKills ?? "?"}, API 5xx ${h.host?.api5xx24h ?? "?"}, API starts ${h.apiStarts}, container restarts ${restarts.length ? restarts.map(([n, c]) => `${n} ${c}`).join(", ") : 0}, disk ${pct(h.host?.diskUsedPct)}, memory ${pct(h.host?.memUsedPct)}.`,
-    `Spend this month: $${h.spend.monthUsd.toFixed(2)} of the $${h.spend.alertUsd} warning line. Sign-ups ${h.signups}. New gallery reports ${h.reports}.`,
+    `Spend this month: $${h.spend.monthUsd.toFixed(2)} of the $${h.spend.alertUsd} warning line ($${h.spend.capUsd} cap). Sign-ups ${h.signups}. New gallery reports ${h.reports}.`,
   ].join("\n");
 }
 
@@ -145,7 +175,19 @@ export class HealthReport implements OnApplicationBootstrap, OnApplicationShutdo
       this.log.warn(`could not note this start: ${(e as Error).message}`);
     }
     // Only where HQ can be told (the live server); off with HEALTH_REPORT=0.
-    if (config.healthReport.on && config.spend.hqAlertUrl) this.schedule();
+    if (config.healthReport.on && config.spend.hqAlertUrl) {
+      let sent: string | null = null;
+      try {
+        sent = readFileSync(sentFile(), "utf8").trim();
+      } catch {
+        /* never sent */
+      }
+      if (dueOnBoot(new Date(), sent)) {
+        this.log.warn(`today's health report was not sent (last: ${sent ?? "never"}): sending it now`);
+        void this.send();
+      }
+      this.schedule();
+    }
   }
 
   onApplicationShutdown() {
@@ -161,7 +203,8 @@ export class HealthReport implements OnApplicationBootstrap, OnApplicationShutdo
 
   async send() {
     try {
-      await this.hq.send(formatHealth(await collectHealth(this.prisma)));
+      const now = new Date();
+      if (await this.hq.send(formatHealth(await collectHealth(this.prisma, 24, now), now))) writeFileSync(sentFile(), `${tbilisiDay(now)}\n`);
     } catch (e) {
       this.log.error(`health report: ${(e as Error).message}`);
     }

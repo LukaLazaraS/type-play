@@ -43,7 +43,7 @@ export function endOf(m: { status: string | null; versionN: number | null; quest
   if (m.text === FAILED_TEXT.timedOut) return "timeout";
   if (m.text === FAILED_TEXT.interrupted || m.text === TAKEN_TEXT) return "interrupted";
   if (m.text === FAILED_TEXT.dirty) return "dirty";
-  // Our server killed it twice (2026-12-04, runs.service `retry`): "too busy", nothing charged.
+  // Our server killed every attempt, or killed it with retries off (runs.service `retry`): "too busy", nothing charged.
   if (m.text === FAILED_TEXT.busy || m.text === FAILED_TEXT.busyNew) return "server_busy";
   if (m.text === EXPIRED_TEXT) return "waited";
   // The queue's "didn't start" texts, and its fallback for a refusal it has no text for (`<reason> Nothing was charged.`).
@@ -169,7 +169,8 @@ export async function statsAdmin(prisma: PrismaClient, ledger: LedgerService, ar
     const ends: Record<string, number> = {};
     for (const a of list) ends[endOf(a)] = (ends[endOf(a)] ?? 0) + 1;
     const ran = list.map((a) => min(a.startedAt, a.finishedAt)).filter((x): x is number => x != null);
-    const waited = list.map((a) => min(a.createdAt, a.startedAt)).filter((x): x is number => x != null);
+    // First attempts only: a retry's startedAt is its own start, so its "wait" would hold the killed attempt.
+    const waited = list.filter((a) => a.attempt === 1).map((a) => min(a.createdAt, a.startedAt)).filter((x): x is number => x != null);
     const spent = list.reduce((s, a) => s + Math.max(Number(a.costUsd ?? 0), Number(a.meteredUsd ?? 0)), 0);
     const credits = list.reduce((s, a) => s + Number(a.credits ?? 0), 0);
     const built = list.filter((a) => endOf(a) === "built");
@@ -185,7 +186,7 @@ export async function statsAdmin(prisma: PrismaClient, ledger: LedgerService, ar
   }
 
   // 3b. The build queue (2026-12-04, apps/server/README.md "The build queue"): how long builds waited, how many waited past
-  // QUEUE_WAIT_MIN and left the line ("waited too long"), and the builds our server killed (retried once, or "too busy").
+  // QUEUE_WAIT_MIN and left the line ("waited too long"), and the builds our server killed (retried up to twice, or "too busy").
   // Every agent answer, TypePlay's own included: they wait in the same line.
   {
     const all = messages.filter((m) => m.role === "agent" && m.model);
