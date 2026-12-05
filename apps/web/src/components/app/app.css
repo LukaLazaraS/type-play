@@ -6041,7 +6041,13 @@ body:has(main.explore) > .ground-band {
 /* The Share menu's Icon part (2026-12-05, IconPart.tsx): the icon as a 72px tile beside whose it is, then New icon, Upload
    and Remove, then what New icon costs. At 200% text the line goes under the tile (a tile beside a 3-word column reads
    worse than one above it). */
+/* Its own part under a Field line, like the description's (.share__line, which a walk-through finds as the description). */
 .share__icon {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--field);
   container-type: inline-size;
 }
 .share__iconrow {

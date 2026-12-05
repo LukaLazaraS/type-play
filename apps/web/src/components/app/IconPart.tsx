@@ -73,7 +73,7 @@ export function IconPart({ project, onChange }: { project: Project; onChange: (p
 
   const note = making ? t.making : project.ownIcon ? t.own : project.icon ? t.ai : src ? t.none : t.nothing;
   return (
-    <div className="share__line share__icon" aria-busy={busy !== null || undefined}>
+    <div className="share__icon" aria-busy={busy !== null || undefined}>
       <div className="share__head">
         <div>
           <b id={`${id}-title`}>{t.title}</b>
