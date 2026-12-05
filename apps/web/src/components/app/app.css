@@ -1983,6 +1983,11 @@ body:has(.ws) .ground-band {
 .gamecard[data-crop] .gamecard__pic img {
   object-fit: cover;
 }
+/* A wide one is cut a little left of its middle: a side-scroller's hero runs in the left third (Rooftop Ninja's cat was cut
+   off at 50%), and a hero in the middle (Sky Hopper) still fits the window, which is 42% of a 16:9 picture's width. */
+.gamecard[data-crop][data-orientation="landscape"] .gamecard__pic img {
+  object-position: 27% 50%;
+}
 .gamecard__title {
   display: flex;
   align-items: center;

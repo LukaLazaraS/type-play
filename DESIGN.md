@@ -378,12 +378,14 @@ The platform dock: an 880px ink bar at 34px radius, 14px 18px 14px 28px padding,
 
 Built beside the current look until Luka picks (`lib/look.ts`: `NEXT_PUBLIC_GAME_ICONS=1`, or `?look=icons` /
 `?look=classic`). The gallery card's picture is the build's picture of play (`play.png`), not its start screen, and it
-covers the 3:4 card whatever the game's shape: a wide game is cut to its middle, where play is (shown whole it sat small in
-a dark band, Luka's 12-04 screenshot; a blurred fill keeps it small too). Without a picture of play the card shows the start
-screen as before. Under it, the game's app icon (36px, 28px on a card under 150px, corners at 22.5% like a phone's, a
+covers the 3:4 card whatever the game's shape: a wide game is cut a little left of its middle (`object-position: 27%`: a
+side-scroller's hero runs in the left third, cut off at 50% on Rooftop Ninja, and a centred hero such as Sky Hopper's still
+fits), never shown whole (it sat small in a dark band, Luka's 12-04 screenshot; a blurred fill keeps it small too). Without a picture of play the card shows the start
+screen as before. Under it, the game's app icon (36px, 30px on a phone, 28px on a card under 150px, corners at 22.5% like a phone's, a
 hairline so a light icon keeps its edge on paper; `components/ui/GameIconImage.tsx`, which takes no room if it fails) sits
 beside the name (Onest 700, still cut at two lines). The home page's tiles show the game's icon instead of the square cut of
-a screenshot (`Game.appIcon`), and the share page puts a 56px icon beside the game's name.
+a screenshot (`Game.appIcon`), and the share page puts a 48px icon beside the game's name (28px on a phone, so the game's
+frame stays on the first screen).
 
 ### Listing (`.strip`, `.listing`)
 A game as a store listing in a horizontal snap strip (18px gaps, a thin hot-orange scrollbar): a paper card 420px wide (82vw on phones) at 28px radius, a 1128:556 screenshot, then the name 700/17px with figures right-aligned, and the prompt as a quoted `<q>` in 15px muted. It is a button; press scales to 0.98.
