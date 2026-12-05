@@ -14,6 +14,8 @@ export const ICON_SIZE = 1024;
 export const ICON_MAX_BYTES = 2 << 20;
 /** Largest picture an owner may upload (before it is made 1024x1024). */
 export const UPLOAD_MAX_BYTES = 8 << 20;
+/** The owner's icon as kept: at most 1 MB, so the Android and Play icons can use it (AndroidService.iconFor). */
+export const OWNER_ICON_MAX_BYTES = 1 << 20;
 /** An owner icon's path on the games origin. */
 export const OWNER_ICON_PATH = /^builds\/icons\/[a-z0-9]{4,40}-[0-9a-f]{12}\.png$/;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -72,12 +74,20 @@ export async function cleanOwnerIcon(raw: unknown): Promise<Buffer> {
   if (!["png", "jpeg", "webp"].includes(meta.format ?? "")) throw badRequest("Use a PNG, JPEG or WebP picture.");
   if ((meta.width ?? 0) < 256 || (meta.height ?? 0) < 256) throw badRequest("That picture is too small: at least 256 × 256 pixels.");
   try {
-    return await sharp(buf, { limitInputPixels: 64_000_000 })
+    const square = sharp(buf, { limitInputPixels: 64_000_000 })
       .rotate()
-      .resize(ICON_SIZE, ICON_SIZE, { fit: "cover", position: sharp.strategy.attention })
-      .png({ compressionLevel: 9 })
-      .toBuffer();
+      .resize(ICON_SIZE, ICON_SIZE, { fit: "cover", position: sharp.strategy.attention });
+    const full = await square.clone().png({ compressionLevel: 9 }).toBuffer();
+    if (full.length <= OWNER_ICON_MAX_BYTES) return full;
+    // A photo's 1024 PNG is often over 1 MB (two of three test photos: 1.27 and 1.45 MB), which the Android and Play icons
+    // skip (AndroidService.iconFor takes a game icon of at most 1 MB) and every gallery card would load: 256 colours,
+    // dithered, which a phone's icon sizes never show.
+    for (const quality of [100, 80, 60]) {
+      const small = await square.clone().png({ compressionLevel: 9, palette: true, quality, dither: 1, effort: 10 }).toBuffer();
+      if (small.length <= OWNER_ICON_MAX_BYTES) return small;
+    }
   } catch {
     throw badRequest("That isn't a picture we can read: use a PNG, JPEG or WebP.");
   }
+  throw badRequest("That picture has too much fine detail to make an icon of: try a simpler one.");
 }
