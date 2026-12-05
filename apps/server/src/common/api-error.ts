@@ -54,8 +54,12 @@ export class ApiErrorFilter implements ExceptionFilter {
       // plainly with its status. Until 10-20 these were a 500 and an error with its stack in the log, for anyone.
       status = e.status;
       // A picture over the upload limit (POST /attachments) gets the picture's own sentence.
-      const upload = host.switchToHttp().getRequest<{ url?: string }>().url?.split("?")[0] === "/attachments";
-      body = { error: "bad_request", message: status === 413 ? (upload ? PICTURE_PROBLEM.tooBig : "That request is too big.") : "That request wasn't valid." };
+      const path = host.switchToHttp().getRequest<{ url?: string }>().url?.split("?")[0] ?? "";
+      const upload = path === "/attachments";
+      // The owner's game icon (PUT /projects/:id/icon) says its own limit, sent as bytes or as JSON.
+      const icon = /^\/projects\/[^/]+\/icon$/.test(path);
+      const tooBig = upload ? PICTURE_PROBLEM.tooBig : icon ? "That picture is too big: 8 MB at most." : "That request is too big.";
+      body = { error: "bad_request", message: status === 413 ? tooBig : "That request wasn't valid." };
     } else {
       this.log.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
     }

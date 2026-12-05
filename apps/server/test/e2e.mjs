@@ -1945,9 +1945,9 @@ async function iconChecks(db) {
   ok(end1.message.credits === creditsForUsd(0.14) && Math.abs(row1.cost - 0.18) < 1e-9, `its cost is inside the build's charge: $0.10 + $0.04 = ${creditsForUsd(0.14)} credits, $0.18 in our accounting`);
   ok((await db.query(`SELECT icon, shot FROM "Version" WHERE "projectId" = $1 AND n = 1`, [id])).rows[0].icon === true, "Version.icon says so");
 
+  // One build fewer than at first (the whole e2e runs long): "a change keeps the icon" is checked on the change after the
+  // owner's upload below, which also shows the owner's icon wins over the build's.
   const before = blob();
-  const end2 = await change("Add coins");
-  ok(end2.type === "done" && blob() === before && end2.project.icon === `builds/${end2.project.buildId}/icon.png`, "a change keeps the icon (the same picture, published with the new build)");
   const end3 = await change("Make a new icon NEWICON");
   ok(end3.type === "done" && blob() !== before && end3.project.icon === `builds/${end3.project.buildId}/icon.png`, "asked for a new one: a new picture in the change's commit");
 
@@ -1967,26 +1967,41 @@ async function iconChecks(db) {
   const ownMeta = await sharp(ownFile).metadata();
   ok(ownMeta.format === "png" && ownMeta.width === 1024 && ownMeta.height === 1024 && !ownMeta.exif && !ownMeta.xmp && !ownMeta.icc, "…a 1024x1024 PNG, every metadata block gone");
   ok((await api(null, "GET", `/public/games/${id}`)).body.icon === ownPath, "…and it is what the share page shows");
-  const end4 = await change("Add a boss NEWICON");
+  const kept = blob();
+  const end4 = await change("Add a boss");
+  ok(end4.type === "done" && blob() === kept && existsSync(join(BUILDS, end4.project.buildId, "icon.png")), "a change keeps the icon (the same picture, published with the new build)");
   ok(end4.project.icon === ownPath && end4.project.ownIcon === true, "builds never touch the owner's icon");
   for (const [body, what, words] of [
     [{ png: Buffer.from("not a picture at all").toString("base64") }, "not a picture", /picture we can read/],
     [{ png: (await sharp({ create: { width: 100, height: 100, channels: 3, background: "#fff" } }).png().toBuffer()).toString("base64") }, "too small", /too small/],
-    [{ png: "A".repeat(11_300_000) }, "over 8 MB", /too big/],
     [{}, "no picture", /PNG, JPEG or WebP/],
   ]) {
     const r = await api(L, "PUT", `/projects/${id}/icon`, body);
     ok(r.status === 400 && r.body?.error === "bad_request" && words.test(r.body.message), `the owner's icon, ${what}: 400 "${r.body?.message}"`);
   }
+  const overJson = await api(L, "PUT", `/projects/${id}/icon`, { png: "A".repeat(2_100_000) });
+  ok(overJson.status === 413 && /too big: 8 MB/.test(overJson.body?.message ?? ""), `the owner's icon, over the JSON limit as base64: ${overJson.status} "${overJson.body?.message}"`);
+  // As the picture's own bytes (a phone photo is several MB, over the JSON limit as base64): read, and its own limits.
+  const putBytes = async (bytes, type) => {
+    const res = await fetchAgain(`${API}/projects/${id}/icon`, { method: "PUT", headers: { Authorization: `Bearer ${L}`, "Content-Type": type }, body: bytes });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  };
+  const photo = await sharp({ create: { width: 2400, height: 1800, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 60 } } }).jpeg({ quality: 95 }).toBuffer();
+  const asBytes = await putBytes(photo, "image/jpeg");
+  ok(asBytes.status === 200 && /^builds\/icons\/[a-z0-9]+-[0-9a-f]{12}\.png$/.test(asBytes.body?.icon ?? ""), `the owner's icon as its bytes, a ${(photo.length / 1048576).toFixed(1)} MB photo: ${asBytes.status}, made the icon`);
+  const huge = await putBytes(Buffer.alloc(9 << 20, 1), "image/png");
+  ok(huge.status === 400 && /too big: 8 MB/.test(huge.body?.message ?? ""), `the owner's icon as its bytes, 9 MB: 400 "${huge.body?.message}"`);
+  const past = await putBytes(Buffer.alloc(11 << 20, 1), "application/octet-stream");
+  ok(past.status === 413 && /too big: 8 MB/.test(past.body?.message ?? ""), `the owner's icon as its bytes, past the upload limit: ${past.status} "${past.body?.message}"`);
   const back = await api(L, "DELETE", `/projects/${id}/icon`);
-  ok(back.status === 200 && back.body.ownIcon === false && back.body.icon === `builds/${end4.project.buildId}/icon.png` && !existsSync(join(BUILDS, ownPath.slice("builds/".length))), "back to the build's icon: the owner's file taken down");
+  ok(back.status === 200 && back.body.ownIcon === false && back.body.icon === `builds/${end4.project.buildId}/icon.png` && !existsSync(join(BUILDS, ownPath.slice("builds/".length))) && !(asBytes.body?.icon && existsSync(join(BUILDS, asBytes.body.icon.slice("builds/".length)))), "back to the build's icon: the owner's files taken down");
   const other = `dev:e2e-${stamp}-icon2@test.local`;
   await api(other, "GET", "/me");
   ok((await api(other, "PUT", `/projects/${id}/icon`, { png: jpeg.toString("base64") })).status === 404, "someone else's game: 404");
 
   const end5 = await change("Add a second level NOICON");
   ok(end5.type === "done" && end5.project.icon === null, "a build without an icon: none (the site shows its picture as before)");
-  const restored = await api(L, "POST", `/projects/${id}/restore`, { n: 3 });
+  const restored = await api(L, "POST", `/projects/${id}/restore`, { n: 2 });
   ok(restored.status === 200 && restored.body.icon === `builds/${end3.project.buildId}/icon.png`, "a restore plays the old build, icon and all");
   s.close();
 }

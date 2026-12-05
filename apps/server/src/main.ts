@@ -36,7 +36,11 @@ app.disable("x-powered-by");
 // application/json.
 // A picture upload (POST /attachments, 2026-11-04) is its bytes as they are, whatever its Content-Type says (the API reads
 // what the bytes are: attachments/images.ts), up to 10 MB; a bigger one is 413 with the picture's own sentence.
-const isUpload = (req: IncomingMessage) => req.method === "POST" && req.url?.split("?")[0] === "/attachments";
+// The owner's game icon (PUT /projects/:id/icon, 2026-12-04) is a picture upload too when it isn't sent as JSON: a phone
+// photo is several MB, over the JSON limit as base64 (games/icon.ts cleanOwnerIcon reads both).
+const isIconUpload = (req: IncomingMessage) =>
+  req.method === "PUT" && /^\/projects\/[^/]+\/icon$/.test(req.url?.split("?")[0] ?? "") && !/json/i.test(req.headers["content-type"] ?? "");
+const isUpload = (req: IncomingMessage) => (req.method === "POST" && req.url?.split("?")[0] === "/attachments") || isIconUpload(req);
 app.useBodyParser("json", {
   limit: "1500kb",
   type: (req: IncomingMessage) => !isUpload(req) && (req.url === "/webhooks/paddle" || /^application\/([a-z0-9.+-]+\+)?json\b/i.test(req.headers["content-type"] ?? "")),

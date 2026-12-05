@@ -47,15 +47,22 @@ export const iconPath = (ownerIcon: string | null | undefined, v: { buildId: str
   ownerIcon ?? (v?.icon ? `builds/${v.buildId}/icon.png` : null);
 
 /**
- * The owner's upload (PUT /projects/:id/icon { png }: base64, a data: URL allowed): a PNG, JPEG or WebP of at least 256 px
+ * The owner's upload (PUT /projects/:id/icon: the picture's bytes as they are, or JSON { png } in base64, a data: URL
+ * allowed, which the 1.5 MB JSON limit keeps to small pictures): a PNG, JPEG or WebP of at least 256 px
  * and at most 8 MB, made a 1024x1024 PNG: turned upright, the square with the most going on kept (sharp's attention crop),
  * every metadata block dropped (sharp writes none unless asked). Throws 400 with a sentence for the Share menu.
  */
 export async function cleanOwnerIcon(raw: unknown): Promise<Buffer> {
-  if (typeof raw !== "string" || !raw) throw badRequest("Send the picture as a PNG, JPEG or WebP.");
-  const b64 = raw.replace(/^data:image\/[a-z+.-]+;base64,/i, "");
-  if (b64.length > Math.ceil(UPLOAD_MAX_BYTES / 3) * 4 + 4) throw badRequest("That picture is too big: 8 MB at most.");
-  const buf = Buffer.from(b64, "base64");
+  let buf: Buffer;
+  if (Buffer.isBuffer(raw) && raw.length) {
+    if (raw.length > UPLOAD_MAX_BYTES) throw badRequest("That picture is too big: 8 MB at most.");
+    buf = raw;
+  } else {
+    if (typeof raw !== "string" || !raw) throw badRequest("Send the picture as a PNG, JPEG or WebP.");
+    const b64 = raw.replace(/^data:image\/[a-z+.-]+;base64,/i, "");
+    if (b64.length > Math.ceil(UPLOAD_MAX_BYTES / 3) * 4 + 4) throw badRequest("That picture is too big: 8 MB at most.");
+    buf = Buffer.from(b64, "base64");
+  }
   let meta: Metadata;
   try {
     meta = await sharp(buf, { limitInputPixels: 64_000_000 }).metadata();

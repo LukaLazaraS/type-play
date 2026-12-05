@@ -358,7 +358,9 @@ every game ... when someone builds a game ... changeable"). The method was picke
   picture of play (`export/screenshot-play.png`) goes beside it as `builds/<buildId>/play.png` (`Version.shot`), the
   gallery card's picture in the icons look. A restore copies both flags from the old version (it plays the old build).
 - **The owner's own** (owner only; a member: 403 `owner_only`, "Only the game's owner can change its icon."):
-  `PUT /projects/:id/icon { png }` (base64 or a data: URL; PNG, JPEG or WebP, ≥ 256 px, ≤ 8 MB): turned upright, cut to the
+  `PUT /projects/:id/icon` with the picture's bytes as the body (any Content-Type but JSON; `main.ts` reads it raw like
+  `/attachments`, up to its 10 MB) or JSON `{ png }` (base64 or a data: URL, which the 1.5 MB JSON limit keeps to ~1.1 MB
+  pictures; over it, 413 "That picture is too big: 8 MB at most."); PNG, JPEG or WebP, ≥ 256 px, ≤ 8 MB: turned upright, cut to the
   square with the most going on (sharp's attention crop), made 1024x1024 PNG with every metadata block dropped, published
   as `builds/icons/<projectId>-<sha256:12>.png` (a new name per picture) and kept as `Project.ownerIcon` (the path) and
   `ownerIconPng` (the bytes, for the Android and Play icons); the one before is taken down. `DELETE /projects/:id/icon`
