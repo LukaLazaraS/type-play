@@ -49,14 +49,20 @@ function posterOf(dir: string): Buffer | null {
   }
 }
 
-/** The check's picture of play, if it made one and it really is a PNG. */
+/**
+ * The gallery card's picture of play: the build's card picture (export/screenshot-card.png, packages/agent/tools/card-shot.mjs:
+ * the check's best play picture cut to the card's 3:4), else the check's picture 3 s into play, if it really is a PNG.
+ */
 function shotOf(dir: string): Buffer | null {
-  try {
-    const png = readGameFile(dir, "export/screenshot-play.png", 8 << 20);
-    return isPng(png) ? png : null;
-  } catch {
-    return null;
+  for (const f of ["export/screenshot-card.png", "export/screenshot-play.png"]) {
+    try {
+      const png = readGameFile(dir, f, 8 << 20);
+      if (isPng(png)) return png;
+    } catch {
+      // the next one
+    }
   }
+  return null;
 }
 
 /** A published build's poster.png (the games origin's folder, or the bucket); null when it has none. */

@@ -49,7 +49,8 @@ import { BIGGER, NAMES, SIZED, sizeCheck } from './tools/size-check.mjs';
 import { askQuestions } from './tools/questions.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
-import { PITCH_OPTIONS, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
+import { PITCH_OPTIONS, genreOf, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
+import { writeCard } from './tools/card-shot.mjs';
 import { ICON_DIR, dropIcon, fallbackCut, finishIcon, hasIconFile, hasIconScene, iconDecision, iconOnlyRequest, makeIcon, startIcon } from './tools/icon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -628,6 +629,11 @@ const [message, next, captured, pitched, iconed] = await Promise.all([
   final.ok ? iconStep() : (earlyIcon?.then(dropIcon), null),
 ]);
 if (captured) console.log(`${captured.line} (${captured.seconds} s with its start)`);
+// The gallery card's picture of play (tools/card-shot.mjs): the check's best play picture cut to the card, ~1 s.
+if (final.ok) {
+  const card = await writeCard(dir, { genre: genreOf(dir) || genre });
+  if (card) console.log(`card: ${card.moment}${card.wide ? ', wide' : ''}`);
+}
 if (pitched) {
   console.log(`pitch: ${pitched.action}${pitched.why ? ` (${pitched.why})` : ''}, $${pitched.costUsd.toFixed(4)}, ${pitched.seconds} s, ${pitched.tokens.input + pitched.tokens.cacheRead + pitched.tokens.cacheWrite} in / ${pitched.tokens.output} out: ${pitched.pitch ? `"${pitched.pitch}"` : '(none)'}${pitched.action === 'rejected' ? ` [answer: "${pitched.answer}"]` : ''}`);
   // PITCH goes into the build's own commit (it travels with the version, a fork and a download, as GENRE does). The
