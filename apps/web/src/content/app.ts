@@ -405,6 +405,8 @@ export const gameIcon = {
   own: "Yours. Changes to the game leave it as it is.",
   ai: "Made by the AI from your game. Changes keep it.",
   none: "None yet: the game's picture shows instead. The AI can make one, or upload your own.",
+  /** No icon and no picture of the game either (a build whose start screen wasn't captured). */
+  nothing: "None yet. The AI can make one, or upload your own.",
   making: "The AI is making a new icon. It shows here when it's done.",
   waiting: "New icon waits until the change that's running is done.",
   make: "New icon",

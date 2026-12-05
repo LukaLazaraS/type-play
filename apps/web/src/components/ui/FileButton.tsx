@@ -7,6 +7,8 @@ import { IconButton } from "./IconButton";
 type Props = {
   accept: string;
   disabled?: boolean;
+  /** Its file is on its way (the quiet button only): aria-busy, presses ignored, the keyboard focus kept (Button's busy). */
+  busy?: boolean;
   /** Several files at once (the picker lets the player pick more than one): `onFiles` gets them all, in order. */
   multiple?: boolean;
   onFile?: (file: File | undefined) => void;
@@ -23,7 +25,7 @@ type Props = {
  * layout (pinned to the screen's corner, 1px, invisible: in a grid it could stretch the page sideways); the button is
  * what the keyboard reaches.
  */
-export function FileButton({ accept, disabled, multiple, onFile, onFiles, icon, label, children }: Props) {
+export function FileButton({ accept, disabled, busy, multiple, onFile, onFiles, icon, label, children }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const pick = () => input.current?.click();
   return (
@@ -49,7 +51,7 @@ export function FileButton({ accept, disabled, multiple, onFile, onFiles, icon, 
           {icon}
         </IconButton>
       ) : (
-        <Button look="quiet" size="small" disabled={disabled} onClick={pick}>
+        <Button look="quiet" size="small" disabled={disabled} busy={busy} onClick={pick}>
           {children}
         </Button>
       )}

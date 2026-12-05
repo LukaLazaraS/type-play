@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { GameController } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { Button } from "@/components/ui/Button";
@@ -34,6 +34,7 @@ export function IconPart({ project, onChange }: { project: Project; onChange: (p
   const plan = session.status === "in" ? (session.me?.plan ?? null) : null;
   const estimate = useEstimates("edit", plan, EFFORT)[MODEL];
   const [busy, setBusy] = useState<Busy>(null);
+  const makeButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
   const id = `share-icon-${project.id}`;
   const going = project.status === "running" || project.status === "queued";
@@ -63,9 +64,14 @@ export function IconPart({ project, onChange }: { project: Project; onChange: (p
     if (problem) return setError(problem);
     await run("upload", async () => onChange({ ...project, ...(await api.icon.set(project.id, file)) }));
   };
-  const remove = () => run("remove", async () => onChange({ ...project, ...(await api.icon.remove(project.id)) }));
+  const remove = () =>
+    run("remove", async () => {
+      onChange({ ...project, ...(await api.icon.remove(project.id)) });
+      // Remove goes away once pressed: the keyboard moves to New icon, not to the page (Description's Use the AI's does too).
+      requestAnimationFrame(() => makeButton.current?.focus());
+    });
 
-  const note = making ? t.making : project.ownIcon ? t.own : project.icon ? t.ai : t.none;
+  const note = making ? t.making : project.ownIcon ? t.own : project.icon ? t.ai : src ? t.none : t.nothing;
   return (
     <div className="share__line share__icon" aria-busy={busy !== null || undefined}>
       <div className="share__head">
@@ -83,10 +89,10 @@ export function IconPart({ project, onChange }: { project: Project; onChange: (p
         </p>
       </div>
       <div className="share__actions" role="group" aria-labelledby={`${id}-title`}>
-        <Button look="quiet" size="small" disabled={going || (busy !== null && busy !== "make")} busy={busy === "make"} busyLabel={t.starting} onClick={() => void make()} aria-describedby={`${id}-cost`}>
+        <Button ref={makeButton} look="quiet" size="small" disabled={going || (busy !== null && busy !== "make")} busy={busy === "make"} busyLabel={t.starting} onClick={() => void make()} aria-describedby={`${id}-cost`}>
           {t.make}
         </Button>
-        <FileButton accept={ICON_ACCEPT} disabled={busy !== null} onFile={(f) => void upload(f)}>
+        <FileButton accept={ICON_ACCEPT} disabled={busy !== null && busy !== "upload"} busy={busy === "upload"} onFile={(f) => void upload(f)}>
           {busy === "upload" ? t.uploading : t.upload}
         </FileButton>
         {project.ownIcon && (
