@@ -34,7 +34,7 @@ export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
   billing_hold: "A payment was disputed with your bank, so building is paused and this didn't start. Nothing was charged. Write to hello@typeplay.app.",
 };
 export const EXPIRED_TEXT = "This waited too long for its turn, so it left the queue. Your game is unchanged, and nothing was charged. Send it again in a few minutes.";
-export const TAKEN_TEXT = "This build was interrupted by a restart on our side just as it started. Your game is unchanged, and nothing was charged.";
+export const TAKEN_TEXT = "Something went wrong on our side just as this started. Please try again.";
 
 /** How often the API looks for TypePlay's own changes the admin CLI put in the line. */
 const ADOPT_EVERY_MS = 15_000;
@@ -86,14 +86,14 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
 
   /** The line as a stopped server left it: mirrored and its credits held again. Started from onApplicationBootstrap. */
   async onModuleInit() {
-    // Runs a stopped server left "running": back to the front of the line once, or failed (runs.service), before the line
+    // Runs a stopped server left "running": back to the front of the line (MAX_ATTEMPTS), or failed (runs.service), before the line
     // is read, so the ones put back are in it.
     await this.runs.recoverInterrupted();
     // A run our server killed while this server goes on (runs.service `retry`): its row is written; mirrored here with its hold.
     this.registry.onRequeue((entry, hold) => {
       this.holds.set(entry.messageId, hold ?? this.credits.hold(entry.userId, 0));
       this.told.delete(entry.projectId);
-      this.log.log(`queue ${entry.projectId}: put back at the front (our server killed its first attempt), ${this.registry.queued.size} in line`);
+      this.log.log(`queue ${entry.projectId}: put back at the front (our server killed its last attempt), ${this.registry.queued.size} in line`);
     });
     // A build the queue had taken out of the line but not yet started when the server stopped: its message says queued.
     // Marked failed, and the player told as of any build a restart interrupted.

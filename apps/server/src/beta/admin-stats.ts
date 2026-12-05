@@ -44,7 +44,7 @@ export function endOf(m: { status: string | null; versionN: number | null; quest
   if (m.text === FAILED_TEXT.interrupted || m.text === TAKEN_TEXT) return "interrupted";
   if (m.text === FAILED_TEXT.dirty) return "dirty";
   // Our server killed every attempt, or killed it with retries off (runs.service `retry`): "too busy", nothing charged.
-  if (m.text === FAILED_TEXT.busy || m.text === FAILED_TEXT.busyNew) return "server_busy";
+  if (m.text === FAILED_TEXT.busy) return "server_busy";
   if (m.text === EXPIRED_TEXT) return "waited";
   // The queue's "didn't start" texts, and its fallback for a refusal it has no text for (`<reason> Nothing was charged.`).
   if (Object.values(NOT_STARTED).includes(m.text) || (m.text.endsWith("Nothing was charged.") && !m.text.startsWith("I couldn't"))) return "not_started";

@@ -1,5 +1,6 @@
-// A build our server killed is retried once at the front of the line (2026-12-04, apps/server/README.md "The build queue";
-// docs/research/build-capacity-2026-11-07.md section 4), the line-growth alert to HQ and the queue's numbers in
+// A build our server killed is retried at the front of the line, at most twice (2026-12-04, Luka 2026-12-05; apps/server/
+// README.md "The build queue"; docs/research/build-capacity-2026-11-07.md section 4), the retries' breaker (3 kills in 15
+// min: retries off and HQ told once, until a clean finish), the line-growth alert to HQ and the queue's numbers in
 // `admin stats`. On a database of its own (test/test-db.mjs) with an API of its own on a free port: one builder
 // (MAX_RUNS=1), fake runs (AGENT_FAKE=1; INFRAKILL1 = the kernel kills the first attempt, INFRAKILL2 = every attempt,
 // FAIL = the game's own failure, HOLD = keeps the builder until stopped), a mock HQ alert path.
@@ -65,7 +66,7 @@ await db.connect();
 async function call(token, method, path, body) {
   const init = { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined };
   // Sent once more on a reset socket: the API closes an idle keep-alive socket after 5 s (an admin CLI call blocks here).
-  const res = await fetch(api.url + path, init).catch((e) => (e?.cause?.code === "ECONNRESET" ? fetch(api.url + path, init) : Promise.reject(e)));
+  const res = await fetch(api.url + path, init).catch((e) => (["ECONNRESET", "UND_ERR_SOCKET"].includes(e?.cause?.code) ? fetch(api.url + path, init) : Promise.reject(e)));
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
@@ -100,28 +101,75 @@ const P = `dev:e2e-${stamp}-ra@test.local`;
 const P2 = `dev:e2e-${stamp}-rb@test.local`;
 const message = async (id) => (await db.query(`SELECT status, text, attempt, credits::float AS credits, "costUsd"::float AS cost, "startedAt", "finishedAt" FROM "Message" WHERE id = $1`, [id])).rows[0];
 const charges = async (id) => (await db.query(`SELECT count(*)::int AS n, coalesce(sum(tenths), 0)::int AS tenths FROM "CreditEntry" WHERE "messageId" = $1`, [id])).rows[0];
-/** Waits until the message's build has ended (done, failed or refused). */
-async function ended(id, ms = 60_000) {
-  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(300)) {
-    const m = await message(id);
-    if (m && !["queued", "running"].includes(m.status)) return m;
+/** Each game's owner (ended() reads the game's status as them). */
+const owners = new Map();
+/** Waits until the message's build has ended (done, failed or refused) AND its game is free again: the API frees the game
+ * only after the row says done (assets.afterBuild, trimExport), and a message sent before that is refused as busy. */
+async function ended(id, ms = 180_000) { // an upper bound: a busy PC slowed one fake attempt to 2 min (12-05)
+  const t0 = Date.now();
+  let m = null;
+  for (; Date.now() - t0 < ms; await sleep(300)) {
+    m = await message(id);
+    if (m && !["queued", "running"].includes(m.status)) break;
   }
-  return message(id);
+  if (!m || ["queued", "running"].includes(m.status)) return message(id);
+  const { projectId } = (await db.query(`SELECT "projectId" FROM "Message" WHERE id = $1`, [id])).rows[0];
+  for (; Date.now() - t0 < ms + 30_000; await sleep(300)) {
+    const p = await call(owners.get(projectId), "GET", `/projects/${projectId}`);
+    if (p.status !== 200 || !["running", "queued"].includes(p.body?.status)) break;
+  }
+  return m;
 }
-const send = async (token, id, text) => (await call(token, "POST", `/projects/${id}/messages`, { text, model: "fast" })).body?.messages?.at(-1)?.id;
+async function send(token, id, text) {
+  const r = await call(token, "POST", `/projects/${id}/messages`, { text, model: "fast" });
+  const mid = r.body?.messages?.at(-1)?.id;
+  if (!mid) throw new Error(`sending "${text}" got no message: ${r.status} ${JSON.stringify(r.body)?.slice(0, 300)}`);
+  return mid;
+}
+const breakerAlerts = () => alerts.filter((a) => a.startsWith("TypePlay builds: 3 runs killed by our server within 15 min")).length;
+const lineAlerts = () => alerts.filter((a) => a.startsWith("TypePlay build line:"));
 
 let g1 = null, g2 = null;
 try {
   for (const t of [P, P2]) await call(t, "GET", "/me");
   for (const t of [P, P2]) ok(admin("plan", t.slice(4), "medium").status === 0 && admin("grant", t.slice(4), "40").status === 0, `${t.slice(4).split("@")[0]}: Medium + 40 credits`);
   g1 = (await call(P, "POST", "/projects", { prompt: "A maze game", model: "fast" })).body;
+  owners.set(g1.id, P);
   ok((await ended(g1.messages.at(-1).id)).status === "done", "P's first game is built (v1)");
 
-  console.log("a run the kernel kills (out of memory): retried once, at the front of the line, charged once");
+  console.log('the cap: killed on every attempt, it ends after 3 (2 retries) with the plain "try again" line, nothing charged');
+  const before = (await call(P, "GET", `/projects/${g1.id}`)).body;
+  const kill2 = await send(P, g1.id, "Add snow INFRAKILL2");
+  const k2 = await ended(kill2);
+  ok(k2.status === "failed" && k2.attempt === 3 && k2.text === FAILED_TEXT.busy, `failed after 3 attempts: "${k2.text}"`);
+  ok(/killed by our server \(oom\): given up after 3 attempt\(s\)/.test(api.output()), "the API logged the give-up at the cap");
+  ok(k2.credits === 0 && (await charges(kill2)).n === 0, "nothing charged (no ledger row)");
+  const after = (await call(P, "GET", `/projects/${g1.id}`)).body;
+  ok(after.currentVersion === before.currentVersion && gitIn(g1.id, "status", "--porcelain") === "", `the game is unchanged (v${after.currentVersion}, folder clean)`);
+
+  console.log("the breaker: those 3 kills within 15 min turned retries off, HQ told once; a kill now is not retried");
+  await sleep(300);
+  ok(breakerAlerts() === 1, `one Telegram line to HQ (${breakerAlerts()})`);
+  const kill3 = await send(P, g1.id, "Add hail INFRAKILL1");
+  const k3 = await ended(kill3);
+  ok(k3.status === "failed" && k3.attempt === 1 && k3.text === FAILED_TEXT.busy && k3.credits === 0 && (await charges(kill3)).n === 0, `not retried while open: attempt ${k3.attempt}, "${k3.text}", nothing charged`);
+  ok(/given up after 1 attempt\(s\) \(retries off\)/.test(api.output()) && breakerAlerts() === 1, "logged as retries off, and still one alert");
+
+  console.log("a game's own failure is never retried");
+  const fail = await send(P, g1.id, "Add a boss FAIL");
+  const f = await ended(fail);
+  ok(f.status === "failed" && f.attempt === 1 && f.text === FAILED_TEXT.edit, `failed once, the usual text, attempt ${f.attempt}`);
+  ok(!/retries are on again/.test(api.output()), "a game's own failure doesn't turn retries back on");
+
+  console.log("a clean finish turns retries on again");
+  const clean = await send(P, g1.id, "Add clouds");
+  ok((await ended(clean)).status === "done" && /a run finished cleanly: retries are on again/.test(api.output()), "a build finished cleanly: retries on again");
+  console.log("after it, a run the kernel kills (out of memory) is retried again: at the front of the line, charged once");
   const s1 = await watch(P, g1.id);
   const kill1 = await send(P, g1.id, "Add rain INFRAKILL1");
   await sleep(800);
   g2 = (await call(P2, "POST", "/projects", { prompt: "A racing game", model: "fast" })).body;
+  owners.set(g2?.id, P2);
   ok(g2?.status === "queued", "another player's new game waits for the one builder");
   const k1 = await ended(kill1);
   const g2Msg = await ended(g2.messages.at(-1).id);
@@ -129,36 +177,25 @@ try {
   ok(g2Msg.status === "done" && new Date(g2Msg.startedAt) >= new Date(k1.finishedAt), "it went back to the FRONT: the waiting game started only after the retry had finished");
   const c1 = await charges(kill1);
   ok(c1.n === 1 && Math.abs(c1.tenths) === Math.round(k1.credits * 10) && k1.credits > 0, `charged once, for the attempt that delivered (${k1.credits} credits, ${c1.n} ledger row)`);
-  ok(s1.events.some((e) => e.type === "progress" && e.text === RETRY_TEXT.oom.edit), `the chat said so: "${RETRY_TEXT.oom.edit}"`);
+  ok(s1.events.some((e) => e.type === "progress" && e.text === RETRY_TEXT), `the chat said so, in plain words: "${RETRY_TEXT}"`);
+  // The words the chat shows (not ids: a random id can hold "gb").
+  const said = s1.events.flatMap((e) => [e.text, e.message?.text]).filter(Boolean);
+  ok(!said.some((t) => /\bGB\b|memory|server ran|build server/i.test(t)), `nothing technical in what the chat said (${said.length} lines)`);
   ok(/killed by our server \(oom\), back at the front of the line \(attempt 2\)/.test(api.output()), "the API logged the retry");
   ok(gitIn(g1.id, "status", "--porcelain") === "", "the game folder is clean (the killed attempt's half-written files were reset first)");
   s1.close();
-
-  console.log('killed again on the retry: "too busy", nothing charged, the game unchanged');
-  const before = (await call(P, "GET", `/projects/${g1.id}`)).body;
-  const kill2 = await send(P, g1.id, "Add snow INFRAKILL2");
-  const k2 = await ended(kill2);
-  ok(k2.status === "failed" && k2.attempt === 2 && k2.text === FAILED_TEXT.busy, `failed after 2 attempts: "${k2.text}"`);
-  ok(k2.credits === 0 && (await charges(kill2)).n === 0, "nothing charged (no ledger row)");
-  const after = (await call(P, "GET", `/projects/${g1.id}`)).body;
-  ok(after.currentVersion === before.currentVersion && gitIn(g1.id, "status", "--porcelain") === "", `the game is unchanged (v${after.currentVersion}, folder clean)`);
-
-  console.log("a game's own failure is never retried");
-  const fail = await send(P, g1.id, "Add a boss FAIL");
-  const f = await ended(fail);
-  ok(f.status === "failed" && f.attempt === 1 && f.text === FAILED_TEXT.edit, `failed once, the usual text, attempt ${f.attempt}`);
   const putBack = api.output().split(`run ${g1.id}: killed by our server (oom), back at the front`).length - 1;
-  ok(putBack === 2, `the API put back only the two killed runs' first attempts (${putBack} lines), never the failed one`);
+  ok(putBack === 3, `the API put back only killed runs below the cap with retries on (${putBack} lines: 2 + 1), never the failed one`);
 
   console.log("the line grows: one Telegram line to HQ, at most once an hour; a build that waits too long is counted");
   const hold = await send(P, g1.id, "Hold the builder HOLD");
   await sleep(500);
   const waiting = await send(P2, g2.id, "Add fog");
   await sleep(9_000); // past QUEUE_ALERT_MIN (3 s here), two looks of the queue
-  ok(alerts.length === 1 && /^TypePlay build line: 1 build waiting, the longest for \d+ min \(1 builders, MAX_RUNS\)/.test(alerts[0]), `one alert, with the line's length and the longest wait: "${alerts[0]?.slice(0, 110)}"`);
-  const w = await ended(waiting, 40_000);
-  ok(w.status === "failed" && w.text === EXPIRED_TEXT, "the waiting build left the line after QUEUE_WAIT_MIN (24 s here)");
-  ok(alerts.length === 1, `still one alert after ${Math.round(9 + 24)} s of a long line (at most once an hour)`);
+  ok(lineAlerts().length === 1 && /^TypePlay build line: 1 build waiting, the longest for \d+ min \(1 builders, MAX_RUNS\)/.test(lineAlerts()[0]), `one alert, with the line's length and the longest wait: "${lineAlerts()[0]?.slice(0, 110)}"`);
+  const w = await ended(waiting, 120_000); // QUEUE_WAIT_MIN 24 s after its turn + a dispatch tick (<= 30 s), on a busy PC
+  ok(w.status === "failed" && w.text === EXPIRED_TEXT, `the waiting build left the line after QUEUE_WAIT_MIN (24 s here; ${w.status})`);
+  ok(lineAlerts().length === 1, `still one alert after ${Math.round(9 + 24)} s of a long line (at most once an hour)`);
   await call(P, "POST", `/projects/${g1.id}/cancel`);
   ok((await ended(hold)).status === "failed", "the held build is stopped");
 
@@ -166,9 +203,9 @@ try {
   const stats = admin("stats");
   const q = stats.stdout.split("== The build queue ==")[1] ?? "";
   ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 1\b/.test(q), "waited too long: 1");
-  ok(/retried at the front of the line: 2 \(built 1, "too busy" 1\)/.test(q), `killed by our server: 2 (built 1, "too busy" 1)${/retried/.test(q) ? "" : ` (got: ${q.slice(0, 400)})`}`);
+  ok(/retried at the front of the line: 2 \(built 1, "too busy" 2\)/.test(q), `killed by our server and retried: 2 (built 1, "too busy" 2: the cap and the one with retries off)${/retried/.test(q) ? "" : ` (got: ${q.slice(0, 400)})`}`);
 
-  console.log("a restart in the middle of a build: back at the front once, then interrupted");
+  console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");
   await sleep(1500);
   api.kill(); // no shutdown hooks: as if the server died
@@ -180,8 +217,14 @@ try {
   api.kill();
   await sleep(1500);
   api = await spawnApi(api.port);
+  await sleep(1500);
+  const r3 = await message(held);
+  ok(r3.status === "running" && r3.attempt === 3, `after the second restart it runs again (${r3.status}, attempt ${r3.attempt})`);
+  api.kill();
+  await sleep(1500);
+  api = await spawnApi(api.port);
   const r2 = await ended(held, 10_000);
-  ok(r2.status === "failed" && r2.text === FAILED_TEXT.interrupted && r2.credits === 0, `after a second restart: interrupted, nothing charged ("${r2.text}")`);
+  ok(r2.status === "failed" && r2.attempt === 3 && r2.text === FAILED_TEXT.interrupted && r2.credits === 0, `after a third restart: interrupted, nothing charged ("${r2.text}")`);
   ok((await db.query(`SELECT count(*)::int AS n FROM "QueuedRun"`)).rows[0].n === 0, "database: the line is empty at the end");
 } catch (e) {
   failures++;

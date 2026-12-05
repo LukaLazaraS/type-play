@@ -21,7 +21,10 @@ runner's limits (3 vCPU ≈ 2 threads, 5.5 GB; agent stand-ins 550 MB; [results]
 - **Step 3, the agent's 10-minute command timeout: built** (run.mjs sets `BASH_DEFAULT_TIMEOUT_MS` and
   `BASH_MAX_TIMEOUT_MS` itself); not yet seen in a real build (unverified).
 - **Step 4, the retry: built** (`runs.service` `retry`, `npm run test:retry:e2e`): out of memory, the runner lost, or a
-  restart: once, at the front of the line, the attempt that delivers charged; then "too busy", nothing charged.
+  restart: at the front of the line, the attempt that delivers charged. Changed 2026-12-05 (Luka): up to 2 retries (3
+  attempts), plain player lines ("This is taking a little longer than usual." on a retry, then "Something went wrong on our side.
+  Please try again in a few minutes."), a breaker (3 kills in 15 min: retries off, HQ
+  told once, until a clean finish); then "try again in a few minutes", nothing charged.
 - **Step 6 in part: built**: a Telegram line to HQ when a build waits over 10 minutes (at most hourly), the waits and
   "waited too long" drops in `admin stats`, and a daily health report at 09:00 Tbilisi (`apps/server/README.md`).
 
@@ -364,7 +367,8 @@ run already does.
   next start, `runs.service.ts` `onModuleInit`). Never the agent's own failures: a failed check, a refusal, a Stop, a
   40-minute timeout, a request too big.
 - **How:** back to the **front** of the line, not the back; on its retry it waits for room (a free browser slot, see
-  section 2) instead of starting into the same squeeze; at most one retry, two attempts in all. Charge only the attempt
+  section 2) instead of starting into the same squeeze; at most one retry, two attempts in all (2026-12-05, Luka: two retries, three attempts, and a breaker; plain player
+  lines, see the status above). Charge only the attempt
   that delivered, as today's `chargeUsd` already does for attempts. The chat says what happened: "Our build server ran out
   of room, so I started your change again. Nothing extra is charged." If the retry fails the same way: "Our build server
   is too busy right now. Your game is unchanged and nothing was charged. Try again in a few minutes."

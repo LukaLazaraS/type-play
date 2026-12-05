@@ -20,6 +20,8 @@
     "test:queue": "node test/queue-math.mjs",
     "test:retry:e2e": "node test/retry-e2e.mjs",
     "test:health": "node test/health-report.mjs",
+    "test:breaker": "node test/breaker.mjs",
+    "test:heartbeat": "node test/hq-heartbeat.mjs",
     "test:pictures": "node test/pictures.mjs",
     "test:billing": "node test/billing.mjs",
     "test:proxy": "node test/key-proxy.mjs",

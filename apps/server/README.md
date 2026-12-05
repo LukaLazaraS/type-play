@@ -1192,23 +1192,33 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   says "about".
 - `/health` gains `queued`. A restart keeps the line, but it still stops the builds going, so `deploy.mjs api` still
   checks `runs`.
-- **A build our server killed is retried once, at the front of the line (2026-12-04,**
-  `docs/research/build-capacity-2026-11-07.md` section 4). Only infrastructure failures: the job's process died by a
+- **A build our server killed is retried at the front of the line, at most twice (2026-12-04; two retries and the
+  breaker: Luka, 2026-12-05;** `docs/research/build-capacity-2026-11-07.md` section 4). Only infrastructure failures: the job's process died by a
   SIGKILL the runner didn't send (only the kernel's OOM killer can; the runner reads the container's
   `/sys/fs/cgroup/memory.events` `oom_kill` before and after and answers `{x, s, k: "oom"|"killed"}`; run.mjs ends itself
   so when its Claude Code was SIGKILLed), the runner crashed or was down under it (`runner-client.ts` `infra: "runner"`),
   or a restart of the API (a deploy) interrupted it (`runs.service` `recoverInterrupted`, from the message's `runSpec`,
   written when the build starts). Never a failed check, a refusal, a Stop, the run timeout, the credit limit, out of API
   money or a request too big. The game folder goes back to the last version first, as for every failure; the build gets a
-  `QueuedRun` row with its turn now and its message `queued` again with `attempt` 2 (migration `20261204000000_run_retry`),
-  and `queue-math.ts` `inLine` puts such a build ahead of every turn (`front`); its hold moves to the queue. The chat
-  says "Our build server ran out of room, so I started your change again. Nothing extra is charged." (`RETRY_TEXT`; "had a
-  problem" / "restarted" for the other two causes), kept 8 s before the new attempt's own lines. **No double charge:** the
-  killed attempt charges nothing (its AI counts for the Free kill switch and is added to the message's `costUsd`, our
-  accounting); the retry is charged for its own work only, from its own record and its own key-proxy token. A second kill
-  ends it, nothing charged: "Our build server is too busy right now. Your game is unchanged and nothing was charged. Try
-  again in a few minutes." (`FAILED_TEXT.busy`; a restart during the retry: the usual "interrupted"). Tested by
-  `npm run test:retry:e2e` (fake agent: `INFRAKILL1` kills the first attempt, `INFRAKILL2` both).
+  `QueuedRun` row with its turn now and its message `queued` again with the next `attempt` (migration
+  `20261204000000_run_retry`), and `queue-math.ts` `inLine` puts such a build ahead of every turn (`front`); its hold
+  moves to the queue. There it waits for a free run slot like any build, and its check waits for a browser slot
+  (`web.mjs`, below): a retry never starts into the same squeeze. **Nothing technical reaches the player:** the chat says
+  "This is taking a little longer than usual." (`RETRY_TEXT`, the same words for a new game or a change, whatever the
+  cause), kept 8 s before the new attempt's own lines;
+  the browser-memory message goes to the agent only (in its check output). **No double charge:** a killed attempt charges
+  nothing (its AI counts for the Free kill switch and is added to the message's `costUsd` and `runSpec.absorbedUsd`, our
+  accounting; a restart's interrupted attempt is written best effort as the API stops); the retry is charged for its own
+  work only, from its own record and its own key-proxy token. **No loop:** at most `MAX_ATTEMPTS` 3 attempts (2 retries)
+  per message, then "Something went wrong on our side. Please try again in a few minutes." (`FAILED_TEXT.busy`, a new game's too;
+  restarts past the cap: the plain "interrupted" line; the chat's line under a failed answer says "Didn't work, not
+  charged", so the text doesn't repeat it). **The breaker**
+  (`runs/breaker.ts`, in memory): 3 or more runs killed by our server within 15 minutes turn the retries off; every killed
+  build then ends with that "try again in a few minutes" line, nothing charged, and HQ gets one Telegram line ("TypePlay
+  builds: 3 runs killed by our server within 15 min ...") through `notify/hq-alert.ts`; the next run that finishes cleanly
+  turns them on again. Tested by `npm run test:retry:e2e` (fake agent: `INFRAKILL1` kills the first attempt,
+  `INFRAKILL2` every one: the cap, the breaker's trip, one alert, no retry while open, its reset) and `npm run
+  test:breaker` (the breaker's logic).
 - **Browser slots** (2026-12-04, `packages/agent/tools/web.mjs`): at most `BROWSER_SLOTS` (1 on the CPX32) hidden browsers at once
   across all runs, a `flock` on one of the files the runner makes in `BROWSER_SLOT_DIR` (`/run/typeplay-browser-slots`,
   root's, readable by the job users), held by the browser itself, so the kernel frees the slot when it dies. A browser
@@ -1221,21 +1231,25 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   `QUEUE_ALERT_MIN` (10), one Telegram line through `notify/hq-alert.ts` ("TypePlay build line: N builds waiting, the
   longest for M min …"), at most every `QUEUE_ALERT_EVERY_MIN` (60). `admin stats` has "== The build queue ==": waits in
   line (median, p90, max, over 10 min), the builds that waited too long (`QUEUE_WAIT_MIN`), and the ones our server killed
-  (retried, built, "too busy").
+  (retried, built, "too busy"). A retried build's wait counts its first attempt only (a retry's `startedAt` is its own).
 
 ## The daily health report (2026-12-04)
 
 One Telegram message to HQ every day at 09:00 Tbilisi (`HEALTH_REPORT_HOUR`, UTC+4 all year), sent by the API on the
 server through `notify/hq-alert.ts` (`src/notify/health-report.ts` `HealthReport`), so it comes when HQ's PC is off; only
-where `HQ_ALERT_URL` is set, `HEALTH_REPORT=0` turns it off. The last 24 hours: builds done, failed (by reason, admin
-stats' `endOf`) and stopped; builds our server killed, retried and built, and "too busy"; the longest wait in line and the
-builds that waited too long; the API's starts (each start appends to `<DATA_DIR>/api-starts.log`); the host's numbers from
+where `HQ_ALERT_URL` is set, `HEALTH_REPORT=0` turns it off. Each report HQ took writes its Tbilisi day to
+`<DATA_DIR>/health-report-sent`; an API that starts after 09:00 with today's report unsent (it was down or restarting)
+sends it at once. When none came at all, hq-heartbeat says so at 09:20 Tbilisi ("TypePlay daily report missing: the API
+did not send it (down or restarting?)", `deploy/api/hq-heartbeat/heartbeat.mjs`; `npm run test:heartbeat`). The last 24 hours: builds done, failed (by reason, admin
+stats' `endOf`) and stopped; builds our server killed, retried and built, and "too busy", with the retries' AI cost (every
+attempt of a retried build) and what of it we paid (the killed attempts, a "too busy" build's all); the longest wait in line
+(first attempts only) and the builds that waited too long; the API's starts (each start appends to `<DATA_DIR>/api-starts.log`); the host's numbers from
 `<DATA_DIR>/host-health.json` (kernel OOM kills from `journalctl -k`, the runner's `memory.events` `oom_kill`, container
 restarts and (re)starts, Caddy's 5xx answers, disk and memory), written every 15 minutes by
 `deploy/api/health/host-health.sh` (root, `typeplay-host-health.timer`); the month's Anthropic spend against
-`API_SPEND_ALERT_USD`; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
+`API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
 first line names what is off, the worst first (an old or missing host file is named too). `admin health [--days N]` prints
-it now (read only). Tested from fixture numbers by `npm run test:health` (no send; the real one starts with the Part 2
+it now (read only). Tested from fixture numbers by `npm run test:health` (the text, the first-attempt waits, the send on boot; no send; the real one starts with the Part 2
 deploy).
 
 Tests: `npm run test:queue` (the order and the waits, no database) and the e2e's "the build queue" (its own API
