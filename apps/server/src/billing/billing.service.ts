@@ -140,7 +140,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
   /** GET /billing: the plan and billing page in one answer (503 billing_off when payments are off for this user). */
   async info(user: User): Promise<BillingInfo> {
     const mode = this.modeFor(user);
-    if (mode === "off") throw new ApiException(503, "billing_off", "Payments aren't available on this server yet.");
+    if (mode === "off") throw new ApiException(503, "billing_off", "Payments aren't available yet.");
     const [parts, rows, pendingRefunds] = await Promise.all([
       this.ledger.parts(user.id),
       this.prisma.payment.findMany({ where: { userId: user.id }, orderBy: { paidAt: "desc" }, take: 200 }),
@@ -210,7 +210,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   /** 503 billing_off when payments aren't on for this user, 403 billing_hold after a chargeback. */
   assertAllowed(user: User) {
-    if (this.modeFor(user) === "off") throw new ApiException(503, "billing_off", "Payments aren't available on this server yet.");
+    if (this.modeFor(user) === "off") throw new ApiException(503, "billing_off", "Payments aren't available yet.");
     if (user.billingFlag === "chargeback") throw new ApiException(403, "billing_hold", HOLD_MESSAGE);
   }
 
@@ -225,7 +225,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     if (e instanceof PaddleError) {
       this.log.warn(`${what}: ${e.message}`);
       if (/declin|payment_fail|insufficient|card/i.test(e.code)) throw new ApiException(409, "billing_busy", "Your card was declined. Update it in Manage billing, then try again.");
-      throw new ApiException(409, "billing_busy", `Paddle couldn't do that right now: ${e.code.replace(/_/g, " ")}. Try again in an hour, or write to hello@typeplay.app.`);
+      throw new ApiException(409, "billing_busy", "Paddle couldn't do that right now. Try again in an hour, or write to hello@typeplay.app.");
     }
     throw e;
   }

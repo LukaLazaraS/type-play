@@ -217,7 +217,7 @@
     if (!res.ok) return fail("This game is not here.");
     const meta = await res.json();
     const version = String(meta.engine || "").replace(/[^0-9a-z.-]/g, "");
-    if (!version) return fail("This game names no engine version.");
+    if (!version) return fail("This game couldn't load: something went wrong on our side.");
     document.title = (meta.name || "Game") + " | TypePlay";
     const badge = meta.badge === true; // builds from before the mark have no field: none
     // Only on a load long enough to read it: a cached engine starts in under a second, and the mark on the game follows.
@@ -258,7 +258,7 @@
     try { watchInput(); } catch (e) {} // never the game's problem
     if (badge) showTag();
     if (auto) { setTimeout(press, 900); setInterval(press, 4000); }
-  })().catch((e) => fail("The game could not load: " + (e && e.message ? e.message : e)));
+  })().catch((e) => { console.error(e); fail("The game couldn't load. Please try again in a minute."); });
 </script>
 </body>
 </html>

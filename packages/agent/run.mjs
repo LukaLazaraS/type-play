@@ -401,7 +401,7 @@ async function playerMessage(request, reply, { isNew = false } = {}) {
     : 'what was changed, how to play (controls), and what the builder picked for anything the player left open, if it says';
   try {
     for await (const m of query({
-      prompt: `Player's request: "${request}"\n\nMessage from the game builder:\n${reply}\n\nRewrite the message for the player, who is not a developer: ${what}, in 2-4 short friendly sentences, in the language of the request (never mention the language). Leave out anything about tests, checks, bots, screenshots, files, code, notes, or what wasn't verified (on phones or anywhere). If something the player asked for couldn't be done, say so simply. Reply with the message only.`,
+      prompt: `Player's request: "${request}"\n\nMessage from the game builder:\n${reply}\n\nRewrite the message for the player, who is not a developer: ${what}, in 2-4 short friendly sentences, in the language of the request (never mention the language). Leave out anything about tests, checks, bots, screenshots, files, code, notes, memory, servers, or what wasn't verified (on phones or anywhere). If something the player asked for couldn't be done, say so simply. Reply with the message only.`,
       options: { ...ISOLATED, model: MODELS.haiku, effort: 'low', tools: [], maxTurns: 1, systemPrompt: 'You rewrite messages for players of a game-making app. Reply with the rewritten message only.' },
     })) {
       if (m.type === 'result') {

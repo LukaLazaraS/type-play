@@ -49,7 +49,7 @@ const FAIL_TEXT: Record<AndroidFailCode, string> = {
   mismatch: "The build didn't come out the way we asked, so we didn't sign it. Try again from a version you trust.",
   sign: "Signing the build failed on our side. Try again; if it keeps failing, write to hello@typeplay.app.",
   store: "The build was made but couldn't be saved. Try again in a minute.",
-  interrupted: "This build was interrupted by a restart on our side. Build again.",
+  interrupted: "This build was interrupted on our side. Build again.",
   queue_full: "The build waited too long for its turn and was dropped. Try again.",
 };
 const CANCELLED_TEXT = "Stopped.";
@@ -304,7 +304,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private requireEnabled() {
-    if (!this.enabled) throw new ApiException(503, "android_off", "Android builds aren't available on this server yet.");
+    if (!this.enabled) throw new ApiException(503, "android_off", "Android builds aren't available yet.");
   }
 
   private cleanAppName(raw: unknown, fallback: string): string {

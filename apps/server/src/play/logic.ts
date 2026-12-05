@@ -735,7 +735,7 @@ export function applyPatch(current: PlayProgress, body: unknown, ctx: PatchConte
     if (l.privacyUrl !== undefined) next.listing.privacyUrl = httpsUrlAt(l.privacyUrl);
     if (l.hostedPrivacy !== undefined) {
       const on = boolAt(l.hostedPrivacy, "listing.hostedPrivacy");
-      if (on && !ctx.privacyPages) refuse("listing.hostedPrivacy", "This server doesn't host privacy pages yet: paste the policy into a page of your own.");
+      if (on && !ctx.privacyPages) refuse("listing.hostedPrivacy", "TypePlay doesn't host privacy pages yet: paste the policy into a page of your own.");
       next.listing.hostedPrivacy = on;
     }
   }

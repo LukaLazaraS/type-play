@@ -91,7 +91,7 @@ export class PaddleService implements OnModuleInit, OnApplicationShutdown {
    * (after one fresh try when the last one is older than 10 s).
    */
   async require(): Promise<PaddleClient> {
-    if (this.mode === "off" || !this.client) throw new ApiException(503, "billing_off", "Payments aren't available on this server.");
+    if (this.mode === "off" || !this.client) throw new ApiException(503, "billing_off", "Payments aren't available yet.");
     if (!this.ready && Date.now() - this.lastTry > RECHECK_ON_CALL_MS) await this.check(false).catch(() => {});
     if (!this.ready) throw new ApiException(503, "billing_off", "Payments aren't available right now. Try again in a few minutes.");
     return this.client;

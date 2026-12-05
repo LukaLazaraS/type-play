@@ -53,7 +53,7 @@ const FAIL = {
   other: "The pictures couldn't be made this time. Try again in a minute; if it keeps failing, write to hello@typeplay.app.",
   timeout: "Taking the pictures took too long and was stopped. Try again; if it keeps happening, write to hello@typeplay.app.",
   store: "The pictures were made but couldn't be saved. Try again in a minute.",
-  interrupted: "Making the pictures was interrupted by a restart on our side. Make them again.",
+  interrupted: "Making the pictures was interrupted on our side. Make them again.",
   stopped: "Stopped.",
 };
 /** What chat, restore and delete answer while the pictures job holds the game (registry purpose "export"). */
@@ -115,7 +115,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
   private async guard(user: User, projectId: string): Promise<{ project: Project; app: AndroidApp & { key: { certSha256: string; downloads: number } | null } }> {
     const { project } = await this.access.game(user.id, projectId, "owner", "Only the game's owner can put it on Google Play.");
     if (user.plan === "free") throw new ApiException(403, "plan_no_export", "Exports are on paid plans. Free is for making and playing in the browser.");
-    if (!this.android.enabled) throw new ApiException(503, "android_off", "Android builds aren't available on this server yet.");
+    if (!this.android.enabled) throw new ApiException(503, "android_off", "Android builds aren't available yet.");
     const app = await this.prisma.androidApp.findUnique({ where: { projectId }, include: { key: { select: { certSha256: true, downloads: true } } } });
     if (!app) throw notFound("Set up Android for this game first.");
     return { project, app };

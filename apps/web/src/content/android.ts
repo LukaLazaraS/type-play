@@ -55,7 +55,7 @@ export const android = {
     href: "/billing?change=1",
   },
   /** This server has no Android toolchain (Me.features.android is false). */
-  off: "Android builds aren't available on this server yet.",
+  off: "Android builds aren't available yet.",
   /** The game has no build yet. */
   noGame: { text: "Build your game first. The Android app is made from a version of your game.", action: "Back to the game" },
 

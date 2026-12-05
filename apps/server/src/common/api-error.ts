@@ -48,7 +48,7 @@ export class ApiErrorFilter implements ExceptionFilter {
       body = { error, message };
     } else if ((e as { type?: string })?.type === "entity.parse.failed") {
       status = 400;
-      body = { error: "bad_request", message: "That request wasn't valid JSON." };
+      body = { error: "bad_request", message: "That request wasn't valid." };
     } else if (isClientBodyError(e)) {
       // The body parser's own refusals (a body over the limit, an encoding it doesn't read): the sender's doing, said
       // plainly with its status. Until 10-20 these were a 500 and an error with its stack in the log, for anyone.

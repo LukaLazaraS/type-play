@@ -449,7 +449,7 @@ try {
   server = await spawnApi();
   const s6 = await state(A, p.id);
   ok(JSON.stringify(s6.progress) === kept, "the progress after the restart: the same");
-  ok(s6.assets.status === "failed" && /interrupted by a restart/.test(s6.assets.failMessage ?? "") && s6.assets.shots.length === 3, `making at the start → failed (${s6.assets.failMessage}), the set before still shown`);
+  ok(s6.assets.status === "failed" && /interrupted on our side/.test(s6.assets.failMessage ?? "") && s6.assets.shots.length === 3, `making at the start → failed (${s6.assets.failMessage}), the set before still shown`);
   ok((await api(A, "GET", `/projects/${p.id}`)).body.status === "idle", "the game is free");
 
   console.log("a server without privacy pages");

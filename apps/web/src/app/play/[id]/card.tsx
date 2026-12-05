@@ -44,7 +44,7 @@ export async function renderCard(id: string) {
   const game = await publicGame(id);
   if (!game) notFound();
   // The API gave no answer: 503, so a link preview is tried again later rather than cached empty.
-  if (game === UNAVAILABLE) return new Response("The games service is not answering right now.", { status: 503, headers: { "cache-control": "no-store" } });
+  if (game === UNAVAILABLE) return new Response("This game can't load right now. Please try again in a minute.", { status: 503, headers: { "cache-control": "no-store" } });
   const [[gabarito, onest], poster] = await Promise.all([fonts, posterData(game)]);
   const portrait = game.orientation === "portrait";
   // The screen as big as the card allows: a phone held upright, or a wide screen.
