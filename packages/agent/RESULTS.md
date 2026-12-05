@@ -1047,3 +1047,19 @@ Sonnet 5.5 medium: 14 of 14, mean $0.128 (~8x), better only on Sky Hopper and Gi
 gameplay frames: $0 and ~1 s on top of the frames (45-175 s), but the frames' own words and HUD win the square too often:
 kept only as the fallback. In a real Haiku new game (a frog on lily pads, 2 steps) the icon started after the core step:
 $0.0097, 65.9 s with a 21.4 s render, finished during the polish step; the build's end waited 0.2 s for it.
+
+**Re-measured 2026-12-05** (HQ job typeplay-game-icons-fix1): the same prompt, Haiku, 3 builds with the icon step and 3
+without (`TYPEPLAY_ICON=0`), taking turns on, off, on, off, ..., one build at a time, no other TypePlay job running (other
+HQ projects kept the CPU at 85-100 %, on both sides alike); script and logs `data/iconwt2.mjs`, `data/iconwt2*.log`.
+
+| | Wall (each) | Wall median | Core step, min (before the icon starts) | Polish step, min | Charge | Icon |
+|---|---|---|---|---|---|---|
+| With the icon | 1634, 1186, 1561 s | **1561 s** | 17.7, 14.8, 18.1 | 8.6, 4.4, 7.3 | $0.268, 0.281, 0.379 | $0.0121, 0.0145, 0.0169; 58-69 s, renders 22-27 s; the end waited 0.2-0.4 s |
+| Without | 1263, 1390, 1441 s | **1390 s** | 14.3, 14.9, 16.8 | 6.2, 7.7, 6.4 | $0.203, 0.242, 0.260 | - |
+
+The medians differ by 171 s, but that gap is the agent's own path, not the icon: the core step ends before the icon
+starts and alone differs by 2.8 min at the median (the spreads overlap: 1186-1634 vs 1263-1441 s). What the icon can add
+is the end's wait (at most 0.4 s) and its renders holding the shared hidden browser during the polish step; the polish
+step's time per turn was no slower with it (11-15 s vs 14-19 s a turn). **Wall cost: under a second. Charge: the icon is
+4.5 %, 5.2 %, 4.5 % of its build's charge (median 4.5 %, $0.0145)**, so under both lines (~1 min, ~5 %): no change.
+The gallery card's picture (`tools/card-shot.mjs`, ~1 s, no AI) ran in both sides of builds 2-6.
