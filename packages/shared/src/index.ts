@@ -669,8 +669,8 @@ export interface AndroidBuild {
   /** The signed file's size, once done. */
   bytes?: number;
   sha256?: string;
-  /** Where the launcher icon came from. */
-  icon: "poster" | "own" | "placeholder";
+  /** Where the launcher icon came from: the start screen, the user's PNG for the app, the game's icon (Share menu or build), none. */
+  icon: "poster" | "own" | "game" | "placeholder";
   /** Empty until the build is done. */
   checks: AndroidCheck[];
   godotVersion: string;

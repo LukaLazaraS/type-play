@@ -9,7 +9,7 @@
 // server's own; turns on ETC2/ASTC import (a command-line Android export needs it on a Linux host)
 // sets the handheld orientation when the project has none and hides Godot's boot logo; writes export/.gdignore; makes the
 // launcher icons from the picture the API passed (android-icons.gd), or copies the placeholder
-// set; for AAB copies the Gradle seed to the job's Gradle home. Prints `@@icon poster|own|placeholder`.
+// set; for AAB copies the Gradle seed to the job's Gradle home. Prints `@@icon poster|own|game|placeholder`.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

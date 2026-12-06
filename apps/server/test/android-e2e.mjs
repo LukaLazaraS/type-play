@@ -330,7 +330,7 @@ try {
   const done = await s.until(buildIs("done", `${p.id}-a1`));
   const seen = s.events.filter((e) => e.type === "android" && e.build.id === `${p.id}-a1`).map((e) => e.build.status);
   ok(seen.includes("running") && seen.includes("signing") && seen.at(-1) === "done", `events: ${seen.join(" → ")}`);
-  ok(done.build.bytes > 0 && /^[0-9a-f]{64}$/.test(done.build.sha256) && done.build.icon === "own", "done: bytes, sha256, icon from the game's own icon (meta/ICON.png, before the poster)");
+  ok(done.build.bytes > 0 && /^[0-9a-f]{64}$/.test(done.build.sha256) && done.build.icon === "game", `done: bytes, sha256, icon kind "game" from the game's icon (meta/ICON.png, before the poster), not "own" (got ${done.build.icon})`);
   ok(done.build.checks.length === 8 && done.build.checks.every((c) => c.ok), "checks list all green");
   ok(done.build.expiresAt && (Date.parse(done.build.expiresAt) - Date.now()) / 86_400_000 > 29, "expires in 30 days");
   const row = (await db.query('select status, path, "versionCode", checks from "AndroidBuild" where id = $1', [`${p.id}-a1`])).rows[0];
@@ -366,10 +366,13 @@ try {
   const tooSoon = await api(A, "POST", `/projects/${p.id}/android/builds`, { format: "aab" });
   ok(tooSoon.status === 429 && tooSoon.body.error === "too_many", "a second build within a minute: 429 too_many (one a minute per game)");
   await ageBuilds();
+  ok((await api(A, "PATCH", `/projects/${p.id}/android`, { iconPng: ownIcon.toString("base64") })).body?.app?.hasIcon === true, "(the user's own PNG for the app, for build 2)");
   const aab = await api(A, "POST", `/projects/${p.id}/android/builds`, { format: "aab" });
   ok(aab.status === 202 && aab.body.id === `${p.id}-a2` && aab.body.versionCode === 2 && aab.body.versionName === "1.2", "aab queued as build 2, version name 1.2");
   const aabDone = await s.until(buildIs("done", `${p.id}-a2`));
   ok(aabDone.build.checks.find((c) => c.id === "format")?.text.includes(".aab"), "checks: Play package (.aab)");
+  ok(aabDone.build.icon === "own", `build 2 with the user's PNG uploaded: icon kind "own" (the list's "your PNG"; got ${aabDone.build.icon})`);
+  await api(A, "PATCH", `/projects/${p.id}/android`, { iconPng: null });
   const aabDl = await raw(A, `/projects/${p.id}/android/builds/${p.id}-a2/download`);
   ok(aabDl.status === 200 && aabDl.type === "application/octet-stream" && aabDl.disposition.includes(`${SLUG}-v2.aab`), "aab download: octet-stream, <slug>-v2.aab");
   const locked = await api(A, "GET", `/projects/${p.id}/android`);

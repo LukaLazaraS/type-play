@@ -499,9 +499,9 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
 
   /** The launcher icon's source: the user's PNG for the app, else the game's icon (2026-12-04, "The game's icon": the owner's
    * own from the Share menu, then the build's meta/ICON.png in the folder, then the published builds/<buildId>/icon.png; a
-   * real icon, so `own`), else the version's poster (the game folder's, then the published one). Also the Play wizard's
+   * real icon, `game`; kind `own` is only the user's PNG for the app, so the build list names each), else the version's poster (the game folder's, then the published one). Also the Play wizard's
    * store icon source (play/play.service.ts). */
-  iconFor(app: AndroidApp, dir: string, buildId: string, ownerIcon?: Uint8Array | null): { png: Buffer; kind: "poster" | "own" } | null {
+  iconFor(app: AndroidApp, dir: string, buildId: string, ownerIcon?: Uint8Array | null): { png: Buffer; kind: "poster" | "own" | "game" } | null {
     if (app.iconPng && pngInfo(Buffer.from(app.iconPng))) return { png: Buffer.from(app.iconPng), kind: "own" };
     for (const file of [
       () => (ownerIcon ? Buffer.from(ownerIcon) : null),
@@ -510,7 +510,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     ]) {
       try {
         const png = file();
-        if (png && png.length <= 1 << 20 && png.subarray(0, 8).equals(PNG) && pngInfo(png)) return { png, kind: "own" };
+        if (png && png.length <= 1 << 20 && png.subarray(0, 8).equals(PNG) && pngInfo(png)) return { png, kind: "game" };
       } catch {
         // no such picture
       }

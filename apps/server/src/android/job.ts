@@ -20,14 +20,14 @@ export interface AndroidJob {
   appName: string;
   orientation: "portrait" | "landscape";
   /** The launcher icon's source picture, when there is one. */
-  icon: { png: Buffer; kind: "poster" | "own" } | null;
+  icon: { png: Buffer; kind: "poster" | "own" | "game" } | null;
   logFile: string;
   onLine?: (line: string) => void;
 }
 
 export interface AndroidJobHandle {
   /** Resolves with the exit, and the icon kind the prepare step reported (poster | own | placeholder). */
-  done: Promise<JobExit & { icon: "poster" | "own" | "placeholder" }>;
+  done: Promise<JobExit & { icon: "poster" | "own" | "game" | "placeholder" }>;
   kill(): void;
 }
 
@@ -174,10 +174,10 @@ function startFake(j: AndroidJob, onLine: (l: string) => void): { exit: Promise<
 export function startAndroidJob(j: AndroidJob): AndroidJobHandle {
   mkdirSync(dirname(j.logFile), { recursive: true, mode: 0o700 });
   const log = createWriteStream(j.logFile, { flags: "a", mode: 0o600 });
-  let icon: "poster" | "own" | "placeholder" = "placeholder";
+  let icon: "poster" | "own" | "game" | "placeholder" = "placeholder";
   const onLine = (line: string) => {
     log.write(line + "\n");
-    const m = /^@@icon (poster|own|placeholder)$/.exec(line);
+    const m = /^@@icon (poster|own|game|placeholder)$/.exec(line);
     if (m) icon = m[1] as typeof icon;
     j.onLine?.(line);
   };

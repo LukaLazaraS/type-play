@@ -555,7 +555,7 @@ function androidArgs(args) {
   if (!a.appName || a.appName.length > 30 || /[\p{Cc}]/u.test(a.appName)) throw new JobError('bad app name');
   if (a.orientation !== 'portrait' && a.orientation !== 'landscape') throw new JobError('bad orientation');
   if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(a.buildId)) throw new JobError('bad build id');
-  if (!['poster', 'own', 'placeholder'].includes(a.iconKind)) throw new JobError('bad icon kind');
+  if (!['poster', 'own', 'game', 'placeholder'].includes(a.iconKind)) throw new JobError('bad icon kind');
   return a;
 }
 

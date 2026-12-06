@@ -150,7 +150,7 @@ export const android = {
     /** The file is kept 30 days; said as what to do, not as the app expiring. */
     expires: (days: number) => (days <= 0 ? "Download it today" : days === 1 ? "Download it by tomorrow" : `Download it within ${days} days`),
     /** Where the launcher icon came from, on a done row. */
-    icon: { poster: "icon: the start screen", own: "icon: your PNG", placeholder: "icon: neutral" } as Record<string, string>,
+    icon: { poster: "icon: the start screen", own: "icon: your PNG", game: "icon: the game's icon", placeholder: "icon: neutral" } as Record<string, string>,
   },
 
   phone: {
