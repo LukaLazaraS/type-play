@@ -194,6 +194,8 @@ export async function galleryPart({ browser, base, apiBase, email, check, shot, 
     check("…the line as wide as its column, at most 64ch", Math.abs(measure.width - Math.min(measure.column, measure.ch)) <= 1, JSON.stringify(measure));
     await desc.getByRole("button", { name: "Use the AI's" }).click();
     await desc.locator(".share__pitch", { hasText: aiLine.slice(0, 40) }).waitFor({ timeout: 10_000 });
+    // The menu moves the keyboard to Edit on the next frame (requestAnimationFrame), after the line shows: wait for it.
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Edit", null, { timeout: 2_000 }).catch(() => {});
     check(
       "Use the AI's: the build's line again, the owner's gone in the API, no Use the AI's any more, the keyboard on Edit",
       (await api("GET", `/projects/${g1}`)).body?.ownerPitch === null &&
