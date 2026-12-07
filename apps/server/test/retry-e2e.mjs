@@ -42,6 +42,9 @@ await new Promise((r) => hq.listen(0, "127.0.0.1", r));
 const env = {
   MAX_RUNS: "1", QUEUE_WAIT_MIN: "0.4", QUEUE_ALERT_MIN: "0.05", QUEUE_ALERT_EVERY_MIN: "60", BILLING_JOBS: "0",
   HQ_ALERT_URL: `http://127.0.0.1:${hq.address().port}/alert`,
+  // No daily health report from a test API: started after 09:00 Tbilisi it would send one to the mock HQ and mark the
+  // day sent in the PC's own <DATA_DIR>/health-report-sent (health-report.ts dueOnBoot).
+  HEALTH_REPORT: "0",
 };
 
 async function spawnApi(port = null) {
