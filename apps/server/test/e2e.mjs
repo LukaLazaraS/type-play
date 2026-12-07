@@ -260,6 +260,9 @@ async function securityChecks() {
     BILLING_JOBS: "0",
     HQ_ALERT_URL: `http://127.0.0.1:${hq.address().port}/internal/api-alert`,
     SPEND_STATE_FILE: spendState,
+    // The daily health report off: with HQ_ALERT_URL set, an API started after 09:00 Tbilisi sends a missed report at
+    // once (health-report.ts dueOnBoot, 2026-12-05), which would be one more HQ line here (test:health covers it).
+    HEALTH_REPORT: "0",
   });
   const M = `dev:e2e-${stamp}-m@test.local`;
   const call = async (method, path, body) => {
@@ -560,8 +563,9 @@ async function pushChecks(db) {
     ok(moved.length === 1 && moved[0].userId === devId(Q), "... the device is that account's now (one row)");
     ok((await call(Q, "POST", "/me/push", devices.a.subscription)).status === 201 && (await call(P, "POST", "/me/push", devices.a.subscription)).status === 201, "... and back");
 
-    // A restart in the middle of a build: it starts again at the front of the line once (2026-12-04, runs.service
-    // recoverInterrupted), nobody told; a second restart marks it interrupted and tells the player.
+    // A restart in the middle of a build: it starts again at the front of the line, nobody told (runs.service
+    // recoverInterrupted), up to MAX_ATTEMPTS 3 (2026-12-05: up to 2 automatic retries); the third restart marks it
+    // interrupted and tells the player. Each attempt is a new 12 s run limit, and a restart here takes a few seconds.
     const restart = (await call(P, "POST", `/projects/${made.id}/messages`, { text: "Add snow HOLD", model: "fast" })).body;
     const held = restart?.messages?.at(-1)?.id;
     await sleep(1500);
@@ -572,6 +576,13 @@ async function pushChecks(db) {
     await sleep(1500);
     const retried = (await dbMain.query(`SELECT status, attempt FROM "Message" WHERE id = $1`, [held])).rows[0];
     ok(retried?.attempt === 2 && retried.status === "running", `a restart mid-build: the build starts again first (attempt ${retried?.attempt}, ${retried?.status})`);
+    push.kill();
+    await sleep(1500);
+    push = await spawnApi(env, push.port);
+    await sleep(1500);
+    const retried2 = (await dbMain.query(`SELECT status, attempt FROM "Message" WHERE id = $1`, [held])).rows[0];
+    ok(retried2?.attempt === 3 && retried2.status === "running", `... a second restart: started again first once more, the last time (attempt ${retried2?.attempt}, ${retried2?.status})`);
+    ok(pushesTo("a").length === 4, "... and nobody told while it is started again");
     push.kill();
     await sleep(1500);
     push = await spawnApi(env, push.port);
@@ -3250,9 +3261,10 @@ async function main() {
     ok(!existsSync(join(DATA, "projects", tGame.id)), "timed out before a first version: the folder is gone");
     ok((await send("GET", "/me")).body.credits.available === 20, "nothing charged for the timed-out build");
     // Now pretend the API died mid-run: the message is 'running' again when a new API starts.
-    // On its second attempt (2026-12-04): a first attempt left "running" goes back to the front of the line instead
-    // (runs.service recoverInterrupted; test:retry:e2e and the queue checks cover that).
-    await db.query(`UPDATE "Message" SET status = 'running', text = '', attempt = 2 WHERE id = $1`, [last.id]);
+    // On its last attempt (runs.service MAX_ATTEMPTS, 3 since 2026-12-05: up to 2 automatic retries): an earlier attempt
+    // left "running" goes back to the front of the line instead (recoverInterrupted; test:retry:e2e and the queue checks
+    // cover that).
+    await db.query(`UPDATE "Message" SET status = 'running', text = '', attempt = 3 WHERE id = $1`, [last.id]);
     slow.kill();
     await new Promise((r) => setTimeout(r, 1500));
     const again = await spawnApi({ RUN_TIMEOUT_MIN: "0.05" }, slow.port);
