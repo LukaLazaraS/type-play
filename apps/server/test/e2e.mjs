@@ -3237,6 +3237,7 @@ async function main() {
 
   console.log("run timeout and an interrupted run (an API of our own)");
   // RUN_TIMEOUT_MIN=0.05: 3 s, less than the fake run's 5.3 s, so every build times out.
+  const { FAILED_TEXT, MAX_ATTEMPTS } = await import("../dist/runs/runs.service.js");
   const T = `dev:e2e-${stamp}-t@test.local`;
   const slow = await spawnApi({ RUN_TIMEOUT_MIN: "0.05" });
   let tGame = null;
@@ -3264,14 +3265,14 @@ async function main() {
     // On its last attempt (runs.service MAX_ATTEMPTS, 3 since 2026-12-05: up to 2 automatic retries): an earlier attempt
     // left "running" goes back to the front of the line instead (recoverInterrupted; test:retry:e2e and the queue checks
     // cover that).
-    await db.query(`UPDATE "Message" SET status = 'running', text = '', attempt = 3 WHERE id = $1`, [last.id]);
+    await db.query(`UPDATE "Message" SET status = 'running', text = '', attempt = $2 WHERE id = $1`, [last.id, MAX_ATTEMPTS]);
     slow.kill();
     await new Promise((r) => setTimeout(r, 1500));
     const again = await spawnApi({ RUN_TIMEOUT_MIN: "0.05" }, slow.port);
     try {
       const after = (await send("GET", `/projects/${tGame.id}`)).body;
       const recovered = after?.messages.at(-1);
-      ok(recovered?.status === "failed" && /interrupted/.test(recovered.text) && recovered.credits === 0, "a run left 'running' by a dead API: marked failed ('interrupted'), 0 credits, at the next start");
+      ok(recovered?.status === "failed" && recovered.text === FAILED_TEXT.interrupted && recovered.credits === 0, `a run left 'running' on its last attempt by a dead API: marked failed ("${recovered?.text}"), 0 credits, at the next start`);
       ok(/marked 1 interrupted run/.test(again.output()), "the new API logged the interrupted run");
     } finally {
       again.kill();
