@@ -155,7 +155,8 @@ ${output.slice(-2500)}`);
     const done = ok(b.status === "done", `${format}: ${b.status}${b.failCode ? ` (${b.failCode}: ${b.failMessage})` : ""}`);
     const checks = b.checks ?? [];
     ok(checks.length > 0 && checks.every((c) => c.ok), `${format}: ${checks.length} checks green (${checks.filter((c) => !c.ok).map((c) => c.id).join(", ") || "none red"})`);
-    ok(b.icon === "poster", `${format}: the launcher icon from the game's start screen (${b.icon})`);
+    // The game's own icon first (baaa839: kind "game"; the home games have one since 12-06), its start screen if it has none.
+    ok(b.icon === "game" || b.icon === "poster", `${format}: the launcher icon from the game's icon or start screen (${b.icon})`);
     const log = join(DATA, "logs", `android-${b.id}.log`);
     if (existsSync(log)) copyFileSync(log, join(OUT, `${b.id}.log`));
     const row = { format, id: b.id, status: b.status, failCode: b.failCode ?? null, versionCode: b.versionCode, versionName: b.versionName, bytes: b.bytes ?? null, sha256: b.sha256 ?? null, icon: b.icon, checks: checks.map((c) => `${c.ok ? "ok" : "RED"} ${c.id}: ${c.text}`) };
