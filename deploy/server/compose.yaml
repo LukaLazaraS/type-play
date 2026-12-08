@@ -12,7 +12,7 @@ services:
         NEXT_PUBLIC_APP: "1"
         # The closed beta (beta 1): the signed-out /create and /games say so before sign-in. Keep it with the API's
         # BETA_INVITE_ONLY (deploy/api/compose.yaml): "0" for both when the app opens to everyone.
-        NEXT_PUBLIC_CLOSED_BETA: "1"
+        NEXT_PUBLIC_CLOSED_BETA: "0"
         # Google's own sign-in button (2026-11-04): "1" = Google's button on typeplay.app with its token handed to
         # Supabase, so Google's screens and emails name typeplay.app (TypePlay once the brand is verified) instead of the
         # Supabase project's address; where a blocker stops Google's script, the redirect through Supabase as before.
@@ -24,8 +24,8 @@ services:
         # Empty = the billing page says "opens here soon". Set with the API's PADDLE_ENV (deploy/api/compose.yaml).
         # Go paid (docs/beta/runbook.md step 13) sets both at once: "live" and live_1f80bbe8fcc5597c2ac2a5af06a (the live
         # token "typeplay-web", 2026-10-25). Not one without the other: the build refuses a token without its environment.
-        NEXT_PUBLIC_PADDLE_ENV: ""
-        NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: ""
+        NEXT_PUBLIC_PADDLE_ENV: "live"
+        NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: "live_1f80bbe8fcc5597c2ac2a5af06a"
         # Notifications (Web Push): the public half of the live VAPID pair. Left empty here: deploy.mjs `site` puts the
         # root .env's VAPID_LIVE_PUBLIC_KEY into the copy it uploads, so it always matches the API's private key. Empty =
         # the site offers no notifications (no ask, no switch on /account).

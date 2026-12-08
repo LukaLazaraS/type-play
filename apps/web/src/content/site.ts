@@ -20,13 +20,13 @@ export const site = {
   // once that registration exists. `country` is only the governing law of the terms.
   seller: {
     name: "Luka Lazarashvili",
-    form: null as string | null, // "Individual Entrepreneur" once registered (right after Paddle's approval, Luka 10-23)
+    form: "Individual Entrepreneur" as string | null, // registered 2026-11, Small Business Status 2026-12-06
     country: "Georgia",
   },
   minAge: 13,
   paidAge: 18,
   refundDays: 14,
-  updated: "1 December 2026",
+  updated: "8 December 2026",
 } as const;
 
 // Only the web build exists today. The others say "coming" until they do (Luka, 2026-10-14):

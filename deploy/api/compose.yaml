@@ -34,11 +34,10 @@ services:
       RUNNER_SOCKET: /run/typeplay/runner.sock
       KEY_PROXY_HOST: 0.0.0.0
       KEY_PROXY_URL: http://api:8787
-      # 3 builds at once with 1 browser slot (the runner's BROWSER_SLOTS below): 3 runs in their checks at once stay under
-      # the runner's 5.5 GB (3.93 GB) with every check right; 4 don't fit (docs/research/build-capacity-2026-11-07.md, re-run
-      # 12-04). A CPX42 rescale is env only: MAX_RUNS 8 here, BROWSER_SLOTS and the runner's cpus/mem_limit
-      # (deploy/README.md "Build capacity": measure the slots there first).
-      MAX_RUNS: "3"
+      # CPX42 since the open launch (2026-12-08): 8 builds at once with 2 browser slots (the runner's BROWSER_SLOTS below)
+      # stay at 9.59 GB of the runner's 13 GB with every check right; 3 slots made 2 of 8 checks read "froze"
+      # (scripts/capacity/results-2026-12-08.txt). On the CPX32 it was 3 runs, 1 slot, cpus 3.0, 5632m (results-2026-12-04.txt).
+      MAX_RUNS: "8"
       RUN_TIMEOUT_MIN: "40"
       DATA_DIR: /data
       API_PUBLIC_URL: https://api.typeplay.app
@@ -59,7 +58,7 @@ services:
       # environment and the catalog. Empty PADDLE_ENV = billing off (the API refuses a key without it).
       # sandbox: real Paddle sandbox, usable on the live site only by ADMIN_EMAILS; live after Paddle's approval.
       # The prices: the live catalog's (paddle:catalog --env live, 2026-10-25), unused while PADDLE_ENV is "".
-      PADDLE_ENV: ""
+      PADDLE_ENV: "live"
       PADDLE_PRICE_MEDIUM: "pri_01m5raan7vzf86h1380qw7hdjy"
       PADDLE_PRICE_HIGH: "pri_01m5raanvkvtv9zrr9t405jghn"
       PADDLE_PRICE_ULTRA: "pri_01m5raapf6vw3c21rmvecksma5"
@@ -68,7 +67,7 @@ services:
       ADMIN_EMAILS: "lazarashvili02@gmail.com"
       # The closed beta (beta 1; apps/server/README.md "The closed beta"): only invited emails (`admin invite add`) and
       # ADMIN_EMAILS get past the sign-in. On by default in production; "0" opens the app to everyone (then `api`).
-      BETA_INVITE_ONLY: "1"
+      BETA_INVITE_ONLY: "0"
       # The Anthropic spend stop (apps/server/src/runs/spend-guard.ts): HQ is told through the hq-heartbeat container's
       # internal path (on the web network only; Caddy sends just /hq-heartbeat/* there). The $300 warning: API_SPEND_ALERT_USD.
       HQ_ALERT_URL: http://hq-heartbeat:8788/internal/api-alert
@@ -104,17 +103,17 @@ services:
     environment:
       DATA_DIR: /data
       RUNNER_SOCKET: /run/typeplay/runner.sock
-      # This is the server: the check's Godot and browser use the runner's whole cap below (cpus: 3.0), not the
+      # This is the server: the check's Godot and browser use the runner's whole cap below (cpus: 7.0), not the
       # developer PC's "keep 4 cores free" (packages/agent/tools/cpu.mjs; the runner passes it to every job).
       TYPEPLAY_SERVER: "1"
-      RUNNER_SLOTS: "6"
+      # Twice MAX_RUNS (a build's icon step runs as a second job beside it): 6 for 3 on the CPX32, 16 for 8 on the CPX42.
+      RUNNER_SLOTS: "16"
       RUN_TIMEOUT_MIN: "40"
-      # At most 1 hidden browser at once across all builds (a flock slot each, freed by the kernel when a browser dies).
-      # 12-04 re-run on these limits: 2 at once kept memory at 4.59 GB but all 3 checks said "the game froze" falsely (two
-      # software-drawn browsers and the other runs' Godot on 3 vCPU); 1 at once: 3.93 GB, every check right, checks up to
-      # ~3 min longer. Each browser is stopped past BROWSER_MEM_MB (2.5 GB, twice a normal check's peak) and the check says
-      # so (packages/agent/tools/web.mjs).
-      BROWSER_SLOTS: "1"
+      # At most 2 hidden browsers at once across all builds (a flock slot each, freed by the kernel when a browser dies).
+      # CPX42, 12-08 on these limits with 8 builds at once: 2 slots kept every check right at 9.59 GB; 3 made 2 of 8 say "the
+      # game froze" falsely (software-drawn browsers starving each other). On the CPX32 (3 vCPU) it was 1 (12-04). Each
+      # browser is stopped past BROWSER_MEM_MB (2.5 GB, twice a normal check's peak) and the check says so (tools/web.mjs).
+      BROWSER_SLOTS: "2"
       BROWSER_MEM_MB: "2560"
       ASSET_LIBRARY: /assets
       # Android jobs (one at a time): Godot's exporter finds the JDK and SDK through these on a fresh
@@ -129,9 +128,9 @@ services:
       - ./assets:/assets:ro
       - runner-socket:/run/typeplay
     networks: [agents]
-    cpus: 3.0
-    mem_limit: 5632m
-    memswap_limit: 5632m
+    cpus: 7.0
+    mem_limit: 13312m
+    memswap_limit: 13312m
     pids_limit: 4096
     shm_size: 1g
     # Root only to switch each job to its throwaway user; just the capabilities that needs.

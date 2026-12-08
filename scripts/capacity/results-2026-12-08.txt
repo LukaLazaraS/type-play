@@ -1,0 +1,31 @@
+CPX42 slot measurement 2026-12-08 (open launch day, before the rescale; deploy/README.md "Build capacity").
+WSL, the CPX42 runner's limits: --pool-mem 13G --pool-cpu 450 (7 vCPU), MAX_RUNS 8, agent stand-ins 550 MB a job, 8 checks started together.
+Each check's 1 error is "[tuning] no tuning.json": the test games predate tuning (as in results-2026-12-04.txt).
+  cpx42s2-1208  8 at once, 2 browser slots   measure.mjs --games (8) --pool-cpu 450 --pool-mem 13G --browser-slots 2 --max-runs 8 --agent-mb 550
+  cpx42s3-1208  the same with --browser-slots 3
+Pick: 2 slots (every check right, peak 9.59 GB of 13 GB); 3 slots made 2 of 8 checks say "froze" falsely.
+
+cpx42s2-1208: games snow2d, house3d, match3heavy, snow2d, house3d, match3heavy, snow2d, house3d; pool 13G / CPU 450%; MAX_RUNS 8; at most 2 browsers at once (web.mjs flock slots); agent stand-in 550 MB a job; stagger 0 s
+pool: kernel peak 9.59 GB (sampled 9.59; anon+shmem at most 9.38 GB); OOM kills 0; CPU 2717 CPU-s over 640.7 s
+j3-match3heavy: CHECK: FAIL (1 error) in 337 s (slot waits 52+94+17 s), exit 1; job peak 1.76 GB (kernel), OOM kills 0; 240 CPU-s
+j8-house3d: CHECK: FAIL (1 error) in 424 s (slot waits 0+67+83+4 s), exit 1; job peak 2.15 GB (kernel), OOM kills 0; 432 CPU-s
+j7-snow2d: CHECK: FAIL (1 error) in 475 s (slot waits 163+89+0+20 s), exit 1; job peak 1.66 GB (kernel), OOM kills 0; 295 CPU-s
+j2-house3d: CHECK: FAIL (1 error) in 515 s (slot waits 57+33+20+152 s), exit 1; job peak 1.92 GB (kernel), OOM kills 0; 445 CPU-s
+j1-snow2d: CHECK: FAIL (1 error) in 593 s (slot waits 107+162+90+32 s), exit 1; job peak 1.70 GB (kernel), OOM kills 0; 308 CPU-s
+j4-snow2d: CHECK: FAIL (1 error) in 601 s (slot waits 217+25+72+89 s), exit 1; job peak 1.65 GB (kernel), OOM kills 0; 301 CPU-s
+j6-match3heavy: CHECK: FAIL (1 error) in 619 s (slot waits 82+343+8 s), exit 1; job peak 1.83 GB (kernel), OOM kills 0; 264 CPU-s
+j5-house3d: CHECK: FAIL (1 error) in 641 s (slot waits 0+304+63+12 s), exit 1; job peak 2.09 GB (kernel), OOM kills 0; 430 CPU-s
+
+cpx42s3-1208: games snow2d, house3d, match3heavy, snow2d, house3d, match3heavy, snow2d, house3d; pool 13G / CPU 450%; MAX_RUNS 8; at most 3 browsers at once (web.mjs flock slots); agent stand-in 550 MB a job; stagger 0 s
+pool: kernel peak 9.41 GB (sampled 9.31; anon+shmem at most 9.22 GB); OOM kills 0; CPU 2266 CPU-s over 512.6 s
+j1-snow2d: CHECK: FAIL (1 error) in 294 s after 0 s in line (slot waits 0+40+43+10 s), exit 1; job peak 1.63 GB (kernel), OOM kills 0; 215 CPU-s
+j7-snow2d: CHECK: FAIL (1 error) in 329 s (slot waits 47+18+1+48 s), exit 1; job peak 1.64 GB (kernel), OOM kills 0; 227 CPU-s
+j6-match3heavy: CHECK: FAIL (1 error) in 329 s (slot waits 65+20+47 s), exit 1; job peak 1.75 GB (kernel), OOM kills 0; 220 CPU-s
+j3-match3heavy: CHECK: FAIL (1 error) in 370 s (slot waits 18+105+24 s), exit 1; job peak 1.72 GB (kernel), OOM kills 0; 220 CPU-s
+j8-house3d: CHECK: FAIL (2 errors) in 384 s (slot waits 0+24+42+50 s), exit 1; job peak 1.99 GB (kernel), OOM kills 0; 323 CPU-s
+     [browser] the game froze: the page stopped responding while it played (look for a loop that never ends, e.g. a while loop in _process or _draw)
+j4-snow2d: CHECK: FAIL (1 error) in 460 s (slot waits 104+138+21+0 s), exit 1; job peak 1.67 GB (kernel), OOM kills 0; 274 CPU-s
+j2-house3d: CHECK: FAIL (2 errors) in 511 s (slot waits 0+183+47+0 s), exit 1; job peak 1.93 GB (kernel), OOM kills 0; 387 CPU-s
+     [browser] the game froze: the page stopped responding while it played (look for a loop that never ends, e.g. a while loop in _process or _draw)
+j5-house3d: CHECK: FAIL (1 error) in 513 s (slot waits 178+50+0+0 s), exit 1; job peak 1.95 GB (kernel), OOM kills 0; 398 CPU-s
+
