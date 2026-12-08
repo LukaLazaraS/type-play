@@ -31,11 +31,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const admin = (...args) => spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", ...args], { windowsHide: true, cwd: here, encoding: "utf8" });
 
 async function api(token, method, path, body) {
-  const res = await fetch(API + path, {
+  const send = () => fetch(API + path, {
     method,
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  // The admin CLI (tsx, 5+ s on this PC) outlasts Node's 5 s keep-alive: the API closes the idle socket as fetch reuses
+  // it, and fetch never retries a POST. A reset of a reused socket means the request wasn't read: send it once more.
+  const res = await send().catch((e) => (e.cause?.code === "ECONNRESET" ? send() : Promise.reject(e)));
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }

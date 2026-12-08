@@ -27,8 +27,10 @@ const KIND_BY_EXT: Record<string, AssetKind> = {
 };
 /** The scripts and scenes searched for where an asset is used. */
 const TEXT_EXT = new Set(["gd", "tscn", "tres", "gdshader", "godot"]);
-/** Not the game's own content (collect() already leaves out .git, .godot, export/ and the agent's log). */
-const SKIP_TOP = new Set(["test", "addons"]);
+/** Not the game's own content (collect() already leaves out .git, .godot, export/ and the agent's log). meta/ is the
+ *  build's own record (ICON.png since the icon step, 12-04; a .gdignore folder Godot skips): the icon has its own control
+ *  in the Share menu, and listed here every game, even one with nothing else, showed an "Icon" asset. */
+const SKIP_TOP = new Set(["test", "addons", "meta"]);
 const LIMIT = {
   picture: 20 << 20,
   model: MAX_MODEL_BYTES,
