@@ -276,6 +276,8 @@ Cloudflare (orange cloud) and Browser Integrity Check is on; Paddle asks for bot
    skip it. Turn it off if it is on.
 8. Tell Claude "rule in": Claude posts to the webhook path again and expects the API's own answer, not a challenge.
 
+**Went live 2026-12-09 ~00:15 Tbilisi** (HQ job `typeplay-go-paid-20261208`, after Luka's Small Business Status on 12-06): the lines below plus `BETA_INVITE_ONLY: "0"` and `NEXT_PUBLIC_CLOSED_BETA: "0"` (open sign-up), deployed with `games`, `api` and `site`; `/health` billing live and ready, the live checkout opened for the four plans (not paid). The one real purchase is Luka's $10 pack (his account is on Medium; packs are for paid plans), refunded the same hour.
+
 **The switch** [Claude, on "go paid" after the IE]: five lines in three files, then two deploys (about 15 minutes).
 
 1. `deploy/api/compose.yaml`: `PADDLE_ENV: "live"` (from `""`).

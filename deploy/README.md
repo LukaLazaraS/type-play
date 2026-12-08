@@ -102,8 +102,8 @@ and re-run 12-04 with the slot code (`scripts/capacity/`):
 
 | Server | Runner | `MAX_RUNS` | `BROWSER_SLOTS` | $ a month |
 |---|---|---|---|---|
-| CPX32 (today) | `cpus: 3.0`, `mem_limit`/`memswap_limit` 5632m | 3 | 1 (measured 12-04: 2 made all 3 checks read "froze") | 41.99 |
-| CPX42 (launch) | `cpus: 7.0`, ~13 GB | 8 | 2-3: measure first (`measure.mjs --pool-cpu 450 --pool-mem 13G --browser-slots N --max-runs 8`; the 11-07 figure of 4 was with a lighter check) | 81.99 |
+| CPX32 (until 2026-12-08) | `cpus: 3.0`, `mem_limit`/`memswap_limit` 5632m | 3 | 1 (measured 12-04: 2 made all 3 checks read "froze") | 41.99 |
+| **CPX42 (since the open launch, 2026-12-09)** | `cpus: 7.0`, `mem_limit`/`memswap_limit` 13312m, `RUNNER_SLOTS` 16 | 8 | 2 (measured 12-08, `scripts/capacity/results-2026-12-08.txt`: 8 at once, every check right, 9.59 GB; 3 made 2 of 8 read "froze") | 81.99 |
 
 More players at once never crash a build or fail a check: past `MAX_RUNS` builds wait in line, past `BROWSER_SLOTS`
 browsers wait for a slot. A build our server still kills is retried at the front of the line, at most twice, uncharged;
@@ -118,7 +118,7 @@ spend against the $500 cap, sign-ups, gallery reports); an API down at 09:00 sen
 hq-heartbeat says at 09:20 when none came. The host's part comes from `api/health/host-health.sh`, run as root every 15 minutes by
 `typeplay-host-health.timer`; the Part 2 deploy installs it once:
 `cp health/typeplay-host-health.* /etc/systemd/system/ && systemctl enable --now typeplay-host-health.timer` (in
-`/opt/typeplay-api`). Until then the report says the host's numbers are missing.
+`/opt/typeplay-api`). Until then the report says the host's numbers are missing. **Installed 2026-12-09**: `deploy.mjs api` does not upload `api/health/`, so the three files were copied to `/opt/typeplay-api/health/` over SSH first; the timer is active.
 
 ## The API (api.typeplay.app): ready, not live yet
 
@@ -178,7 +178,7 @@ How the agent is kept away from secrets, and what that doesn't cover: `apps/serv
 
 - **A deploy restarts the runner**, which stops running builds (players are not charged; they see
   "interrupted"). `api` refuses while builds run; `--force` overrides.
-- **Open launch day (Luka 2026-12-04: on that day, not before; Hetzner bills by the hour after use, the 7th of the next month):** rescale to CPX42 in the Hetzner console ("CPU and RAM only"), then raise the
+- **Done 2026-12-09 ~00:00 (open launch):** typeplay-api is a CPX42 (8 vCPU, 16 GB; via the Hetzner API: shutdown, change_type with `upgrade_disk: false`, power on; 57 s down, no builds running), limits as in "Build capacity". Was: **Open launch day (Luka 2026-12-04: on that day, not before; Hetzner bills by the hour after use, the 7th of the next month):** rescale to CPX42 in the Hetzner console ("CPU and RAM only"), then raise the
   runner's `cpus`/`mem_limit` and `MAX_RUNS` in `api/compose.yaml` and run `api`.
 - **The browser:** Debian's Chromium is the one part not yet run in this exact image (its SwiftShader,
   for WebGL without a GPU, is in `chromium-common`). The image build stops if it can't do WebGL 2, so a

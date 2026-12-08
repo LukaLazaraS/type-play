@@ -1,4 +1,8 @@
-# The open launch's waitlist mail (written 2026-11-30, not sent)
+# The open launch's waitlist mail (written 2026-11-30; nobody to send it to)
+
+**2026-12-09, launch day:** `waitlist-mail.mjs plan` and `admin:live waitlist list` both said the waitlist is empty
+(nobody pressed "Tell me when it opens"), so no mail went out and no address was kept. The closed-beta page that collected
+them is gone with open sign-up.
 
 Who: everyone who pressed "Tell me when it opens" on the closed-beta page (the `WaitlistEntry` table, live database).
 The privacy policy says the address "is kept until we've told you or you take it off the list", so each address is
