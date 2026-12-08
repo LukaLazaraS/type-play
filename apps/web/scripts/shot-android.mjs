@@ -148,10 +148,10 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
     const problem = await page.locator("#droid-package-error").innerText();
     check("a com.example name is refused before sending", /Google Play doesn't allow/.test(problem), problem);
     await page.fill("#droid-package", `com.shots.cat${stamp}`);
-    await page.setInputFiles('input[type="file"]', { name: "icon.png", mimeType: "image/png", buffer: ICON });
-    await page.locator('.ident__tile img[src^="blob:"]').waitFor({ timeout: 10_000 });
+    await page.setInputFiles('.ident__icon input[type="file"]', { name: "icon.png", mimeType: "image/png", buffer: ICON });
+    await page.locator('.icontile img[src^="blob:"]').waitFor({ timeout: 10_000 });
     check("an uploaded 512×512 PNG shows in the tile", true);
-    await page.setInputFiles('input[type="file"]', { name: "small.png", mimeType: "image/png", buffer: squarePng(300) });
+    await page.setInputFiles('.ident__icon input[type="file"]', { name: "small.png", mimeType: "image/png", buffer: squarePng(300) });
     await page.locator(".ident__icon .error-line").waitFor({ timeout: 5_000 });
     check("a 300×300 PNG is refused", /512×512/.test(await page.locator(".ident__icon .error-line").innerText()));
     await page.waitForTimeout(200);
@@ -177,7 +177,7 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
     await shot(page, "android-hub-empty-desktop", true);
 
     // The icon on a later visit: this visit's upload is in memory; after a reload the card asks the API for the PNG (with the sign-in header) and shows that.
-    const tile = page.locator(".droid__app .ident__tile");
+    const tile = page.locator(".droid__app .icontile");
     check("set up: the tile shows the uploaded icon from memory, no request for it", (await tile.locator('img[src^="blob:"]').count()) === 1 && iconRequests.length === 0, String(iconRequests.length));
     const [iconRes] = await Promise.all([
       page.waitForResponse((r) => /\/projects\/[^/]+\/android\/icon$/.test(r.url()) && r.request().method() === "GET", { timeout: 30_000 }),
@@ -191,8 +191,8 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
     await page.waitForTimeout(300);
     await shotOf(page.locator(".droid__app"), "android-this-app-1440");
     await page.locator(".droid__app").getByRole("button", { name: "Change" }).click();
-    await page.locator('.droid__app .ident__icon .ident__tile img[src^="blob:"]').waitFor({ timeout: 5_000 });
-    check("Change: the form's tile shows the stored icon too, with Upload another and Use the game's picture", (await page.locator(".droid__app .ident__icon").getByRole("button", { name: "Upload another" }).count()) === 1 && (await page.locator(".droid__app .ident__icon").getByRole("button", { name: "Use the game's picture" }).count()) === 1);
+    await page.locator('.droid__app .ident__icon .icontile img[src^="blob:"]').waitFor({ timeout: 5_000 });
+    check("Change: the form's tile shows the stored icon too, with Upload another and Use the game's picture", (await page.locator(".droid__app .ident__icon").getByRole("button", { name: "Upload another" }).count()) === 1 && (await page.locator(".droid__app .ident__icon").getByRole("button", { name: /^Use the game's (icon|picture)$/ }).count()) === 1);
     await page.waitForTimeout(300);
     await shotOf(page.locator(".droid__app"), "android-this-app-edit-1440");
     await page.locator(".droid__app").getByRole("button", { name: "Cancel" }).click();
@@ -371,11 +371,11 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
     await page.locator(".droid__app").waitFor({ timeout: 30_000 });
     await page.locator(".droid__app").getByRole("button", { name: "Change" }).click();
     await page.setInputFiles('.droid__app input[type="file"]', { name: "light.png", mimeType: "image/png", buffer: LIGHT });
-    await page.locator('.droid__app .ident__icon .ident__tile img[src^="blob:"]').waitFor({ timeout: 10_000 });
+    await page.locator('.droid__app .ident__icon .icontile img[src^="blob:"]').waitFor({ timeout: 10_000 });
     await page.getByRole("button", { name: "Save" }).click();
-    await page.locator('.droid__app .droid__who .ident__tile img[src^="blob:"]').waitFor({ timeout: 10_000 });
+    await page.locator('.droid__app .droid__who .icontile img[src^="blob:"]').waitFor({ timeout: 10_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator('.droid__app .droid__who .ident__tile img[src^="blob:"]').waitFor({ timeout: 15_000 });
+    await page.locator('.droid__app .droid__who .icontile img[src^="blob:"]').waitFor({ timeout: 15_000 });
     await page.waitForTimeout(400);
     const lightBytes = await tile.locator("img").evaluate(async (img) => (await (await fetch(img.src)).blob()).size);
     check("another icon uploaded: a later visit shows the new PNG from the API, not the old one", lightBytes === LIGHT.length && lightBytes !== ICON.length, `${lightBytes} bytes, old ${ICON.length}`);
@@ -385,14 +385,14 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
 
     // "Use the game's picture": the tile goes back to the start screen, and a later visit asks the API for no icon at all.
     await page.locator(".droid__app").getByRole("button", { name: "Change" }).click();
-    await page.getByRole("button", { name: "Use the game's picture" }).click();
-    await page.locator('.droid__app .ident__tile img[src*="/builds/"]').waitFor({ timeout: 5_000 });
+    await page.getByRole("button", { name: /^Use the game's (icon|picture)$/ }).click();
+    await page.locator('.droid__app .icontile img[src*="/builds/"]').waitFor({ timeout: 5_000 });
     await page.getByRole("button", { name: "Save" }).click();
-    await page.locator('.droid__app .droid__who .ident__tile img[src*="/builds/"]').waitFor({ timeout: 10_000 });
+    await page.locator('.droid__app .droid__who .icontile img[src*="/builds/"]').waitFor({ timeout: 10_000 });
     check("back to the game's picture: the tile shows the start screen, the card says so", /The game's start screen/.test(await page.locator(".droid__app").innerText()));
     iconRequests.length = 0;
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.locator('.droid__app .droid__who .ident__tile img[src*="/builds/"]').waitFor({ timeout: 15_000 });
+    await page.locator('.droid__app .droid__who .icontile img[src*="/builds/"]').waitFor({ timeout: 15_000 });
     await page.waitForTimeout(500);
     check("a later visit with no uploaded icon makes no icon request (the start screen comes from the games origin)", iconRequests.length === 0, String(iconRequests.length));
   } finally {
