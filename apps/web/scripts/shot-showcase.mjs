@@ -1,10 +1,10 @@
-// The six showcase games in the gallery (2026-10-29), end to end with screenshots, on a stack of its own on ports picked
+// The showcase games in the gallery (2026-10-29; fifteen since 2026-12-10: src/gallery/showcase-list.ts), end to end with screenshots, on a stack of its own on ports picked
 // free and a database of its own (dev-env.mjs useOwnStack), so the local site and other runs are never touched:
-// `admin gallery showcase` twice (6 added, then nothing to change), a tester's game beside them (the fake agent's build,
-// shared, in the gallery, one play), then /explore signed out at 1440 and 390 px: Popular, New and All with the seven,
-// the six's kinds and posters; a showcase card opens its share page, Play starts the game there (one play counted), Full
-// screen and back, Report this game sends a report. Needs the six show-*-polished builds and the engine in apps/games
-// (git-ignored; a checkout without them copies apps/games/engine and builds/show-*-polished from the main one). Build the
+// `admin gallery showcase` twice (15 added, then nothing to change), a tester's game beside them (the fake agent's build,
+// shared, in the gallery, one play), then /explore signed out at 1440 and 390 px: Popular, New and All with the sixteen,
+// the fifteen's kinds and posters; a showcase card opens its share page, Play starts the game there (one play counted), Full
+// screen and back, Report this game sends a report. Needs the fifteen builds showcase-list.ts names and the engine in apps/games
+// (git-ignored; a checkout without them copies apps/games/engine and those builds from the main one). Build the
 // API first (npm run build -w @typeplay/server), then, through the CPU limiter:
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-showcase.mjs [outDir]
 // Shots in .impeccable/review/showcase/. Afterwards the tester's account closes; the database goes with the run.
@@ -34,6 +34,15 @@ const SIX = [
   { id: "showmatch3", name: "Petal Pop", kind: "Puzzle" },
   { id: "showrunner", name: "Rooftop Ninja", kind: "Runner" },
   { id: "show3d", name: "Sky Hopper", kind: "Platformer" },
+  { id: "showrobot", name: "Robot Runner", kind: "Runner" },
+  { id: "showfruit", name: "Fruit Match", kind: "Puzzle" },
+  { id: "showtown", name: "Town Driver 3D", kind: "Racer" },
+  { id: "shownight", name: "Night Runner", kind: "Runner" },
+  { id: "showfruitnight", name: "Fruit Match Night", kind: "Puzzle" },
+  { id: "showdash", name: "Desert Dash", kind: "Runner" },
+  { id: "showbox", name: "Box Push", kind: "Puzzle" },
+  { id: "showcar", name: "Little Car", kind: "Racer" },
+  { id: "showblackhole", name: "Black Hole Galaxy", kind: "Arcade" },
 ];
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -134,7 +143,7 @@ try {
 
   // ---- The command, twice ----------------------------------------------------------------------------
   const first = admin("gallery", "showcase");
-  check("admin gallery showcase: 6 added", first.status === 0 && /6 added to the gallery/.test(first.stdout), (first.stderr || first.stdout).trim().split("\n").slice(-2).join(" / "));
+  check(`admin gallery showcase: ${SIX.length} added`, first.status === 0 && new RegExp(`${SIX.length} added to the gallery`).test(first.stdout), (first.stdout || first.stderr).trim().split("\n").slice(-2).join(" / "));
   const again = admin("gallery", "showcase");
   check("run again: nothing to change", again.status === 0 && /nothing to change/.test(again.stdout), again.stdout.trim().split("\n").at(-1));
 
@@ -157,10 +166,10 @@ try {
     await page.goto(`${base}/explore`, { waitUntil: "domcontentloaded", timeout: 180_000 });
     await page.locator(".feature").waitFor({ timeout: 120_000 });
     await page.waitForLoadState("networkidle");
-    // Popular: the week's most played on top (the tester's, one play), then the six at 0 plays in the home page's order.
+    // Popular: the week's most played on top (the tester's, one play), then the showcase games at 0 plays in the home page's order.
     const popular = await names(page);
     check(`${label} Popular: the tester's game on top in its frame`, (await page.locator(".feature__name").innerText()) === TESTER_GAME);
-    check(`${label} Popular: the seven, the six in the home page's order after it`, popular.join() === [TESTER_GAME, ...SIX.map((g) => g.name)].join(), popular.join(", "));
+    check(`${label} Popular: the ${SIX.length + 1}, the ${SIX.length} in the home page's order after it`, popular.join() === [TESTER_GAME, ...SIX.map((g) => g.name)].join(), popular.join(", "));
     await wake(page);
     const cards = await postersOf(page, SIX.map((g) => g.name));
     // At 390 Island Rush has the play from the 1440 pass ("1 play this week · Racer").
@@ -174,10 +183,10 @@ try {
     await shot(page, `explore-${label}-library`);
     await page.evaluate(() => window.scrollTo(0, 0));
     await sorted(page, "New");
-    check(`${label} New: the tester's game (listed last) first, then the six`, (await names(page)).join() === [TESTER_GAME, ...SIX.map((g) => g.name)].join());
+    check(`${label} New: the tester's game (listed last) first, then the ${SIX.length}`, (await names(page)).join() === [TESTER_GAME, ...SIX.map((g) => g.name)].join());
     await sorted(page, "All");
     const az = await names(page);
-    check(`${label} All: the seven A to Z`, az.length === 7 && az.every((n, i) => i === 0 || az[i - 1].localeCompare(n, "en", { sensitivity: "base" }) <= 0), az.join(", "));
+    check(`${label} All: the ${SIX.length + 1} A to Z`, az.length === SIX.length + 1 && az.every((n, i) => i === 0 || az[i - 1].localeCompare(n, "en", { sensitivity: "base" }) <= 0), az.join(", "));
     await shot(page, `explore-all-${label}`);
     await page.getByRole("radio", { name: "Platformer" }).click();
     await page.locator(".library__grid:not([aria-busy])").waitFor({ timeout: 30_000 });
