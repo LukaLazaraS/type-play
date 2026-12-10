@@ -30,6 +30,9 @@ services:
         # root .env's VAPID_LIVE_PUBLIC_KEY into the copy it uploads, so it always matches the API's private key. Empty =
         # the site offers no notifications (no ask, no switch on /account).
         NEXT_PUBLIC_VAPID_PUBLIC_KEY: ""
+        # The game icons look (apps/web/src/lib/look.ts): "1" since 2026-12-10 (Luka picked it); "0" = the classic look.
+        # Any visitor can still switch with ?look=classic or ?look=icons (cookie tp_look).
+        NEXT_PUBLIC_GAME_ICONS: "1"
     init: true
     restart: unless-stopped
   caddy:

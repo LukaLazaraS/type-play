@@ -425,8 +425,13 @@ every game ... when someone builds a game ... changeable"). The method was picke
   `gallery icons` read on live 12-10 (read-only): 12 players' games would get an icon (Shape Escape, Mosquito Night, Buzz
   Bite, Scrap Siege, Dead Haul, Sparkle Cleaners, Tank City, Deep Gods, Fish for Nefi, Laser Cats, Rock Haul, Beaver
   Valley); each icon run also runs the check, so its version gets a play picture (run.mjs `writeCard`, publish.ts
-  `shotOf`). Last, `node deploy/deploy.mjs site` for the sharp icon serving (fcb1fd5, 8243b91, fc510a6; the icons look
-  stays off for visitors: `NEXT_PUBLIC_GAME_ICONS` unset). Sky Hopper's `show-3d-polished-v3/icon.png` is replaced under
+  `shotOf`). Last, `node deploy/deploy.mjs site` for the sharp icon serving (fcb1fd5, 8243b91, fc510a6) and the icons look
+  for every visitor (`NEXT_PUBLIC_GAME_ICONS: "1"` in `deploy/server/compose.yaml`, an ARG in its Dockerfile). **Shipped
+  2026-12-10** (HQ job typeplay-icons-ship, Luka's go), every step in this order: 9 added (27 games in the gallery), 14
+  moved to Luka's account, 12 players' icon runs queued; the images before it stay on the servers as
+  `typeplay-api:rollback-20261210` and `typeplay-web:rollback-20261210`. **An icon-only run fails the check on a game
+  with no `tuning.json`** (made before the Tune panel, 11-22: `tools/tuning-check.mjs` "[tuning] no tuning.json"), since
+  that run never edits the game; it rolls back, the game keeps its version, nothing charged (Tank City, 12-10). Sky Hopper's `show-3d-polished-v3/icon.png` is replaced under
   the same name and typeplay.dev sends builds with `max-age=31536000, immutable` (Cloudflare doesn't cache them,
   `cf-cache-status: DYNAMIC`, read 12-10): no live page showed that file before (the gallery's versions had no icon, the
   home tile is the site's own file), so no browser holds the old one; a later replacement of a published build's file

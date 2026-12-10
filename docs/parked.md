@@ -27,7 +27,10 @@ the latest days that keep the plan on track; move an item to "Done" when finishe
 
 ## For Luka's website review (provisional calls; not urgent)
 
-- **Game icons (2026-12-04, job typeplay-game-icons-20261204): pick the look.** The method sheet:
+- **Game icons: Luka picked the icons look; live for every visitor since 2026-12-10** (job typeplay-icons-ship-20261210;
+  `?look=classic` still switches; 15 showcase games in the gallery, 14 in Luka's account; the run: `apps/server/README.md`
+  "The fifteen showcase games and Luka's account"). History below.
+  **(2026-12-04, job typeplay-game-icons-20261204): pick the look.** The method sheet:
   `docs/research/game-icons-2026-12-04/sheet.png` (every home and gallery game: today's picture, the gameplay cut, the
   code-made icon on Haiku and on Sonnet, at 180 and 48 px). The new look is built beside the current one: open
   http://localhost:3000/?look=icons and /explore?look=icons, and `?look=classic` for today's (before/after shots in the
