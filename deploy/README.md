@@ -127,7 +127,9 @@ database but not the server's files: its "Server" line says the API's starts and
 **Docker's build cache has a budget** (2026-12-10: 107 GB of it had filled the API server's disk to 77%; the games' data was
 132 MB): every `api` deploy (and `api-setup`) ends with `docker builder prune -f --keep-storage 10GB`, every `site` deploy
 with the same at 5 GB (that server's disk is 38 GB; 18.7 GB of cache had piled up there). The newest layers stay, so the
-next build is still quick. The host's numbers carry the cache's size (`buildCacheGB`): the daily report shows it on the
+next build is still quick. The budget is for the cache nothing uses: `docker system df` keeps counting the layers the
+running images are built from too (first run 2026-12-10 on the API server: 31.4 GB → 23.3 GB, of it 10 GB reclaimable;
+disk 31% → 26%). The host's numbers carry the cache's size (`buildCacheGB`): the daily report shows it on the
 Server line, and when the disk passes 80% the "needs a look" line names it (`disk 82% full (Docker's build cache 60 GB)`).
 By hand: `node deploy/deploy.mjs api-ssh "docker system df"`, then the same prune.
 
