@@ -23,6 +23,14 @@ if (paddleToken) {
   if (paddleEnv === "live" && process.env.NODE_ENV !== "production") throw new Error("A live Paddle client token is for production builds only: refusing to build.");
 }
 
+// The games origin's pictures (a game's icon.png, 2026-12-10) go through the image optimizer, so a 36 px gallery icon is
+// sent at its size instead of the 1024 PNG the browser shrank badly. The live origin, and this build's own (env). Its
+// local one (127.0.0.1:3001) is a private address, which Next refuses unless dangerouslyAllowLocalIP: allowed only in
+// `next dev` with a loopback games origin, never in a production build (there a local icon falls back to its PNG).
+const gamesOrigin = new URL(process.env.NEXT_PUBLIC_GAMES_ORIGIN ?? "http://127.0.0.1:3001");
+const loopbackGames = ["127.0.0.1", "localhost", "[::1]"].includes(gamesOrigin.hostname);
+const remoteGames = [new URL("https://typeplay.dev/**"), ...(gamesOrigin.host === "typeplay.dev" ? [] : [new URL(`${gamesOrigin.origin}/**`)])];
+
 const nextConfig: NextConfig = {
   pageExtensions: appOn ? ["app.tsx", "app.ts", "tsx", "ts"] : ["site.tsx", "tsx", "ts"],
   // Tests can run a second `next dev` beside the one on :3000 (each dev server locks its folder):
@@ -41,6 +49,8 @@ const nextConfig: NextConfig = {
     // 75 is Next's default; 88 is the game icons' (components/GameIcon.tsx iconImage): their flat colours and hard
     // edges ring at 75 (2026-12-10, Luka on a 2K screen: "low resolution").
     qualities: [75, 88],
+    remotePatterns: remoteGames,
+    ...(loopbackGames && process.env.NODE_ENV !== "production" ? { dangerouslyAllowLocalIP: true } : {}),
   },
   cacheComponents: true,
   partialPrefetching: true,

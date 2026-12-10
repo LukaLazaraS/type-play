@@ -1,4 +1,4 @@
-// The game icons' sharpness (2026-12-10, HQ job typeplay-icons-round3): the home page and /explore in the icons look at
+// The game icons' sharpness (2026-12-10, HQ job typeplay-icons-round3): the home page, /explore and a share page in the icons look at
 // 1440x900 and 2560x1440, each at DPR 1, 1.5 and 2, plus crops of a few icons at device pixels beside their 1024 original
 // scaled to the same size (the crops show what the screen draws, so a soft icon shows as soft). A stack of its own
 // (dev-env.mjs useOwnStack: its own database and free ports; the API with AGENT_FAKE=1, the games origin, the site on
@@ -70,12 +70,19 @@ try {
   const added = admin("gallery", "showcase");
   console.log("admin gallery showcase:", (added.stdout || added.stderr).trim().split("\n").at(-1));
 
+  const firstId = (await (await fetch(`${apiBase}/public/gallery?sort=all&limit=1`)).json()).games?.[0]?.id;
   browser = await chromium.launch({ channel: "msedge", headless: true });
   for (const [vw, vh] of [[1440, 900], [2560, 1440]]) {
     for (const dpr of [1, 1.5, 2]) {
       const ctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr });
       const page = await ctx.newPage();
-      for (const [name, path, sel] of [["home", "/?look=icons", ".app__icon img"], ["explore", "/explore?look=icons", ".gamecard__icon"]]) {
+      // the icons' bytes per page: the optimizer's answers and the games origin's icon.png
+      let bytes = 0;
+      page.on("response", async (r) => {
+        if (/\/_next\/image\?|\/icon\.png/.test(r.url())) bytes += (await r.body().catch(() => Buffer.alloc(0))).length;
+      });
+      for (const [name, path, sel] of [["home", "/?look=icons", ".app__icon img"], ["explore", "/explore?look=icons", ".gamecard__icon"], ["share", `/play/${firstId}?look=icons`, ".play__icon"]]) {
+        bytes = 0;
         await page.goto(base + path, { waitUntil: "networkidle" });
         await page.evaluate(() => document.querySelectorAll("nextjs-portal").forEach((e) => (e.style.display = "none"))).catch(() => {});
         // every icon drawn: scrolled into view and decoded
@@ -88,7 +95,7 @@ try {
         }, sel);
         await page.waitForTimeout(600);
         const icons = await page.evaluate((sel) => [...document.querySelectorAll(sel)].map((i) => ({ src: i.currentSrc, nat: i.naturalWidth, css: Math.round(i.getBoundingClientRect().width) })), sel);
-        report.push({ vw, dpr, page: name, icons });
+        report.push({ vw, dpr, page: name, bytes, icons });
         const file = `${name}-${vw}x${vh}-dpr${dpr}`;
         await page.screenshot({ path: join(out, `${file}.jpg`), type: "jpeg", quality: 80 });
         // crops: the first three icons at device pixels, beside the 1024 original drawn at the same device size
