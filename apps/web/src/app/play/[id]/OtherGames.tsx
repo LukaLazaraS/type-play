@@ -6,7 +6,7 @@ import { GameCard } from "@/components/ui/GameCard";
 import { PlayCount } from "@/components/ui/PlayCount";
 import { genreBreakable } from "@/content/gallery";
 import { playsShort, playsWord } from "@/lib/format";
-import { posterUrl } from "@/lib/urls";
+import { useGameLook } from "@/lib/look";
 
 /** The row's columns by screen width (app.css "More games"): six, four, three, two. */
 const ACROSS = [6, 4, 3, 2] as const;
@@ -26,23 +26,33 @@ export function OtherGames({ title, games }: { title: string; games: GalleryGame
       </h2>
       <ul className="explore__grid play__grid" {...cuts}>
         {games.map((g) => (
-          <GameCard
-            key={g.id}
-            name={g.name}
-            label={`Play ${g.name}`}
-            href={`/play/${g.id}`}
-            orientation={g.orientation}
-            picture={<GameTile id={g.id} name={g.name} building={false} poster={g.poster ? posterUrl(g.buildId) : null} fill />}
-          >
-            {(g.plays > 0 || g.genre) && (
-              <p className="figures glist__meta">
-                {g.plays > 0 && <PlayCount count={playsShort(g.plays)} words={playsWord(g.plays)} />}
-                {g.genre && <span>{genreBreakable[g.genre]}</span>}
-              </p>
-            )}
-          </GameCard>
+          <Other key={g.id} game={g} />
         ))}
       </ul>
     </section>
+  );
+}
+
+/** One game as /explore's card, in the look this visitor sees (lib/look.ts): the icons look's picture of play with the
+ * game's icon beside its name, or classic's start screen. */
+function Other({ game: g }: { game: GalleryGame }) {
+  const { picture, icon, crop } = useGameLook(g);
+  return (
+    <GameCard
+      name={g.name}
+      label={`Play ${g.name}`}
+      href={`/play/${g.id}`}
+      orientation={g.orientation}
+      icon={icon}
+      crop={crop}
+      picture={<GameTile id={g.id} name={g.name} building={false} poster={picture} fill />}
+    >
+      {(g.plays > 0 || g.genre) && (
+        <p className="figures glist__meta">
+          {g.plays > 0 && <PlayCount count={playsShort(g.plays)} words={playsWord(g.plays)} />}
+          {g.genre && <span>{genreBreakable[g.genre]}</span>}
+        </p>
+      )}
+    </GameCard>
   );
 }

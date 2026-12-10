@@ -2030,6 +2030,20 @@ body:has(.ws) .ground-band {
     margin-bottom: 12px;
   }
 }
+/* Six across on a computer (the share page's More games, ~173px a card): beside the icon an 11-letter word
+   ("Gingerbread") broke inside itself at 17px; a smaller icon and name keep it whole. */
+@container (min-width: 150px) and (max-width: 189px) {
+  .gamecard__title {
+    gap: 8px;
+  }
+  .gamecard__icon {
+    width: 30px;
+    height: 30px;
+  }
+  .gamecard .gamecard__link .gamecard__title .gamecard__name {
+    font-size: 15px;
+  }
+}
 @container (max-width: 149px) {
   .gamecard__icon {
     width: 28px;

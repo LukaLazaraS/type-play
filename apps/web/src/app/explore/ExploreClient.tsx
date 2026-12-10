@@ -23,8 +23,7 @@ import { genreBreakable, genreName, sorts } from "@/content/gallery";
 import { howToPlay } from "@/content/games";
 import { playsShort, playsWord } from "@/lib/format";
 import { countPlay, galleryPage, galleryQuery, type GalleryView } from "@/lib/gallery";
-import { useGameIcons } from "@/lib/look";
-import { gameIconUrl, playShotUrl, posterUrl } from "@/lib/urls";
+import { useGameLook } from "@/lib/look";
 
 const noop = () => () => {};
 const useCanShare = () => useSyncExternalStore(noop, () => typeof navigator.share === "function", () => false);
@@ -278,6 +277,8 @@ function Featured({ game, onReport }: { game: GalleryGame; onReport: () => void 
   const full = useRef<HTMLButtonElement>(null);
   const counted = useRef(false);
   const canShare = useCanShare();
+  // The icons look's picture of play under our Play, not the start screen with its own Play button (lib/look.ts).
+  const { picture } = useGameLook(game);
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   // When the game has really started (the frame's "ready"), once, whatever happens after (Try again, full screen).
@@ -313,7 +314,7 @@ function Featured({ game, onReport }: { game: GalleryGame; onReport: () => void 
         <GameFrame
           ref={frame}
           slug={game.buildId}
-          poster={game.poster ? posterUrl(game.buildId) : undefined}
+          poster={picture ?? undefined}
           name={game.name}
           orientation={game.orientation}
           fits={game.platform === "fill"}
@@ -352,16 +353,15 @@ function Listing({ game, sort, onReport }: { game: GalleryGame; sort: GallerySor
   const words = playsWords(n, sort);
   const genre = genreOf(game);
   // The icons look (lib/look.ts): a picture of play when the build has one, the game's icon beside its name.
-  const icons = useGameIcons();
-  const picture = icons && game.shot ? playShotUrl(game.buildId) : game.poster ? posterUrl(game.buildId) : null;
+  const { picture, icon, crop } = useGameLook(game);
   return (
     <GameCard
       name={game.name}
       label={`Play ${game.name}`}
       href={`/play/${game.id}`}
       orientation={game.orientation}
-      icon={icons && game.icon ? gameIconUrl(game.icon) : null}
-      crop={icons && game.shot}
+      icon={icon}
+      crop={crop}
       picture={<GameTile id={game.id} name={game.name} building={false} poster={picture} fill />}
     >
       {(words || genre) && (

@@ -5,6 +5,7 @@
 // off unless NEXT_PUBLIC_GAME_ICONS=1, and on localhost either look opens without a rebuild: `?look=icons` or
 // `?look=classic` on any page, kept in a cookie (tp_look, 30 days) so the next pages follow.
 import { useEffect, useSyncExternalStore } from "react";
+import { gameIconUrl, playShotUrl, posterUrl } from "@/lib/urls";
 
 const DEFAULT = process.env.NEXT_PUBLIC_GAME_ICONS === "1";
 const COOKIE = "tp_look";
@@ -34,4 +35,17 @@ export function useGameIcons(): boolean {
     if (q) document.cookie = `${COOKIE}=${q}; path=/; max-age=2592000; samesite=lax`;
   }, []);
   return on;
+}
+
+/** A game's pictures in the look this visitor sees: the gallery card's and the play frame's picture (the icons look: a
+ * picture of play when the build has one, so the only Play on it is ours, never the start screen's own button; classic:
+ * the start screen), its icon beside the name (icons look only) and whether the picture covers the card (`crop`). */
+export function useGameLook(game: { buildId: string; poster: boolean; shot?: boolean; icon?: string | null }) {
+  const icons = useGameIcons();
+  const crop = icons && !!game.shot;
+  return {
+    picture: crop ? playShotUrl(game.buildId) : game.poster ? posterUrl(game.buildId) : null,
+    icon: icons && game.icon ? gameIconUrl(game.icon) : null,
+    crop,
+  };
 }

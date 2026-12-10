@@ -27,6 +27,7 @@ export function PlayStage({
   orientation,
   fits,
   poster,
+  shot,
   plays,
   genre,
   dates,
@@ -42,6 +43,9 @@ export function PlayStage({
   /** It fills every screen: no turn-your-phone hint. */
   fits: boolean;
   poster?: string;
+  /** Its picture of play (a URL), when the build has one: under our Play in the icons look instead of the start screen,
+   * whose own Play button sat under ours (2026-12-10). */
+  shot?: string | null;
   plays: number;
   /** Its genre's name ("Tower defence"), or null. */
   genre?: string | null;
@@ -106,7 +110,7 @@ export function PlayStage({
         <FullScreenPill ref={full} onClick={() => frame.current?.fullscreen()} />
       </header>
       <div className="play__frame" data-orientation={orientation}>
-        <GameFrame ref={frame} slug={buildId} poster={poster} name={name} orientation={orientation} fits={fits} mode="click" onReady={onReady} returnFocus={full} />
+        <GameFrame ref={frame} slug={buildId} poster={(icons && shot) || poster} name={name} orientation={orientation} fits={fits} mode="click" onReady={onReady} returnFocus={full} />
       </div>
       <div className="play__foot">
         <p className="play__how">{howToPlay}</p>

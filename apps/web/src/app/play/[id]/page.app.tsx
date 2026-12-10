@@ -6,7 +6,7 @@ import { genreBreakable } from "@/content/gallery";
 import { gameDescription, gamePreview, gameStructuredData, gameTitle } from "@/content/seo";
 import { site } from "@/content/site";
 import { publicGame, UNAVAILABLE } from "@/lib/public";
-import { gameIconUrl, posterUrl } from "@/lib/urls";
+import { gameIconUrl, playShotUrl, posterUrl } from "@/lib/urls";
 import { MoreGames } from "./MoreGames";
 import { PlayStage, type ShownDate } from "./PlayStage";
 
@@ -88,6 +88,7 @@ export default async function Play({ params }: Props) {
         orientation={game.orientation}
         fits={game.platform === "fill"}
         poster={game.poster ? posterUrl(game.buildId) : undefined}
+        shot={game.shot ? playShotUrl(game.buildId) : null}
         icon={game.icon ? gameIconUrl(game.icon) : null}
         plays={game.plays ?? 0}
         genre={game.genre ? genreBreakable[game.genre] : null}
