@@ -155,7 +155,7 @@ export default function Home() {
         </h2>
         <p className="lead">
           Results are partly luck, so you choose every time, and you see an estimate of the cost before anything
-          runs. The minutes are measured on real builds: our beta testers&apos; and our own.
+          runs. The minutes are measured on real builds: our early users&apos; and our own.
         </p>
         <div className="widget settings">
           {ais.map((ai) => (
