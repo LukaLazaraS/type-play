@@ -82,14 +82,17 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
 
   const icons = new Set((await Promise.all(SHOWCASE.map(async (g) => ((await buildHasIcon(g.build)) ? g.build : null)))).filter((b): b is string => !!b));
   const shots = new Set((await Promise.all(SHOWCASE.map(async (g) => ((await buildHasIcon(g.build, "play.png")) ? g.build : null)))).filter((b): b is string => !!b));
-  const now = Date.now();
+  // A second apart, in the home page's order, as if all were added at once: a game added to a gallery that already has
+  // some of them (2026-12-10: the nine after the first six) is dated from the first one there, so it comes after them
+  // in New and, with no plays, in Popular, and the gallery doesn't open on a newer, plainer game.
+  const anchor = SHOWCASE.map((g, i) => (there.has(g.id) ? there.get(g.id)!.createdAt.getTime() + i * 1000 : null)).find((t) => t != null);
+  const now = anchor ?? Date.now();
   const { ids: added, lined, iconed } = await prisma.$transaction(async (tx) => {
     await tx.user.upsert({ where: { id: SHOWCASE_OWNER.id }, create: SHOWCASE_OWNER, update: {} });
     const ids: string[] = [];
     for (const [i, g] of SHOWCASE.entries()) {
       const b = builds.get(g.id);
       if (!b) continue;
-      // A second apart, in the home page's order: with no plays yet, Popular and New show them in it.
       const at = new Date(now - i * 1000);
       await tx.project.create({
         data: {
