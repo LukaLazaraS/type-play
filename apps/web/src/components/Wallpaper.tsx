@@ -22,7 +22,7 @@ export function Wallpaper() {
         <circle cx="420" cy="120" r="1.6" />
         <circle cx="980" cy="80" r="1.4" />
         <circle cx="1300" cy="150" r="1.8" />
-        <circle cx="640" cy="60" r="1.2" />
+        <circle cx="300" cy="60" r="1.2" />
         <circle cx="80" cy="260" r="1.4" />
       </g>
     </svg>
