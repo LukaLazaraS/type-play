@@ -431,7 +431,9 @@ every game ... when someone builds a game ... changeable"). The method was picke
   moved to Luka's account, 12 players' icon runs queued; the images before it stay on the servers as
   `typeplay-api:rollback-20261210` and `typeplay-web:rollback-20261210`. **An icon-only run fails the check on a game
   with no `tuning.json`** (made before the Tune panel, 11-22: `tools/tuning-check.mjs` "[tuning] no tuning.json"), since
-  that run never edits the game; it rolls back, the game keeps its version, nothing charged (Tank City, 12-10). Sky Hopper's `show-3d-polished-v3/icon.png` is replaced under
+  that run never edits the game; it rolled back, the game kept its version, nothing charged (all 12 players' games,
+  12-10). Fixed the same day: run.mjs runs an icon-only run's check with `--icon-only`, which leaves out only that one
+  error (every other check error still fails it); the 12 were queued again after the `api` deploy. Sky Hopper's `show-3d-polished-v3/icon.png` is replaced under
   the same name and typeplay.dev sends builds with `max-age=31536000, immutable` (Cloudflare doesn't cache them,
   `cf-cache-status: DYNAMIC`, read 12-10): no live page showed that file before (the gallery's versions had no icon, the
   home tile is the site's own file), so no browser holds the old one; a later replacement of a published build's file

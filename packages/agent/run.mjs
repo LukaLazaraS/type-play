@@ -553,7 +553,7 @@ const STEP_REQUEST = {
 const attempts = [];
 let final;
 if (iconOnly) {
-  const check = spawnSync('node', [checkPath], { windowsHide: true, cwd: dir, encoding: 'utf8' });
+  const check = spawnSync('node', [checkPath, '--icon-only'], { windowsHide: true, cwd: dir, encoding: 'utf8' });
   final = { model: 'none', effort: '', ok: check.status === 0, minutes: 0, turns: 0, costUsd: 0, tokens: {}, reply: 'Made a new icon for the game.', checkOutput: check.stdout };
   attempts.push(final);
 } else if (PLAN) {

@@ -81,8 +81,11 @@ if (fast) {
 errors.push(...lambdaProblems(project));
 // The player's sliders (rules/BASE.md "Tunable numbers"): every game, so one made before them gets tuning.json in its
 // next AI change.
+// An icon-only run (`--icon-only`, run.mjs) changes no game file, so a game made before tuning.json has no AI change
+// to add it in: its missing file is not this run's failure (2026-12-10: all 12 players' icon runs failed on it).
 const tuning = tuningProblems(project);
-errors.push(...tuning.problems);
+const iconOnlyRun = process.argv.includes('--icon-only');
+errors.push(...(iconOnlyRun && !existsSync(join(project, 'tuning.json')) ? [] : tuning.problems));
 
 // Keeps Godot error lines plus the "at:" line that follows each one.
 function collectErrors(stage, output) {
