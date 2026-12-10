@@ -12,7 +12,7 @@ import type { LedgerService } from "../credits/ledger.service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { runAdmin } from "../runs/admin-run.js";
 import { IN_GALLERY } from "./gallery.service.js";
-import { SHOWCASE_OWNER } from "./showcase.js";
+import { SHOWCASE, SHOWCASE_OWNER } from "./showcase.js";
 
 /** The chat line (the same as the game page's "New icon" button; packages/agent/tools/icon.mjs NEW_ICON_MESSAGE). */
 export const NEW_ICON_MESSAGE = "Make a new icon for this game.";
@@ -22,7 +22,7 @@ export async function gamesWithoutIcon(prisma: PrismaClient): Promise<{ id: stri
   return prisma.$queryRaw<{ id: string; name: string }[]>`
     SELECT p.id, p.name FROM "Project" p
     JOIN "Version" v ON v."projectId" = p.id AND v.n = p."currentVersion"
-    WHERE ${IN_GALLERY} AND v.icon = false AND p."ownerIcon" IS NULL AND p."ownerId" <> ${SHOWCASE_OWNER.id}
+    WHERE ${IN_GALLERY} AND v.icon = false AND p."ownerIcon" IS NULL AND p."ownerId" <> ${SHOWCASE_OWNER.id} AND NOT (p.id = ANY(${SHOWCASE.map((g) => g.id)}))
     ORDER BY p."listedAt" ASC, p.id ASC`;
 }
 

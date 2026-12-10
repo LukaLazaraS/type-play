@@ -1,4 +1,4 @@
-// `admin gallery showcase` (src/admin.ts): our six showcase games in the public gallery, under a TypePlay account of
+// `admin gallery showcase` (src/admin.ts): our showcase games (showcase-list.ts: six, fifteen since 2026-12-10) in the public gallery, under a TypePlay account of
 // their own. The one way they get there: on the live database after a deploy (docs/beta/runbook.md), and on this PC's
 // development database by the local site's seed (scripts/local-site.mjs). Running it again adds what is missing and
 // moves a game that is there to a newer build named below as its next version (2026-11-07: the faster builds of the
@@ -10,65 +10,14 @@
 // before anything is written (`node deploy/deploy.mjs games` publishes them).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Genre, Orientation } from "@typeplay/shared";
+import type { Orientation } from "@typeplay/shared";
 import type { LedgerService } from "../credits/ledger.service.js";
 import { config, ENV_MODE } from "../env.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
-/** The account that owns them. Its id is no Supabase user id (those are UUIDs) and `.invalid` is no one's domain
- * (RFC 2606), so nobody can sign in as it: the games are no player's to open or change. */
-export const SHOWCASE_OWNER = { id: "typeplay-showcase", email: "showcase@typeplay.invalid", name: "TypePlay" };
+import { SHOWCASE, SHOWCASE_OWNER } from "./showcase-list.js";
 
-/** Each game's id (its share page typeplay.app/play/<id>), its build on the games origin, its genre for the gallery's
- * filter (the genre skill it would be built with today), what its newest build changed (the version's label), and its
- * public line (2026-11-20): written once by the builds' own call (packages/agent/tools/pitch.mjs) from the NOTES.md of
- * the folder each build was made from on Luka's PC (packages/agent/output/fix-show-*, the 11-07 update of
- * show-*-polished), as the games have no player folder on the server. */
-export const SHOWCASE: { id: string; build: string; genre: Genre; label?: string; pitch: string }[] = [
-  // 2026-11-07: the builds that pass the speed budgets and the colour check (the 11-04 night's fixes included).
-  {
-    id: "showracer",
-    build: "show-racer-polished-v3",
-    genre: "racer",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Race a red car around a winding tropical beach loop, starting last on the grid and passing five rivals over three laps.",
-  },
-  {
-    id: "showarcade",
-    build: "show-arcade-polished-v3",
-    genre: "arcade",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Tap to drop sliding floors onto a growing tower, slicing off any overhang, as the sky turns from sunset to outer space.",
-  },
-  {
-    id: "showtd",
-    build: "show-td-polished-v3",
-    genre: "towerdefence",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Build candy towers along a cookie road to stop marching ants and beetles from reaching your gingerbread castle.",
-  },
-  {
-    id: "showmatch3",
-    build: "show-match3-polished-v3",
-    genre: "puzzle",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Match colourful flowers in a magical garden, swapping and clearing tiles to hit goals in 10 levels and reach the Queen's Bloom.",
-  },
-  {
-    id: "showrunner",
-    build: "show-runner-polished-v3",
-    genre: "runner",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Leap across night rooftops as a ninja cat, dodging chimneys, crows and drones, collecting fish, and grabbing shields and magnets to keep running.",
-  },
-  {
-    id: "show3d",
-    build: "show-3d-polished-v3",
-    genre: "platformer",
-    label: "TypePlay update: smoother, clearer colours",
-    pitch: "Hop across floating islands, grab coins and stars, and dodge spikes and spinning saws on the way to each level's flag.",
-  },
-];
+export { SHOWCASE, SHOWCASE_OWNER };
 
 const LIVE_GAMES = "https://typeplay.dev";
 /** The live database's games are loaded from typeplay.dev; every other database's from this PC's games folder. */
@@ -108,7 +57,7 @@ async function buildHasIcon(build: string, file = "icon.png"): Promise<boolean> 
 export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService, actor: string): Promise<void> {
   console.log(`builds from ${fromLive ? LIVE_GAMES : config.gamesBuildsDir}`);
   const there = new Map((await prisma.project.findMany({ where: { id: { in: SHOWCASE.map((g) => g.id) } }, include: { owner: { select: { id: true, email: true } } } })).map((p) => [p.id, p]));
-  // Every build is checked before anything is written: all six go in, or none.
+  // Every build is checked before anything is written: all of them go in, or none.
   const builds = new Map<string, { name: string; orientation: Orientation }>();
   const problems: string[] = [];
   for (const g of SHOWCASE) {
@@ -180,7 +129,8 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
     // A game that is there on its build gets the build's icon once the build folder has one (2026-12-04).
     const iconed: string[] = [];
     for (const g of SHOWCASE) {
-      if (!icons.has(g.build) || !there.has(g.id) || there.get(g.id)!.owner.id !== SHOWCASE_OWNER.id) continue;
+      // Handed to Luka's account too (`admin gallery own`, 2026-12-10): only the version on our build, his own icon wins.
+      if (!icons.has(g.build) || !there.has(g.id)) continue;
       const r = await tx.version.updateMany({ where: { projectId: g.id, buildId: g.build, icon: false }, data: { icon: true, shot: shots.has(g.build) } });
       if (r.count) iconed.push(g.id);
     }
@@ -197,12 +147,13 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
     const p = there.get(g.id);
     const b = builds.get(g.id);
     const m = moves.get(g.id);
-    if (b) console.log(`${g.id.padEnd(11)} "${b.name}" (${b.orientation}, ${g.genre}, ${g.build}): added`);
-    else if (m) console.log(`${g.id.padEnd(11)} "${m.name}": now ${g.build}, as version ${m.n} (the one before stays restorable)`);
-    else if (p && p.owner.id !== SHOWCASE_OWNER.id) console.log(`${g.id.padEnd(11)} belongs to ${p.owner.email}: left as it is`);
+    if (b) console.log(`${g.id.padEnd(14)} "${b.name}" (${b.orientation}, ${g.genre}, ${g.build}): added`);
+    else if (m) console.log(`${g.id.padEnd(14)} "${m.name}": now ${g.build}, as version ${m.n} (the one before stays restorable)`);
+    else if (p && p.owner.id !== SHOWCASE_OWNER.id)
+      console.log(`${g.id.padEnd(14)} "${p.name}": ${p.owner.email}'s game since admin gallery own (builds, line and listing are theirs to change), ${p.listed && p.shared && !p.hiddenAt ? "in the gallery" : "not in the gallery"}${iconed.includes(g.id) ? "; its icon now on" : ""}`);
     else if (p) {
       const state = p.listed && p.shared ? (p.hiddenAt ? `hidden since ${p.hiddenAt.toISOString().slice(0, 10)} (admin gallery unhide ${g.id})` : "in the gallery") : "not listed";
-      console.log(`${g.id.padEnd(11)} "${p.name}": there already, ${state}${lined.includes(g.id) ? `; its line now "${g.pitch}"` : ""}`);
+      console.log(`${g.id.padEnd(14)} "${p.name}": there already, ${state}${lined.includes(g.id) ? `; its line now "${g.pitch}"` : ""}`);
     }
   }
   console.log(

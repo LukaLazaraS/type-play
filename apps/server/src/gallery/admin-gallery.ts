@@ -5,23 +5,26 @@
 //   gallery unhide <gameId>             not hidden any more (back in the gallery while its maker lists it); reports handled
 //   gallery dismiss <gameId>            its open reports handled, the game stays as it is
 //   gallery unshare <gameId> [reason]   stops sharing it: the share page 404s and it leaves the gallery (its maker can share again)
-//   gallery showcase                    our six showcase games in the gallery, under a TypePlay account (showcase.ts); again: no change
+//   gallery showcase                    our showcase games in the gallery, under a TypePlay account (showcase.ts); again: no change
+//   gallery own <email> [--from <dir>] [--write]   the showcase games become that account's projects, with their folders (showcase-own.ts)
 //   gallery pitch [--write]             a public line for each game in the gallery without one, from its NOTES.md (pitch-backfill.ts)
 import type { LedgerService } from "../credits/ledger.service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { pitchBackfill } from "./pitch-backfill.js";
 import { iconBackfill } from "./icon-backfill.js";
 import { showcaseAdmin } from "./showcase.js";
+import { OWN_USAGE, showcaseOwn } from "./showcase-own.js";
 
 const when = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16);
 /** Words a stranger wrote, safe to print in a terminal: one line, no control characters, cut short. */
 const safe = (s: string, max = 200) => s.replace(/[\p{Cc}\p{Cf}]+/gu, " ").slice(0, max);
 const ACTIONS = ["hide", "unhide", "dismiss", "unshare"] as const;
-export const GALLERY_USAGE = "admin gallery reports [--all] | gallery hide <gameId> [reason] | gallery unhide <gameId> | gallery dismiss <gameId> | gallery unshare <gameId> [reason] | gallery showcase | gallery pitch [--write] | gallery icons [--write]";
+export const GALLERY_USAGE = `admin gallery reports [--all] | gallery hide <gameId> [reason] | gallery unhide <gameId> | gallery dismiss <gameId> | gallery unshare <gameId> [reason] | gallery showcase | gallery pitch [--write] | gallery icons [--write] | ${OWN_USAGE}`;
 
 export async function galleryAdmin(prisma: PrismaClient, ledger: LedgerService, args: string[], actor: string): Promise<void> {
   const [what, id, ...rest] = args;
   if (what === "showcase") return showcaseAdmin(prisma, ledger, actor);
+  if (what === "own") return showcaseOwn(prisma, ledger, args.slice(1), actor);
   if (what === "pitch") return pitchBackfill(prisma, ledger, args.slice(1), actor);
   if (what === "icons") return iconBackfill(prisma, ledger, args.slice(1), actor);
   if (what === "reports") {

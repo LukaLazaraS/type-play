@@ -35,7 +35,7 @@ the latest days that keep the plan on track; move an item to "Done" when finishe
   picture of play is cut to fill the 3:4 card (not shown whole in a band, not a blurred fill). **At the open launch Part 2
   deploy:** `node deploy/deploy.mjs games` (the showcase builds' icon.png/play.png), `gallery showcase`, then the testers'
   games' icons with `admin gallery icons` then `--write` on the live server (the exact commands: `apps/server/README.md`
-  "The game's icon").
+  "The game's icon"). **12-10 (typeplay-icons-round3):** the gallery gets all 15 showcase games (the home page's 14 + Black Hole Galaxy) with icons and play pictures, and `admin gallery own <email>` hands 14 of them to Luka's account with their folders; the ordered production commands with their dry runs: `apps/server/README.md` "The fifteen showcase games and Luka's account" (waits for Luka's go).
 
 Luka (10-18): "these decisions will change later, when I make a very good overview of the website."
 Claude made each call below for now; Luka confirms or changes them in that review.

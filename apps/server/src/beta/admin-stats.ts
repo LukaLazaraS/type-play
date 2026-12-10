@@ -9,7 +9,7 @@ import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_CREDITS, FREE_MONTHLY_CREDITS, 
 import { startOfUtcDay } from "../credits/ledger-math.js";
 import type { LedgerService } from "../credits/ledger.service.js";
 import type { Message, PrismaClient, User } from "../generated/prisma/client.js";
-import { SHOWCASE_OWNER } from "../gallery/showcase.js";
+import { SHOWCASE, SHOWCASE_OWNER } from "../gallery/showcase.js";
 import { EXPIRED_TEXT, NOT_STARTED, TAKEN_TEXT } from "../runs/queue.service.js";
 import { FAILED_TEXT } from "../runs/runs.service.js";
 
@@ -60,7 +60,8 @@ export async function statsAdmin(prisma: PrismaClient, ledger: LedgerService, ar
   const users = await prisma.user.findMany({ where: { id: { not: SHOWCASE_OWNER.id } }, orderBy: { createdAt: "asc" } });
   const ids = users.map((u) => u.id);
   const projects = await prisma.project.findMany({
-    where: { ownerId: { in: ids } },
+    // Our showcase games are not the players' even in the account they were handed to (admin gallery own, 2026-12-10).
+    where: { ownerId: { in: ids }, id: { notIn: SHOWCASE.map((g) => g.id) } },
     include: { plays: true, versions: { select: { n: true, createdAt: true, label: true } }, members: { select: { userId: true } } },
   });
   const messages = await prisma.message.findMany({

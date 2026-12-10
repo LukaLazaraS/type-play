@@ -321,6 +321,9 @@ export class ProjectsService {
     try {
       const old = await this.prisma.version.findUnique({ where: { projectId_n: { projectId: id, n } } });
       if (!old) throw notFound(`There is no version ${n}.`);
+      // A showcase game handed to a player's account (admin gallery own, 2026-12-10): its versions before the folder came
+      // have no commit here.
+      if (!/^[0-9a-f]{7,64}$/.test(old.commit)) throw badRequest(`Version ${n} was made before this game had its files here, so it can't be restored.`);
       const dir = projectDir(id);
       if (!existsSync(join(dir, ".git"))) throw notFound("This game's files are missing.");
       const last = await this.prisma.version.findFirst({ where: { projectId: id }, orderBy: { n: "desc" } });

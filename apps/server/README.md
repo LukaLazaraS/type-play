@@ -389,6 +389,39 @@ every game ... when someone builds a game ... changeable"). The method was picke
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons --write"
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js run status"
   ```
+- **The fifteen showcase games and Luka's account (2026-12-10, HQ job typeplay-icons-round3).** `showcase-list.ts` names
+  15: the six, then the home page's other eight (`showrobot` robot-runner-v2, `showfruit` fruit-match-v2, `showtown`
+  town-driver-v2, `shownight` night-runner-v2, `showfruitnight` fruit-match-night-v2, `showdash` desert-dash-v2, `showbox`
+  box-push-v2, `showcar` little-car-v2) and `showblackhole` (black-hole-galaxy-v1: Black Hole Galaxy's web export from
+  `games/BlackHoleGalaxy-godot`, single-threaded, engine 4.7.2, its store icon as icon.png). Each build folder has
+  game.json, index.pck, poster.png, icon.png (1024: the 12-04 Haiku icon from `data/icon-sheet/<game>/a-haiku.png`, the
+  one the home tile shows; Little Car's new one) and play.png (`packages/agent/tools/card-shot.mjs` on the check pictures
+  of the folder the build came from). Ids are never 10 letters (players' random ids are), so none can collide.
+  **`admin gallery own <email> [--from <dir>] [--write]`** (`src/gallery/showcase-own.ts`) makes every showcase game but
+  Black Hole Galaxy (`staysOurs`: a store game with its own repo, its plugins and its release process; a second copy as a
+  TypePlay folder would split its source, and it is far over the agent's small-project budget) a project of the account
+  with that sign-in email: the owner and the playing version's commit change, nothing else (share page, plays, line,
+  listing, home page). The gallery and share pages name no maker, so to visitors they stay TypePlay's. Its folder arrives
+  as a git bundle: `node deploy/deploy.mjs showcase-src [--dry]` bundles each game's source folder (game.json "source",
+  committed files only) into `data/showcase-src/` and uploads them to the API's `/data/showcase-src`; the command clones
+  each into `<DATA_DIR>/projects/<id>`. All or none; a dry run by default. Afterwards `gallery showcase` leaves a moved
+  game's builds, line and listing to its owner (only its icon on our build is still marked), and the stats and the icon
+  and line backfills skip the showcase ids whoever owns them; restoring a version from before the folder says so (400).
+  Tested in the e2e's showcase checks. **Production, in order** (each needs Luka's go; dry runs of 12-10 below):
+  ```
+  node deploy/deploy.mjs games          # dry run (games --dry): 22 files: the 9 new builds' game.json/index.pck/poster/icon/play, little-car-v2 icon+play, show-3d-polished-v3/icon.png (part A's)
+  node deploy/deploy.mjs api            # the code above
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery showcase"
+  node deploy/deploy.mjs showcase-src   # dry run (--dry): 14 bundles, 0.6 MB
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery own <Luka's sign-in email>"
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery own <Luka's sign-in email> --write"
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons"
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons --write"
+  ```
+  `gallery icons` read on live 12-10 (read-only): 12 players' games would get an icon (Shape Escape, Mosquito Night, Buzz
+  Bite, Scrap Siege, Dead Haul, Sparkle Cleaners, Tank City, Deep Gods, Fish for Nefi, Laser Cats, Rock Haul, Beaver
+  Valley); each icon run also runs the check, so its version gets a play picture (run.mjs `writeCard`, publish.ts
+  `shotOf`). A site deploy is needed only for part A's icon serving.
 - Migration `20261204100000_game_icon`: `Version.icon`, `Version.shot`, `Project.ownerIcon`, `Project.ownerIconPng`.
 - Tests: `test/e2e.mjs` "the game's icon" (a new build's 1024 PNG in its commit, published, in the charge; a change keeps it;
   a new one when asked; the share page and the gallery card; the owner's upload with EXIF made a clean 1024 PNG, builds

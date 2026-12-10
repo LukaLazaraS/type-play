@@ -7,6 +7,7 @@
 //   node deploy/deploy.mjs ssh [command]   a shell (or one command) on the site's server
 //   node deploy/deploy.mjs api-setup [--type cpx32] --yes   once: the API server, its firewall and DNS (costs money)
 //   node deploy/deploy.mjs api-assets [--dry]   upload the 3D model library the catalogue uses (once, ~1.7 GB)
+//   node deploy/deploy.mjs showcase-src [--dry]   the showcase games' source folders as git bundles, for `admin gallery own`
 //   node deploy/deploy.mjs api [--force]   build the API on its server and switch to it
 //   node deploy/deploy.mjs api-ssh [command]   a shell (or one command) on the API server
 //   node deploy/deploy.mjs android-key [--rotate [--keep-prev]]   ANDROID_KEY_MASTER into the root .env (never printed); Luka copies it to his password manager
@@ -590,6 +591,56 @@ async function apiAssets() {
   log("library uploaded: the runner reads it at /assets");
 }
 
+// The showcase games' source folders for `admin gallery own` (apps/server/src/gallery/showcase-own.ts, 2026-12-10): each
+// game in showcase-list.ts that a player account may own gets one git bundle (<id>.bundle: the committed files and history
+// of the folder its build was made from, game.json "source"; nothing git-ignored, no logs) in data/showcase-src/ here;
+// without --dry they then go up to <API_DIR>/data/showcase-src (the API's /data/showcase-src, owned by its user), where
+// the admin command reads them. Uncommitted changes in a folder are not in its bundle (named in the list).
+async function showcaseSrc() {
+  const listed = spawnSync(process.execPath, [join(repo, "node_modules", "tsx", "dist", "cli.mjs"), "--eval",
+    "import('./apps/server/src/gallery/showcase-list.ts').then((m) => console.log(JSON.stringify(m.SHOWCASE)))"],
+    { cwd: repo, encoding: "utf8", windowsHide: true });
+  if (listed.status !== 0) throw new Error(`reading showcase-list.ts failed: ${listed.stderr.trim().split("\n").at(-1)}`);
+  const games = JSON.parse(listed.stdout.trim().split("\n").at(-1)).filter((g) => !g.staysOurs);
+  const out = join(repo, "data", "showcase-src");
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const git = (dir, ...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", windowsHide: true });
+    if (r.status !== 0) throw new Error(`git ${a[0]} in ${dir} failed: ${r.stderr.trim()}`);
+    return r.stdout.trim();
+  };
+  let bytes = 0;
+  for (const g of games) {
+    const meta = JSON.parse(readFileSync(join(repo, "apps", "games", "builds", g.build, "game.json"), "utf8"));
+    if (typeof meta.source !== "string" || !meta.source.startsWith("agent/output/")) throw new Error(`${g.build}/game.json names no agent folder (${meta.source})`);
+    const dir = join(repo, "packages", meta.source);
+    if (!existsSync(join(dir, ".git"))) throw new Error(`${dir} is no git folder`);
+    const branch = git(dir, "symbolic-ref", "--short", "HEAD");
+    const file = join(out, `${g.id}.bundle`);
+    git(dir, "bundle", "create", "-q", file, "HEAD", branch);
+    const dirty = git(dir, "status", "--porcelain").split("\n").filter(Boolean).length;
+    bytes += statSync(file).size;
+    log(`${g.id.padEnd(14)} ${meta.source.padEnd(32)} ${git(dir, "log", "-1", "--format=%h %s").slice(0, 70)}  ${(statSync(file).size / 1e3).toFixed(0)} KB${dirty ? `  (${dirty} uncommitted change(s) left out)` : ""}`);
+  }
+  log(`${games.length} bundles, ${(bytes / 1e6).toFixed(1)} MB in ${out}`);
+  if (rest.includes("--dry")) return log("--dry: nothing uploaded");
+  const ip = await serverIp(API_SERVER);
+  const remote = `${API_DIR}/data/showcase-src`;
+  log(`uploading to ${ip}:${remote}`);
+  await new Promise((done, fail) => {
+    const tar = spawn("tar", ["-cf", "-", "."], { windowsHide: true, cwd: out, stdio: ["ignore", "pipe", "inherit"] });
+    const up = spawn("ssh", [...sshArgs(ip), `rm -rf ${remote} && mkdir -p ${remote} && tar -xf - -C ${remote} && chown -R 1000:1000 ${remote} && ls ${remote} | wc -l`],
+      { windowsHide: true, stdio: ["pipe", "inherit", "inherit"] });
+    tar.stdout.pipe(up.stdin);
+    let left = 2;
+    const end = (name) => (code) => (code !== 0 ? fail(new Error(`${name} failed (${code})`)) : --left === 0 && done());
+    tar.on("close", end("tar"));
+    up.on("close", end("ssh"));
+  });
+  log("uploaded: then admin gallery own <email> (apps/server/README.md \"The showcase games in Luka's account\")");
+}
+
 // The live notifications key pair (Web Push, VAPID: RFC 8292), written into the root .env as VAPID_LIVE_PUBLIC_KEY and
 // VAPID_LIVE_PRIVATE_KEY if absent; never printed (only the lengths). Then `api` (the server signs pushes with it) and
 // `site` (browsers subscribe with its public half). Losing it costs nothing but a re-ask: every device turns notifications
@@ -624,6 +675,7 @@ const commands = {
   ssh: async () => spawnSync("ssh", [...sshArgs(await serverIp()), ...rest], { windowsHide: true, stdio: "inherit" }),
   "api-setup": apiSetup,
   "api-assets": apiAssets,
+  "showcase-src": showcaseSrc,
   api,
   "api-ssh": async () => spawnSync("ssh", [...sshArgs(await serverIp(API_SERVER)), ...rest], { windowsHide: true, stdio: "inherit" }),
   "android-key": androidKey,
@@ -631,7 +683,7 @@ const commands = {
   "hq-heartbeat": hqHeartbeat,
 };
 if (!commands[command]) {
-  console.log("usage: node deploy/deploy.mjs setup | site | games | status | ssh [command] | api-setup [--yes] | api-assets [--dry] | api [--force] | api-ssh [command] | android-key [--rotate [--keep-prev]] | vapid-key [--rotate] | hq-heartbeat [--rotate]");
+  console.log("usage: node deploy/deploy.mjs setup | site | games | status | ssh [command] | api-setup [--yes] | api-assets [--dry] | showcase-src [--dry] | api [--force] | api-ssh [command] | android-key [--rotate [--keep-prev]] | vapid-key [--rotate] | hq-heartbeat [--rotate]");
   process.exit(1);
 }
 try {

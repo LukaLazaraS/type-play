@@ -12,8 +12,8 @@
 // account (Ultra+, 1,300 credits) and the six showcase games (the polished ones) in the gallery.
 // Everything runs below normal priority on 12 of the 16 cores (packages/agent/tools/cpu.mjs). Logs: data/local-site/logs.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { start as startDatabase, urlOf } from "./local-db.mjs";
@@ -140,6 +140,39 @@ async function ownerIdentity() {
   }
   return null;
 }
+/**
+ * The showcase builds into this checkout's games folder when it is a worktree (the local site runs from
+ * .claude/worktrees/ux-fixes; apps/games/builds/ is git-ignored, so a merge brings the list in showcase-list.ts but not
+ * the builds it names, 2026-12-10): from the main checkout, every build that isn't a player's (game.json "source" not
+ * "user"), a file only when it is missing here or the main checkout's is newer (an icon or play picture added later).
+ */
+function syncShowcaseBuilds() {
+  const r = spawnSync("git", ["-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8", windowsHide: true });
+  const main = r.status === 0 ? dirname(r.stdout.trim()) : null;
+  if (!main || resolve(main) === resolve(ROOT)) return;
+  const from = join(main, "apps", "games", "builds");
+  const to = join(ROOT, "apps", "games", "builds");
+  if (!existsSync(from)) return;
+  let copied = 0;
+  for (const build of readdirSync(from)) {
+    let meta;
+    try {
+      meta = JSON.parse(readFileSync(join(from, build, "game.json"), "utf8"));
+    } catch {
+      continue; // not a build (builds/icons/: the owners' own icons)
+    }
+    if (meta.source === "user") continue;
+    for (const file of readdirSync(join(from, build))) {
+      const a = join(from, build, file);
+      const b = join(to, build, file);
+      if (!statSync(a).isFile() || (existsSync(b) && statSync(b).mtimeMs >= statSync(a).mtimeMs)) continue;
+      mkdirSync(join(to, build), { recursive: true });
+      copyFileSync(a, b);
+      copied++;
+    }
+  }
+  if (copied) log(`  ${copied} showcase build file(s) copied from ${from}`);
+}
 async function seed() {
   const admin = (...args) =>
     step(`admin ${args[0]}`, node, [mod("tsx", "dist", "cli.mjs"), "src/admin.ts", ...args], {
@@ -157,6 +190,7 @@ async function seed() {
   // The showcase games: the same admin command as on the live database (apps/server/src/gallery/showcase.ts). The seed
   // before 10-29 made them here under an account of its own, without the genres the gallery reads: that one goes first.
   await sql(`DELETE FROM "User" WHERE id = 'local-showcase'`);
+  syncShowcaseBuilds();
   try {
     log(admin("gallery", "showcase").trim().split("\n").at(-1));
   } catch (e) {
@@ -318,7 +352,11 @@ try {
     buildSite();
     if (supervisorPid()) {
       log("Restarting the site and the API:");
-      log((await request("restart-api+web", 180)) ? `Ready: ${ADDRESS} (reload the page)` : `Not ready: see ${LOGS}`);
+      const ready = await request("restart-api+web", 180);
+      // The running supervisor seeds only when it starts: the showcase games the new code names (a newer build, a new
+      // game, an icon) go into the gallery here, with this file's code.
+      if (ready) await seed().catch((e) => log(`  (seed: ${String(e.message ?? e).split("\n")[0]})`));
+      log(ready ? `Ready: ${ADDRESS} (reload the page)` : `Not ready: see ${LOGS}`);
     } else log(`Built; not running. Start it with: node scripts/local-site.mjs start`);
   } else if (cmd === "stop") {
     const pid = supervisorPid();

@@ -19,7 +19,7 @@ import { readGameFile, readProjectGodot } from "../games/files.js";
 import { gameNameOf } from "../games/godot.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { genreOf } from "./gallery.service.js";
-import { SHOWCASE_OWNER } from "./showcase.js";
+import { SHOWCASE, SHOWCASE_OWNER } from "./showcase.js";
 
 type PitchResult = { pitch: string; action: string; why: string; answer: string; costUsd: number; calls: number; seconds: number };
 type PitchTool = {
@@ -57,9 +57,9 @@ export async function pitchBackfill(prisma: PrismaClient, ledger: LedgerService,
   }
   const write = args.includes("--write");
   const tool = (await import(pathToFileURL(join(ROOT, "packages/agent/tools/pitch.mjs")).href)) as PitchTool;
-  // In the gallery now (gallery.service IN_GALLERY), not ours (the showcase's lines are in showcase.ts), no line yet.
+  // In the gallery now (gallery.service IN_GALLERY), not ours (the showcase's lines are in showcase.ts, whoever owns the game since 12-10), no line yet.
   const games = await prisma.project.findMany({
-    where: { listed: true, shared: true, hiddenAt: null, listedAt: { not: null }, currentVersion: { not: null }, pitch: null, ownerId: { not: SHOWCASE_OWNER.id } },
+    where: { listed: true, shared: true, hiddenAt: null, listedAt: { not: null }, currentVersion: { not: null }, pitch: null, ownerId: { not: SHOWCASE_OWNER.id }, id: { notIn: SHOWCASE.map((g) => g.id) } },
     select: { id: true, name: true },
     orderBy: { listedAt: "asc" },
   });
