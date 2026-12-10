@@ -404,14 +404,18 @@ every game ... when someone builds a game ... changeable"). The method was picke
   listing, home page). The gallery and share pages name no maker, so to visitors they stay TypePlay's. Its folder arrives
   as a git bundle: `node deploy/deploy.mjs showcase-src [--dry]` bundles each game's source folder (game.json "source",
   committed files only) into `data/showcase-src/` and uploads them to the API's `/data/showcase-src`; the command clones
-  each into `<DATA_DIR>/projects/<id>`. All or none; a dry run by default. Afterwards `gallery showcase` leaves a moved
+  each into `<DATA_DIR>/projects/<id>`. All or none; a dry run by default (killed between the clones and the
+  transaction, it leaves the cloned folders and a rerun stops at "a project folder is there already": remove
+  `<DATA_DIR>/projects/<id>` for those ids, then rerun). The playing version is marked with the folder's HEAD, which for
+  showtown, showcar and show3d is one commit newer than the live build (the 11-07 light helper): Luka's first edit ships
+  that change too. Afterwards `gallery showcase` leaves a moved
   game's builds, line and listing to its owner (only its icon on our build is still marked), and the stats and the icon
   and line backfills skip the showcase ids whoever owns them; restoring a version from before the folder says so (400).
   Tested in the e2e's showcase checks. **Production, in order** (each needs Luka's go; dry runs of 12-10 below):
   ```
   node deploy/deploy.mjs games          # dry run (games --dry): 22 files: the 9 new builds' game.json/index.pck/poster/icon/play, little-car-v2 icon+play, show-3d-polished-v3/icon.png (part A's)
-  node deploy/deploy.mjs api            # the code above
-  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery showcase"
+  node deploy/deploy.mjs api            # the code above; no dry run: its proof is the local build and the full e2e
+  node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery showcase"   # no dry-run mode: the local site's run added the nine (15 on localhost)
   node deploy/deploy.mjs showcase-src   # dry run (--dry): 14 bundles, 0.6 MB
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery own <Luka's sign-in email>"
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery own <Luka's sign-in email> --write"
