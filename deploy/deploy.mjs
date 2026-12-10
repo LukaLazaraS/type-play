@@ -31,6 +31,12 @@ const API_SERVER = { name: "typeplay-api", type: "cpx32", location: "fsn1", imag
 const SITE = "typeplay.app";
 const API_HOST = `api.${SITE}`;
 const API_DIR = "/opt/typeplay-api";
+// Docker's build cache grows with every build on a server: 107 GB of it had filled the API server's disk to 77% on
+// 2026-12-10 (the games' data was 132 MB). Each deploy prunes it to a budget after switching (the newest layers stay, so
+// the next build is still quick); the daily health report shows its size (api/health/host-health.sh, buildCacheGB).
+const pruneCache = (gb) => `docker builder prune -f --keep-storage ${gb}GB >/dev/null`;
+const API_CACHE_GB = 10; // of 150 GB (CPX42)
+const SITE_CACHE_GB = 5; // of 38 GB: 18.7 GB had piled up there by 2026-12-10
 const GAMES = "typeplay.dev";
 const BUCKET = "typeplay-games";
 // Signed Android builds (private, no custom domain, presigned links; ANDROID_STORE=r2 in api/compose.yaml).
@@ -277,6 +283,7 @@ async function site() {
     "docker compose up -d --build --remove-orphans",
     "docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile",
     "docker image prune -f >/dev/null",
+    pruneCache(SITE_CACHE_GB),
   ].join(" && "));
   await check(`https://${SITE}/`, 20);
   await indexNow();
@@ -366,7 +373,8 @@ async function apiSetup() {
   await upsertRecord(zone, { type: "A", name: API_HOST, content: s.public_net.ipv4.ip, proxied: true, ttl: 1 });
   await upsertRecord(zone, { type: "AAAA", name: API_HOST, content: ipv6, proxied: true, ttl: 1 });
   await waitForBoot(s.public_net.ipv4.ip);
-  ssh(s.public_net.ipv4.ip, `mkdir -p ${API_DIR}/data ${API_DIR}/assets`);
+  // A server set up again (it is safe to re-run) gets the cache budget too (pruneCache above).
+  ssh(s.public_net.ipv4.ip, `mkdir -p ${API_DIR}/data ${API_DIR}/assets && ${pruneCache(API_CACHE_GB)}`);
   await exportsBucket();
   log("API server ready: next `node deploy/deploy.mjs api-assets` (once) and `node deploy/deploy.mjs api`");
 }
@@ -487,6 +495,9 @@ async function api() {
   cpSync(join(import.meta.dirname, "api", "compose.yaml"), join(API_BUILD, "compose.yaml"));
   cpSync(join(import.meta.dirname, "api", "caddy"), join(API_BUILD, "caddy"), { recursive: true });
   cpSync(join(import.meta.dirname, "api", "hq-heartbeat"), join(API_BUILD, "hq-heartbeat"), { recursive: true }); // HQ's heartbeat (hq-heartbeat command)
+  // The host's numbers script, run by typeplay-host-health.timer from /opt/typeplay-api/health (README "daily health report"):
+  // shipped with each deploy so a change to it goes live with the API (until 2026-12-10 it was copied by hand).
+  cpSync(join(import.meta.dirname, "api", "health"), join(API_BUILD, "health"), { recursive: true });
   const tgz = join(import.meta.dirname, "release-api.tgz");
   run("tar", ["-czf", "../release-api.tgz", "."], { cwd: API_BUILD });
 
@@ -504,6 +515,7 @@ async function api() {
     "docker compose up -d --build --remove-orphans --wait",
     "docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile",
     "docker image prune -f >/dev/null",
+    pruneCache(API_CACHE_GB),
   ].join(" && "));
   await check(`https://${API_HOST}/health`, 24);
   // The live API must run the real agent on our key: a fake-run server would charge credits for demo builds.

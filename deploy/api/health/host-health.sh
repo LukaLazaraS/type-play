@@ -8,6 +8,7 @@
 #   containerRestarts  each container's RestartCount; startedLast24h: the ones (re)started in the last 24 h
 #   api5xx24h          5xx answers in Caddy's access log of the last 24 h
 #   diskUsedPct, memUsedPct
+#   buildCacheGB       Docker's build cache (docker system df), GB; `deploy.mjs api` prunes it to 10 GB after each build
 set -uo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)" # the compose folder (deploy/api on the server)
 OUT="$DIR/data/host-health.json"
@@ -33,7 +34,13 @@ caddy=$(docker compose ps -q caddy 2>/dev/null | head -1)
 fivexx=null
 [ -n "$caddy" ] && fivexx=$(docker logs --since 24h "$caddy" 2>&1 | grep -cE '"status":5[0-9]{2}')
 disk=$(df -P / | awk 'NR==2 { sub("%", "", $5); print $5 }')
+# docker system df prints sizes as 1.5kB / 107.3GB / 0B: to GB with one decimal.
+cache=$(docker system df --format '{{.Type}}\t{{.Size}}' 2>/dev/null | awk -F'\t' '$1 == "Build Cache" {
+  v = $2; u = $2; gsub(/[0-9.]/, "", u); sub(/[A-Za-z]+$/, "", v)
+  m = (u == "TB") ? 1000 : (u == "GB") ? 1 : (u == "MB") ? 0.001 : (u == "kB" || u == "KB") ? 0.000001 : 0
+  printf "%.1f", v * m }')
+[[ "$cache" =~ ^[0-9]+(\.[0-9])?$ ]] || cache=null
 mem=$(free | awk '/^Mem:/ { printf "%d", ($2 - $7) * 100 / $2 }')
-printf '{"at":"%s","kernelOomKills24h":%s,"runnerOomKills":%s,"containerRestarts":{%s},"startedLast24h":[%s],"api5xx24h":%s,"diskUsedPct":%s,"memUsedPct":%s}\n' \
-  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(num "$oom")" "$rkills" "${restarts%,}" "${started%,}" "$(num "$fivexx")" "$(num "$disk")" "$(num "$mem")" > "$OUT.tmp" &&
+printf '{"at":"%s","kernelOomKills24h":%s,"runnerOomKills":%s,"containerRestarts":{%s},"startedLast24h":[%s],"api5xx24h":%s,"diskUsedPct":%s,"memUsedPct":%s,"buildCacheGB":%s}\n' \
+  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(num "$oom")" "$rkills" "${restarts%,}" "${started%,}" "$(num "$fivexx")" "$(num "$disk")" "$(num "$mem")" "$cache" > "$OUT.tmp" &&
   mv "$OUT.tmp" "$OUT"

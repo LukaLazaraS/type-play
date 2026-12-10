@@ -118,7 +118,18 @@ spend against the $500 cap, sign-ups, gallery reports); an API down at 09:00 sen
 hq-heartbeat says at 09:20 when none came. The host's part comes from `api/health/host-health.sh`, run as root every 15 minutes by
 `typeplay-host-health.timer`; the Part 2 deploy installs it once:
 `cp health/typeplay-host-health.* /etc/systemd/system/ && systemctl enable --now typeplay-host-health.timer` (in
-`/opt/typeplay-api`). Until then the report says the host's numbers are missing. **Installed 2026-12-09**: `deploy.mjs api` does not upload `api/health/`, so the three files were copied to `/opt/typeplay-api/health/` over SSH first; the timer is active.
+`/opt/typeplay-api`). Until then the report says the host's numbers are missing. **Installed 2026-12-09** (the three files
+copied over SSH); since 2026-12-10 `deploy.mjs api` ships `api/health/` with each deploy, so a change to the script goes live
+with the API (the timer units in `/etc/systemd/system/` stay as installed). `admin:live health` on a PC reads the live
+database but not the server's files: its "Server" line says the API's starts and the host's numbers are on the server only
+(the 09:00 report has them, or `api-ssh "cat /opt/typeplay-api/data/host-health.json"`).
+
+**Docker's build cache has a budget** (2026-12-10: 107 GB of it had filled the API server's disk to 77%; the games' data was
+132 MB): every `api` deploy (and `api-setup`) ends with `docker builder prune -f --keep-storage 10GB`, every `site` deploy
+with the same at 5 GB (that server's disk is 38 GB; 18.7 GB of cache had piled up there). The newest layers stay, so the
+next build is still quick. The host's numbers carry the cache's size (`buildCacheGB`): the daily report shows it on the
+Server line, and when the disk passes 80% the "needs a look" line names it (`disk 82% full (Docker's build cache 60 GB)`).
+By hand: `node deploy/deploy.mjs api-ssh "docker system df"`, then the same prune.
 
 ## The API (api.typeplay.app): ready, not live yet
 
