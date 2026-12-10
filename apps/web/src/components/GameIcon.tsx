@@ -12,23 +12,25 @@ import { useLauncher } from "./Launcher";
  * The home icon's picture at the width each screen needs: `sizes` follows `--icon` in globals.css
  * (.home), so a phone at 2x gets 160px and a 1x desktop 128px, not the 240px file. Low priority:
  * the first paint is the headline, and the icons shouldn't race the fonts for it.
- * The srcset keeps only 64-256px. The files are 240px, so wider entries return the same file,
- * and next/image would list every configured width up to 3840 for all eight icons: ~0.8 KB more
- * gzipped HTML, enough to push the home page past the first network round trip (Lighthouse FCP
+ * The files are the 1024px originals (public/games/icons/, 2026-12-10: the 240px copies looked soft on a 2K screen), sent
+ * at quality 88 (next.config `qualities`): flat colours and hard edges ring at Next's default 75. The srcset keeps only
+ * `min`-`max` px (512: a 112px tile at 3x or a 4K screen): next/image would list every configured width up to 3840 for all eight
+ * icons, ~0.8 KB more gzipped HTML, enough to push the home page past the first network round trip (Lighthouse FCP
  * +0.1-0.15 s, measured 2026-10-17).
  */
-function iconImage(src: string) {
+export function iconImage(src: string, sizes = "(max-width: 640px) 76px, (max-width: 1100px) 96px, 112px", min = 96, max = 512) {
   const { props } = getImageProps({
     src,
     alt: "",
-    width: 240,
-    height: 240,
-    sizes: "(max-width: 640px) 76px, (max-width: 1100px) 96px, 112px",
+    width: 1024,
+    height: 1024,
+    quality: 88,
+    sizes,
     fetchPriority: "low",
   });
   const candidates = (props.srcSet ?? "").split(", ").filter((c) => {
     const w = parseInt(c.slice(c.lastIndexOf(" ") + 1), 10);
-    return w >= 64 && w <= 256;
+    return w >= min && w <= max;
   });
   const largest = candidates.at(-1)?.split(" ")[0] ?? props.src;
   return { ...props, src: largest, srcSet: candidates.join(", ") };

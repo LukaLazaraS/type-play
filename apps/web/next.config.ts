@@ -36,8 +36,11 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   images: {
     // Next's defaults plus 160 and 192, so the home icons (76-112px) get a close width on 1.5-2x
-    // screens instead of jumping from 128 to 256.
-    imageSizes: [32, 48, 64, 96, 128, 160, 192, 256, 384],
+    // screens instead of jumping from 128 to 256; 512 for the icons on 3x and 4K screens (2026-12-10).
+    imageSizes: [32, 48, 64, 96, 128, 160, 192, 256, 384, 512],
+    // 75 is Next's default; 88 is the game icons' (components/GameIcon.tsx iconImage): their flat colours and hard
+    // edges ring at 75 (2026-12-10, Luka on a 2K screen: "low resolution").
+    qualities: [75, 88],
   },
   cacheComponents: true,
   partialPrefetching: true,
