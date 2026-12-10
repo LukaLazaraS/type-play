@@ -25,8 +25,9 @@ if (paddleToken) {
 
 // The games origin's pictures (a game's icon.png, 2026-12-10) go through the image optimizer, so a 36 px gallery icon is
 // sent at its size instead of the 1024 PNG the browser shrank badly. The live origin, and this build's own (env). Its
-// local one (127.0.0.1:3001) is a private address, which Next refuses unless dangerouslyAllowLocalIP: allowed only in
-// `next dev` with a loopback games origin, never in a production build (there a local icon falls back to its PNG).
+// local one (127.0.0.1:3001) is a private address, which Next refuses unless dangerouslyAllowLocalIP: allowed only when
+// this build's games origin is loopback (next dev, the local site on :3000, the walk-throughs). A live build's origin is
+// typeplay.dev, so it never sets it, and the optimizer still fetches only the remotePatterns below.
 const gamesOrigin = new URL(process.env.NEXT_PUBLIC_GAMES_ORIGIN ?? "http://127.0.0.1:3001");
 const loopbackGames = ["127.0.0.1", "localhost", "[::1]"].includes(gamesOrigin.hostname);
 const remoteGames = [new URL("https://typeplay.dev/**"), ...(gamesOrigin.host === "typeplay.dev" ? [] : [new URL(`${gamesOrigin.origin}/**`)])];
@@ -50,7 +51,7 @@ const nextConfig: NextConfig = {
     // edges ring at 75 (2026-12-10, Luka on a 2K screen: "low resolution").
     qualities: [75, 88],
     remotePatterns: remoteGames,
-    ...(loopbackGames && process.env.NODE_ENV !== "production" ? { dangerouslyAllowLocalIP: true } : {}),
+    ...(loopbackGames ? { dangerouslyAllowLocalIP: true } : {}),
   },
   cacheComponents: true,
   partialPrefetching: true,
