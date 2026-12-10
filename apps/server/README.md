@@ -421,7 +421,12 @@ every game ... when someone builds a game ... changeable"). The method was picke
   `gallery icons` read on live 12-10 (read-only): 12 players' games would get an icon (Shape Escape, Mosquito Night, Buzz
   Bite, Scrap Siege, Dead Haul, Sparkle Cleaners, Tank City, Deep Gods, Fish for Nefi, Laser Cats, Rock Haul, Beaver
   Valley); each icon run also runs the check, so its version gets a play picture (run.mjs `writeCard`, publish.ts
-  `shotOf`). A site deploy is needed only for part A's icon serving.
+  `shotOf`). Last, `node deploy/deploy.mjs site` for the sharp icon serving (fcb1fd5, 8243b91, fc510a6; the icons look
+  stays off for visitors: `NEXT_PUBLIC_GAME_ICONS` unset). Sky Hopper's `show-3d-polished-v3/icon.png` is replaced under
+  the same name and typeplay.dev sends builds with `max-age=31536000, immutable` (Cloudflare doesn't cache them,
+  `cf-cache-status: DYNAMIC`, read 12-10): no live page showed that file before (the gallery's versions had no icon, the
+  home tile is the site's own file), so no browser holds the old one; a later replacement of a published build's file
+  goes under a new build name instead.
 - Migration `20261204100000_game_icon`: `Version.icon`, `Version.shot`, `Project.ownerIcon`, `Project.ownerIconPng`.
 - Tests: `test/e2e.mjs` "the game's icon" (a new build's 1024 PNG in its commit, published, in the charge; a change keeps it;
   a new one when asked; the share page and the gallery card; the owner's upload with EXIF made a clean 1024 PNG, builds
