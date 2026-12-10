@@ -20,6 +20,7 @@ const quiet = {
   reports: 0,
   host: { at: "2026-12-05T04:50:00Z", kernelOomKills24h: 0, runnerOomKills: 0, containerRestarts: { api: 0, runner: 0 }, startedLast24h: [], api5xx24h: 0, diskUsedPct: 41, memUsedPct: 58 },
   hostStale: false,
+  serverFiles: true,
 };
 
 console.log("a quiet day: one 'all OK' line, then the numbers");
@@ -59,6 +60,16 @@ ok(/retries' AI \$1\.23 \(we paid \$0\.50\)/.test(b), "the retries' AI cost, and
 ok(/Builds: 9 done, 4 failed \(failed 2, timeout 1, server_busy 1\)/.test(b) && /container restarts runner 1/.test(b), "the numbers below say the same");
 const stale = formatHealth({ ...quiet, host: null, hostStale: true }, now);
 ok(/needs a look: the host's numbers are missing or old/.test(stale) && /kernel OOM kills \?/.test(stale), "no host file: said, and '?' for its numbers");
+console.log("the build cache: in the numbers, and named when the disk passes 80%");
+const cached = formatHealth({ ...quiet, host: { ...quiet.host, buildCacheGB: 8.2 } }, now);
+ok(/disk 41% \(build cache 8\.2 GB\), memory 58%/.test(cached) && /all OK\./.test(cached), "a quiet day: the cache in the server's line only");
+const full = formatHealth({ ...quiet, host: { ...quiet.host, diskUsedPct: 82, buildCacheGB: 107.3 } }, now);
+ok(/needs a look: disk 82% full \(Docker's build cache 107\.3 GB\)/.test(full), "past 80%: the disk line names the cache");
+
+console.log("admin:live on a PC: the server's own files are not read, and the report says so");
+const pc = formatHealth({ ...quiet, apiStarts: null, host: null, hostStale: false, serverFiles: false }, now);
+ok(pc.split("\n")[0].endsWith("all OK."), `no false "started N times" or "host's numbers missing": "${pc.split("\n")[0]}"`);
+ok(/Server: not shown here: .*files on the server only/.test(pc) && !/API starts/.test(pc) && !/kernel OOM kills \?/.test(pc), "the server line says where they are");
 ok(/past the \$300 line/.test(formatHealth({ ...quiet, spend: { monthUsd: 312, alertUsd: 300, capUsd: 500 } }, now)), "spend past the warning line is named");
 
 console.log("when: 09:00 Tbilisi (05:00 UTC, no summer time), the next one after now");

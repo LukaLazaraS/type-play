@@ -1295,11 +1295,12 @@ stats' `endOf`) and stopped; builds our server killed, retried and built, and "t
 attempt of a retried build) and what of it we paid (the killed attempts, a "too busy" build's all); the longest wait in line
 (first attempts only) and the builds that waited too long; the API's starts (each start appends to `<DATA_DIR>/api-starts.log`); the host's numbers from
 `<DATA_DIR>/host-health.json` (kernel OOM kills from `journalctl -k`, the runner's `memory.events` `oom_kill`, container
-restarts and (re)starts, Caddy's 5xx answers, disk and memory), written every 15 minutes by
+restarts and (re)starts, Caddy's 5xx answers, disk and memory, Docker's build cache in GB, named beside the disk when it passes 80%), written every 15 minutes by
 `deploy/api/health/host-health.sh` (root, `typeplay-host-health.timer`); the month's Anthropic spend against
 `API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
 first line names what is off, the worst first (an old or missing host file is named too). `admin health [--days N]` prints
-it now (read only). Tested from fixture numbers by `npm run test:health` (the text, the first-attempt waits, the send on boot; no send; the real one starts with the Part 2
+it now (read only); `admin:live health` on a PC has no starts or host lines (those files are on the server only: its Server
+line says so instead of reading this PC's `data/`, which said "the API started 89 times" on 2026-12-10). Tested from fixture numbers by `npm run test:health` (the text, the first-attempt waits, the send on boot; no send; the real one starts with the Part 2
 deploy).
 
 Tests: `npm run test:queue` (the order and the waits, no database) and the e2e's "the build queue" (its own API

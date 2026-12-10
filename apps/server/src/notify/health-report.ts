@@ -27,6 +27,8 @@ export interface HostHealth {
   api5xx24h?: number;
   diskUsedPct?: number;
   memUsedPct?: number;
+  /** Docker's build cache, GB (each `deploy.mjs api` prunes it to 10 GB; 107 GB of it filled the disk to 77% on 2026-12-10). */
+  buildCacheGB?: number;
 }
 
 export interface Health {
@@ -36,13 +38,17 @@ export interface Health {
    * all of a build that ended "too busy"), never charged to the player. */
   killed: { retried: number; retriedBuilt: number; busy: number; retryUsd: number; absorbedUsd: number };
   queue: { longestWaitMin: number | null; waitedTooLong: number };
-  apiStarts: number;
+  /** null where the API's own files are not on this machine (`admin:live` on a PC): the starts are not known here. */
+  apiStarts: number | null;
   spend: { monthUsd: number; alertUsd: number; capUsd: number };
   signups: number;
   reports: number;
   host: HostHealth | null;
   /** The host file is missing or older than an hour. */
   hostStale: boolean;
+  /** false: the report runs away from the server (`admin:live` on a PC reads the live database, but the API's starts and the
+   * host's numbers are files on the server only), so those lines say so instead of reading this PC's files. */
+  serverFiles: boolean;
 }
 
 /** Where the API notes each of its starts (the report counts restarts from it). */
@@ -69,7 +75,7 @@ export function longestWaitMin(msgs: { attempt: number; createdAt: Date; started
 }
 
 /** The report's numbers for the `hours` before `now`. */
-export async function collectHealth(prisma: PrismaClient, hours = 24, now = new Date()): Promise<Health> {
+export async function collectHealth(prisma: PrismaClient, hours = 24, now = new Date(), { serverFiles = true } = {}): Promise<Health> {
   const since = new Date(now.getTime() - hours * 3_600_000);
   const msgs = await prisma.message.findMany({
     where: { role: "agent", model: { not: null }, OR: [{ finishedAt: { gte: since } }, { createdAt: { gte: since } }] },
@@ -95,13 +101,13 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
     else if (m.attempt > 1) absorbedUsd += Number((m.runSpec as { absorbedUsd?: number } | null)?.absorbedUsd ?? 0);
   }
   let host: HostHealth | null = null;
-  try {
+  if (serverFiles) try {
     host = JSON.parse(readFileSync(hostFile(), "utf8")) as HostHealth;
   } catch {
     host = null;
   }
-  let apiStarts = 0;
-  try {
+  let apiStarts: number | null = serverFiles ? 0 : null;
+  if (serverFiles) try {
     apiStarts = readFileSync(startsFile(), "utf8").split("\n").filter((l) => l && Date.parse(l) >= since.getTime()).length;
   } catch {
     /* none noted */
@@ -116,7 +122,8 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
     signups: await prisma.user.count({ where: { createdAt: { gte: since } } }),
     reports: await prisma.gameReport.count({ where: { createdAt: { gte: since } } }),
     host,
-    hostStale: !host?.at || now.getTime() - Date.parse(host.at) > 3_600_000,
+    hostStale: serverFiles && (!host?.at || now.getTime() - Date.parse(host.at) > 3_600_000),
+    serverFiles,
   };
 }
 
@@ -131,9 +138,9 @@ export function formatHealth(h: Health, now = new Date()): string {
   if (h.queue.waitedTooLong) off.push(`${h.queue.waitedTooLong} build(s) waited too long and left the line`);
   if ((h.queue.longestWaitMin ?? 0) > 10) off.push(`a build waited ${Math.round(h.queue.longestWaitMin!)} min in line`);
   if (h.host?.api5xx24h) off.push(`${h.host.api5xx24h} API 5xx answer(s)`);
-  if (h.apiStarts > 1) off.push(`the API started ${h.apiStarts} times`);
+  if ((h.apiStarts ?? 0) > 1) off.push(`the API started ${h.apiStarts} times`);
   if (h.host?.startedLast24h?.length) off.push(`container(s) started: ${h.host.startedLast24h.join(", ")}`);
-  if ((h.host?.diskUsedPct ?? 0) >= 80) off.push(`disk ${h.host!.diskUsedPct}% full`);
+  if ((h.host?.diskUsedPct ?? 0) >= 80) off.push(`disk ${h.host!.diskUsedPct}% full${h.host!.buildCacheGB == null ? "" : ` (Docker's build cache ${h.host!.buildCacheGB} GB)`}`);
   if ((h.host?.memUsedPct ?? 0) >= 85) off.push(`memory ${h.host!.memUsedPct}% used`);
   if (h.spend.monthUsd >= h.spend.alertUsd) off.push(`Anthropic spend $${h.spend.monthUsd.toFixed(2)} past the $${h.spend.alertUsd} line`);
   if (failedN) off.push(`${failedN} build(s) failed`);
@@ -146,7 +153,9 @@ export function formatHealth(h: Health, now = new Date()): string {
     `TypePlay daily report, last ${h.hours} h (${tbilisi} Tbilisi): ${off.length ? `needs a look: ${off.join("; ")}.` : "all OK."}`,
     `Builds: ${h.builds.done} done, ${failedN} failed${reasons ? ` (${reasons})` : ""}, ${h.builds.stopped} stopped. Killed by our server: ${h.killed.retried} (retried and built ${h.killed.retriedBuilt}, "too busy" ${h.killed.busy}); retries' AI $${h.killed.retryUsd.toFixed(2)} (we paid $${h.killed.absorbedUsd.toFixed(2)}).`,
     `Line: longest wait ${h.queue.longestWaitMin == null ? "-" : `${Math.round(h.queue.longestWaitMin)} min`}, waited too long ${h.queue.waitedTooLong}.`,
-    `Server: kernel OOM kills ${h.host?.kernelOomKills24h ?? "?"}, runner OOM count ${h.host?.runnerOomKills ?? "?"}, API 5xx ${h.host?.api5xx24h ?? "?"}, API starts ${h.apiStarts}, container restarts ${restarts.length ? restarts.map(([n, c]) => `${n} ${c}`).join(", ") : 0}, disk ${pct(h.host?.diskUsedPct)}, memory ${pct(h.host?.memUsedPct)}.`,
+    h.serverFiles
+      ? `Server: kernel OOM kills ${h.host?.kernelOomKills24h ?? "?"}, runner OOM count ${h.host?.runnerOomKills ?? "?"}, API 5xx ${h.host?.api5xx24h ?? "?"}, API starts ${h.apiStarts}, container restarts ${restarts.length ? restarts.map(([n, c]) => `${n} ${c}`).join(", ") : 0}, disk ${pct(h.host?.diskUsedPct)}${h.host?.buildCacheGB == null ? "" : ` (build cache ${h.host.buildCacheGB} GB)`}, memory ${pct(h.host?.memUsedPct)}.`
+      : "Server: not shown here: the API's starts and the host's numbers (OOM kills, restarts, 5xx, disk, memory) are files on the server only; the 09:00 report has them, or `node deploy/deploy.mjs api-ssh \"cat /opt/typeplay-api/data/host-health.json\"`.",
     `Spend this month: $${h.spend.monthUsd.toFixed(2)} of the $${h.spend.alertUsd} warning line ($${h.spend.capUsd} cap). Sign-ups ${h.signups}. New gallery reports ${h.reports}.`,
   ].join("\n");
 }

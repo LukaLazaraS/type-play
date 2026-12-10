@@ -271,7 +271,9 @@ async function main() {
     const i = args.indexOf("--days");
     const days = i >= 0 ? Number(args[i + 1]) : 1;
     if (!(days > 0)) throw new Error("usage: health [--days N]");
-    console.log(formatHealth(await collectHealth(prisma, days * 24)));
+    // admin:live on a PC reads the live database, but the API's starts and the host's numbers are files on the server: this
+    // PC's DATA_DIR holds its own dev API's (2026-12-10 it said "the API started 89 times" with the live API up 28 h).
+    console.log(formatHealth(await collectHealth(prisma, days * 24, new Date(), { serverFiles: ENV_MODE !== "live" })));
   } else {
     console.log(
       "usage: admin grant <email> <amount> [note] | plan <email> <plan> | list | user <email> | audit [email] | flag <email> clear\n" +
