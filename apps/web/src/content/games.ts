@@ -51,7 +51,8 @@ export const games: Game[] = [
     edits: ["I can not read the hint text at the bottom when I drive over the sand, it just blends in. Please make it easier to read."],
   },
   {
-    slug: "show-arcade-polished-v3",
+    // v3 of the Sky Stack project in Luka's account (2026-12-11: floors no longer drawn tilted, HQ job typeplay-skystack-fix)
+    slug: "showarcade-v3",
     name: "Sky Stack",
     prompt:
       "Make a one-tap stacking game: blocks slide back and forth and I tap to drop each one on my tower, anything that overhangs gets sliced off, and perfect drops give combos. The sky should change from sunset to night to outer space as the tower grows, and I want a best score.",
