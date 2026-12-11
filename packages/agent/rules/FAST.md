@@ -35,7 +35,9 @@ grow with play time or progress.** Build it fast from the first line; the check 
   cap; one particle node per effect kind, moved and restarted (`restart()`), not a new node per hit. Everything that
   leaves the screen or ends is freed or returned. Trails, skid marks, decals and debris keep a maximum (the oldest
   goes). A long or endless world keeps a fixed number of pieces around the player and frees (or moves ahead) the
-  ones behind; the world never builds itself ahead without removing what is behind.
+  ones behind; the world never builds itself ahead without removing what is behind. A node taken from a pool gets every
+  property its last use changed set again (rotation, scale, z_index, modulate): Sky Stack's spinning sliced pieces came
+  back as tower floors still tilted.
 - **Text**: set a Label's text only when the value changes.
 - **3D**: one mesh and one material per look, shared by every copy (`MultiMeshInstance3D` for many copies: trees,
   coins, crowds); a few lights, shadows only from the sun (`Lighting.setup()`); nothing past the camera's far distance. Never switch a
