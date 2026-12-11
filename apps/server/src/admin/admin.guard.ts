@@ -22,6 +22,9 @@ export class AdminGuard implements CanActivate {
     if (!match || !config.adminEmails.length) throw adminOnly();
     let user: User;
     try {
+      // An admin's email must be one the provider confirmed: an address someone typed is never enough.
+      const who = await this.auth.identityFromToken(match[1].trim());
+      if (!who.emailVerified || !isAdmin(who)) throw adminOnly();
       user = await this.auth.userFromToken(match[1].trim());
     } catch {
       throw adminOnly();

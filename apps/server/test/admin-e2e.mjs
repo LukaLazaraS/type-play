@@ -73,7 +73,10 @@ try {
   child.stderr.on("data", (d) => (log = (log + d).slice(-30_000)));
   if (!(await until(async () => (await fetch(`${API}/health`).then((r) => r.json()).catch(() => null))?.agent === "fake"))) throw new Error(`the API did not start: ${log.slice(-1500)}`);
 
-  for (const t of [A, N, P1, P2, P3]) if ((await api(t, "GET", "/me")).status !== 200) throw new Error(`sign-in ${t}`);
+  for (const t of [A, N, P1, P2, P3]) {
+    const r = await api(t, "GET", "/me");
+    if (r.status !== 200) throw new Error(`sign-in ${t}: ${r.status} ${JSON.stringify(r.body)}`);
+  }
   const [a, p1, p2, p3] = [A, P1, P2, P3].map(devId);
 
   console.log("the sign-up source");
@@ -130,6 +133,11 @@ try {
   }
   ok((await one(`SELECT "hiddenAt" h FROM "Project" WHERE id = $1`, [g1])).h === null, "the normal user's hide changed nothing");
 
+  // A charged run's ledger rows: the charge (negative) and a correction back (positive), as the ledger writes them.
+  await db.query(`INSERT INTO "CreditEntry" (id, "userId", amount, tenths, kind) VALUES (gen_random_uuid()::text, $1, -3.2, -32, 'charge'), (gen_random_uuid()::text, $1, 1.0, 10, 'refund')`, [p1]);
+  const unverified = await api(`dev:unverified:${A.slice(4)}`, "GET", "/admin/overview");
+  ok(unverified.status === 403 && unverified.body?.error === "admin_only", "the admin's email not confirmed by the provider: 403");
+
   console.log("the overview's numbers");
   const o = (await api(A, "GET", "/admin/overview")).body;
   ok(o.signUps.day === 5 && o.signUps.month === 5, `sign-ups: 5 today (${o.signUps.day})`);
@@ -142,6 +150,7 @@ try {
   ok(o.funnel.signUps === 5 && o.funnel.firstBuild === 2 && o.funnel.paid === 1 && o.funnel.visitors === null, "funnel: 5 sign-ups, 2 first builds, 1 paid, visits not connected");
   ok(o.totals.users === 5 && o.totals.games === 4 && o.totals.shared === 2 && o.totals.listed === 1 && o.totals.payers === 1, `totals ${JSON.stringify(o.totals)}`);
   ok(o.visits.connected === false && /CLOUDFLARE_ANALYTICS_TOKEN/.test(o.visits.setup), "visits: not connected, with the steps");
+  ok(near(o.credits.used.day, 2.2) && near(o.credits.used.month, 2.2), `credits used: 3.2 charged less 1 given back (${o.credits.used.day})`);
   ok(o.credits.free.day === 100, `free credits granted today: 5 × 20 (${o.credits.free.day})`);
 
   console.log("users and games");
@@ -200,6 +209,10 @@ try {
   ok((await api(A, "POST", `/admin/gallery/${g2}`, { action: "ask" })).status === 400, "we don't ask again after a no");
   await db.query(`UPDATE "Project" SET "galleryNoAt" = NULL WHERE id = $1`, [g2]);
   await api(A, "POST", `/admin/gallery/${g2}`, { action: "ask" });
+  await db.query(`UPDATE "Project" SET shared = false WHERE id = $1`, [g2]);
+  ok((await api(P2, "POST", `/me/gallery-asks/${g2}`, { allow: true })).status === 400, "Allow on a game no longer shared: 400");
+  ok((await one(`SELECT listed FROM "Project" WHERE id = $1`, [g2])).listed === false, "and it stays out of the gallery");
+  await db.query(`UPDATE "Project" SET shared = true WHERE id = $1`, [g2]);
   ok((await api(P2, "POST", `/me/gallery-asks/${g2}`, { allow: true })).body?.listed === true, "the owner allows: listed");
   ok((await one(`SELECT listed, "listedAt" FROM "Project" WHERE id = $1`, [g2])).listed === true, "in the gallery on the owner's yes");
 

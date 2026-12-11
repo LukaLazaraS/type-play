@@ -167,8 +167,9 @@ export class AdminGalleryPanel {
     if (typeof allowRaw !== "boolean") throw badRequest("allow is true or false.");
     const p = await this.prisma.project.findFirst({ where: { id, ownerId: user.id } });
     if (!p || !p.galleryAskAt) throw notFound("There is no question about that game.");
+    if (allowRaw && (!p.shared || p.currentVersion === null)) throw badRequest("Share the game first: only shared games can be in the gallery.");
     const now = new Date();
-    const allow = allowRaw && p.shared && p.currentVersion !== null;
+    const allow = allowRaw;
     await this.prisma.project.update({
       where: { id },
       data: allow

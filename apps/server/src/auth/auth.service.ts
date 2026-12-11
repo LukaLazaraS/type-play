@@ -22,20 +22,24 @@ export interface Identity {
   email: string;
   name: string | null;
   avatarUrl: string | null;
+  /** The provider confirmed the email (Google's email_verified, or Supabase's email_confirmed_at): the admin panel
+   * (admin/admin.guard.ts) needs it. Dev sign-in: true, except `dev:unverified:<email>` (tests). */
+  emailVerified?: boolean;
 }
 
 const issuer = `${config.supabaseUrl}/auth/v1`;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /** Dev sign-in's test user (`dev:<email>`): id "dev-<slug>". */
-function devIdentity(rawEmail: string): Identity {
-  const email = rawEmail.trim().toLowerCase();
+function devIdentity(raw: string): Identity {
+  const unverified = raw.startsWith("unverified:");
+  const email = (unverified ? raw.slice("unverified:".length) : raw).trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 200) throw unauthorized("Dev sign-in needs dev:<email>.");
   const slug = email.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return { id: `dev-${slug}`, email, name: email.split("@")[0], avatarUrl: null };
+  return { id: `dev-${slug}`, email, name: email.split("@")[0], avatarUrl: null, emailVerified: !unverified };
 }
 
-function identityFrom(sub: unknown, email: unknown, meta: unknown): Identity {
+function identityFrom(sub: unknown, email: unknown, meta: unknown, confirmedAt?: unknown): Identity {
   const m = (meta && typeof meta === "object" ? meta : {}) as Record<string, unknown>;
   const id = str(sub);
   const mail = str(email);
@@ -45,6 +49,7 @@ function identityFrom(sub: unknown, email: unknown, meta: unknown): Identity {
     email: mail.toLowerCase(),
     name: str(m.full_name) ?? str(m.name),
     avatarUrl: str(m.avatar_url) ?? str(m.picture),
+    emailVerified: m.email_verified === true || !!str(confirmedAt),
   };
 }
 
@@ -148,8 +153,8 @@ export class AuthService {
       throw unauthorized();
     }
     if (!res.ok) throw unauthorized();
-    const u = (await res.json()) as { id?: string; email?: string; user_metadata?: unknown };
-    const identity = identityFrom(u.id, u.email, u.user_metadata);
+    const u = (await res.json()) as { id?: string; email?: string; user_metadata?: unknown; email_confirmed_at?: string | null };
+    const identity = identityFrom(u.id, u.email, u.user_metadata, u.email_confirmed_at);
     if (this.checked.size > 1000) for (const [k, v] of this.checked) if (v.until <= Date.now()) this.checked.delete(k);
     this.checked.set(key, { identity, until: Date.now() + 60_000 });
     return identity;
@@ -180,7 +185,7 @@ export class AuthService {
         const cycleEnds = monthLater(now);
         // The row just made is ours for the rest of the transaction (no lock needed). Without the
         // signup credits the Free month still starts: the next 20 come a month on, as for anyone.
-        const user = await tx.user.create({ data: { ...who, createdAt: now, freeCycleEndsAt: cycleEnds, nextSettleAt: cycleEnds } });
+        const user = await tx.user.create({ data: { id: who.id, email: who.email, name: who.name, avatarUrl: who.avatarUrl, createdAt: now, freeCycleEndsAt: cycleEnds, nextSettleAt: cycleEnds } });
         if (signupCredits) {
           await this.ledger.grantIn(tx, user.id, { source: "free", tenths: toTenths(FREE_SIGNUP_CREDITS), expiresAt: cycleEnds, note: "Free plan" }, now, { settled: true });
         } else this.log.log(`user ${user.id}: no signup credits (an account with this email was closed recently)`);

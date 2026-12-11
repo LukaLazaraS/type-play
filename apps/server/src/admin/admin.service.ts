@@ -132,7 +132,7 @@ export class AdminService {
       q<Tri>(Prisma.sql`SELECT ${tri(Prisma.sql`sum(${AI_USD})`, Prisma.sql`coalesce(m."finishedAt", m."createdAt")`, s)} FROM "Message" m WHERE m.role = 'agent'`),
       q<Tri>(Prisma.sql`SELECT ${tri(Prisma.sql`sum(b."grantedTenths" / 10.0)`, Prisma.sql`b."createdAt"`, s)} FROM "CreditBucket" b WHERE b.source IN ('plan', 'upgrade', 'pack')`),
       q<Tri>(Prisma.sql`SELECT ${tri(Prisma.sql`sum(b."grantedTenths" / 10.0)`, Prisma.sql`b."createdAt"`, s)} FROM "CreditBucket" b WHERE b.source = 'free'`),
-      q<Tri>(Prisma.sql`SELECT ${tri(Prisma.sql`sum(-e.amount)`, Prisma.sql`e."createdAt"`, s)} FROM "CreditEntry" e WHERE e.kind = 'charge'`),
+      q<Tri>(Prisma.sql`SELECT ${tri(Prisma.sql`sum(-e.amount)`, Prisma.sql`e."createdAt"`, s)} FROM "CreditEntry" e WHERE e.kind IN ('charge', 'refund')`),
       q<{ kind: string; priceId: string; payments: number; cents: number }>(Prisma.sql`
         SELECT y.kind::text AS kind, y."priceId", count(*)::int AS payments, coalesce(sum(y."paidCents"), 0)::int AS cents
         FROM "Payment" y WHERE y."paidAt" >= ${s.month}::timestamp GROUP BY 1, 2 ORDER BY cents DESC`),
