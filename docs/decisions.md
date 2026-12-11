@@ -191,6 +191,8 @@ only a working name (see "name is TypePlay" above).
   (typeplay-support@googlegroups.com), not Luka's Gmail. Google Workspace (support@typeplay.app,
   ~$7-8/user/month) waits for a team or real support volume; it is not needed to reply as
   hello@typeplay.app (Gmail "Send mail as" + a free sending service).
+  Update 2026-12-11: Gmail ends "Send as" for third-party addresses in January 2027 (custom domains unverified);
+  free fallback and sources in `docs/auth.md` §3.
 - **Code on GitHub:** private `LukaLazaraS/type-play`, default branch renamed `master` → `main`.
   The deploy doesn't use it (it ships from Luka's PC); it is the offsite backup now and the
   CI/CD trigger from package 5.

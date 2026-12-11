@@ -69,6 +69,17 @@ sign-in screen. When there is a team or real support volume, Google Workspace (~
 gives support@typeplay.app instead; not needed before that (replying as hello@typeplay.app works
 free through Gmail "Send mail as" with a free sending service).
 
+Checked 2026-12-11 (HQ):
+
+- Gmail help (https://support.google.com/mail/answer/22370): "Starting January 2027, Gmail will no longer support the
+  "Send as" feature for third-party email addresses, such as @yahoo.com or @outlook.com." Whether that covers a custom
+  domain sent through its own SMTP: **unverified**.
+- Resend (https://resend.com/pricing): Free plan 3,000 emails/month, 100/day, 3 domains, SMTP relay included. SMTP
+  (https://resend.com/docs/send-with-smtp): host `smtp.resend.com`, user `resend`, password = an API key; needs a
+  verified domain.
+- Fallback if Gmail's Send-as stops for typeplay.app: a mail client (Thunderbird, a phone mail app) receiving through
+  Gmail and sending through Resend's SMTP, free.
+
 ## If something goes wrong
 
 - **Sign-in fails with "redirect_uri_mismatch":** the Google client's redirect URI must be exactly the
