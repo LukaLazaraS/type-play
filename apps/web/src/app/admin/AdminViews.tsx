@@ -4,7 +4,7 @@
 // gallery's order, issues and where sign-ups come from. The API answers only ADMIN_EMAILS; anyone else sees the site's
 // "No such screen" here (the gate below), and nothing links to it. Simple on purpose: number tiles and plain rows.
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AdminGalleryAction, AdminGalleryGame, AdminGame, AdminGameRow, AdminIssues, AdminMarketing, AdminOverview, AdminRun, AdminTriple, AdminUser, AdminUserRow } from "@typeplay/shared";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
@@ -88,7 +88,6 @@ const TABS = [
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const session = useSession();
-  const path = usePathname();
   const [answer, setOk] = useState<boolean | null>(null);
   const signedIn = session.status === "in";
   // Signed out: "No such screen" at once; signed in: what the API says (403 for anyone not in ADMIN_EMAILS).
@@ -111,18 +110,28 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <ButtonLink href="/">Back home</ButtonLink>
       </PageWidget>
     );
-  const current = TABS.filter((t) => path === t.href || path.startsWith(`${t.href}/`)).at(-1)?.href;
   return (
     <main className="admin" data-app>
-      <nav className="admin__nav" aria-label="Admin">
-        {TABS.map((t) => (
-          <ButtonLink key={t.href} href={t.href} size="small" look={t.href === current ? "ink" : "quiet"} aria-current={t.href === current ? "page" : undefined}>
-            {t.label}
-          </ButtonLink>
-        ))}
-      </nav>
+      {/* The tabs read the address (usePathname): a Suspense of their own, so the page itself stays instant. */}
+      <Suspense fallback={<nav className="admin__nav" aria-label="Admin" />}>
+        <AdminNav />
+      </Suspense>
       {children}
     </main>
+  );
+}
+
+function AdminNav() {
+  const path = usePathname();
+  const current = TABS.filter((t) => path === t.href || path.startsWith(`${t.href}/`)).at(-1)?.href;
+  return (
+    <nav className="admin__nav" aria-label="Admin">
+      {TABS.map((t) => (
+        <ButtonLink key={t.href} href={t.href} size="small" look={t.href === current ? "ink" : "quiet"} aria-current={t.href === current ? "page" : undefined}>
+          {t.label}
+        </ButtonLink>
+      ))}
+    </nav>
   );
 }
 
@@ -143,7 +152,7 @@ function Overview({ o, reload, busy }: { o: AdminOverview; reload: () => void; b
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
   return (
     <>
-      <Card title="Today" titleId="ov-today">
+      <Card title="Today" titleId="ov-today" level={1}>
         <p className="admin__muted">
           Today is since 00:00 UTC. Updated {when(o.at)}.{" "}
           <Button size="small" look="quiet" busy={busy} busyLabel="Refreshing…" onClick={reload}>
@@ -221,7 +230,7 @@ export function UsersView() {
   const settled = useSettled(q);
   const { data, error, busy } = useLoad(() => api.admin.users(settled), settled);
   return (
-    <Card title="Users" titleId="users-title">
+    <Card title="Users" titleId="users-title" level={1}>
       <div className="admin__bar">
         <SearchField id="users-q" label="Search users by email, name, id or source" placeholder="Email, name, id or source" className="admin__grow" value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} />
       </div>
@@ -260,7 +269,7 @@ export function UserView() {
 function User({ u }: { u: AdminUser }) {
   return (
     <>
-      <Card title={u.email} titleId="user-title">
+      <Card title={u.email} titleId="user-title" level={1}>
         <StatTiles label="The user">
           <StatTile label="Plan" value={u.plan} sub={u.subscription ? `subscription ${u.subscription}` : "no subscription"} tone={u.billingFlag ? "warn" : undefined} />
           <StatTile label="Credits" value={num(u.credits)} />
@@ -331,7 +340,7 @@ export function GamesView() {
   const settled = useSettled(q);
   const { data, error, busy } = useLoad(() => api.admin.games({ q: settled, state, genre, owner }), JSON.stringify([settled, state, genre, owner]));
   return (
-    <Card title="Games" titleId="games-title">
+    <Card title="Games" titleId="games-title" level={1}>
       <div className="admin__bar">
         <SearchField id="games-q" label="Search by name, id or owner's email" placeholder="Name, id or owner's email" className="admin__grow" value={q} onChange={(e) => setQ(e.target.value)} onClear={() => setQ("")} />
         <div>
@@ -414,7 +423,7 @@ function Game({ g }: { g: AdminGame }) {
             {g.name}
           </>
         }
-        titleId="game-title"
+        titleId="game-title" level={1}
       >
         <p className="admin__muted">
           {g.state} · {g.genre ?? "no genre"} · by <TextLink href={`/admin/users/${encodeURIComponent(g.ownerId)}`}>{g.ownerEmail}</TextLink> · made {when(g.createdAt)}
@@ -535,7 +544,7 @@ export function GalleryView() {
       {problem && <ErrorLine>{problem}</ErrorLine>}
       {data && (
         <>
-          <Card title={`In the gallery (${data.listed.length})`} titleId="gal-listed">
+          <Card title={`In the gallery (${data.listed.length})`} titleId="gal-listed" level={1}>
             <p className="admin__muted">As /explore shows them by default: pinned games first in this order, then by plays this week.</p>
             <DataRows
               label="In the gallery"
@@ -585,7 +594,7 @@ function Issues({ d }: { d: AdminIssues }) {
   const group = d.failedBuilds.find((g) => g.reason === open);
   return (
     <>
-      <Card title="Failed builds, 30 days, by reason" titleId="is-failed">
+      <Card title="Failed builds, 30 days, by reason" titleId="is-failed" level={1}>
         <DataRows
           label="Failed builds by reason"
           columns={[{ label: "Reason", wide: true }, { label: "Runs", num: true }, { label: "Last" }]}
@@ -658,7 +667,7 @@ function Marketing({ m }: { m: AdminMarketing }) {
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
   return (
     <>
-      <Card title="Sign-ups by source, 90 days" titleId="mk-sources">
+      <Card title="Sign-ups by source, 90 days" titleId="mk-sources" level={1}>
         <p className="admin__muted">
           A source is the first visit&apos;s utm_source or ref (typeplay.app/?ref=tiktok), else the site that linked to us; direct: none. It is kept on the account at sign-in.
         </p>

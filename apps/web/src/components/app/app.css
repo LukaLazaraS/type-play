@@ -8303,3 +8303,9 @@ a.datarows__link:focus-visible {
     padding: 0 10px 10px;
   }
 }
+/* A phone: two tiles a row (auto-fill's 170px minimum left one tile at half width beside an empty half). */
+@media (max-width: 480px) {
+  .stattiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

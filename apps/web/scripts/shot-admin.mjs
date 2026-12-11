@@ -122,6 +122,21 @@ try {
     await pageShot(page, { path: join(out, `refused-${who ? "normal" : "out"}.png`) });
     await ctx.close();
   }
+  check("the dev log has no instant-navigation warning for /admin", !/instant navigation/i.test(stack.siteLog()), stack.siteLog().match(/.*instant navigation.*/i)?.[0]);
+  const h1s = await (async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript((email) => localStorage.setItem("typeplay.devEmail", email), ADMIN);
+    const page = await ctx.newPage();
+    const bad = [];
+    for (const [name, path] of pages) {
+      await page.goto(stack.base + path);
+      await page.locator("h1").first().waitFor({ timeout: 60_000 }).catch(() => {});
+      if ((await page.locator("main h1").count()) !== 1) bad.push(name);
+    }
+    await ctx.close();
+    return bad;
+  })();
+  check("every admin page has one h1", !h1s.length, h1s.join(", "));
   if (hold) {
     console.log(`\nholding: ${stack.base}/admin  (dev sign-in on /create or /account as ${ADMIN}; Ctrl+C ends it)`);
     await new Promise(() => {});
