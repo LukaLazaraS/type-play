@@ -5,6 +5,7 @@ import { Wallpaper } from "@/components/Wallpaper";
 import { StatusBar } from "@/components/StatusBar";
 import { Footer } from "@/components/Footer";
 import { Ground } from "@/components/Ground";
+import { SourceNote } from "@/components/SourceNote";
 import { LauncherProvider } from "@/components/Launcher";
 import { description } from "@/content/seo";
 import { site } from "@/content/site";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           ignore attribute differences on this one element so they don't raise hydration errors. */}
       <body suppressHydrationWarning>
         <Wallpaper />
+        <SourceNote />
         <LauncherProvider>
           <StatusBar />
           {children}

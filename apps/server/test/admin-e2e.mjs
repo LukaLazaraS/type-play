@@ -74,7 +74,7 @@ try {
   if (!(await until(async () => (await fetch(`${API}/health`).then((r) => r.json()).catch(() => null))?.agent === "fake"))) throw new Error(`the API did not start: ${log.slice(-1500)}`);
 
   for (const t of [A, N, P1, P2, P3]) if ((await api(t, "GET", "/me")).status !== 200) throw new Error(`sign-in ${t}`);
-  const [a, n, p1, p2, p3] = [A, N, P1, P2, P3].map(devId);
+  const [a, p1, p2, p3] = [A, P1, P2, P3].map(devId);
 
   console.log("the sign-up source");
   ok((await api(P1, "POST", "/me/source", { source: "TikTok" })).status === 200, "POST /me/source: 200");

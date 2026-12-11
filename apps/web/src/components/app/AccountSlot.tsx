@@ -13,6 +13,7 @@ import { credits } from "@/lib/format";
 import { signOut, useSession } from "@/lib/session";
 import { BuildPill } from "./BuildPill";
 import { FeedbackDialog, useFeedbackGame, type FeedbackHandle } from "./Feedback";
+import { GalleryAsks } from "./GalleryAsks";
 import { Notices } from "./Notices";
 import { Address } from "@/components/ui/Address";
 // All of the app's styles ride on this component: it is in app builds only.
@@ -164,6 +165,7 @@ function Account({ me, problem }: { me: Me | null; problem: string | null }) {
       {/* The page's toasts: build ends from any game (once the account is known), and the build pill nearest the edge. */}
       <Toasts>
         {me && <Notices userId={me.id} />}
+        {me && <GalleryAsks userId={me.id} />}
         <BuildPill />
       </Toasts>
     </>

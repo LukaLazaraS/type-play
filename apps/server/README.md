@@ -1677,6 +1677,52 @@ picked shots, the texts and README, no key); no credit moved. Found there and fi
 carries the icon only when it is the owner's own PNG (a start-screen crop put a shrunken title panel on the banner).
 The live server stores in the folder; the R2 store is tested against a fake bucket only.
 
+## Admin panel (2026-12-11)
+
+`typeplay.app/admin` (app builds; `apps/web/src/app/admin/`): Luka's numbers, every user and game, the gallery's order,
+issues and where sign-ups come from. Never indexed (`robots: noindex, nofollow`), linked from nowhere, not in the sitemap.
+
+**Access.** Every `/admin/*` route is `@Public()` for the app-wide guard and has its own `AdminGuard`
+(`src/admin/admin.guard.ts`): it reads the token itself, and no token, a bad token or an email not in `ADMIN_EMAILS`
+(`deploy/api/compose.yaml`; comma-separated, lower case) all get the same **403 `admin_only`**. The pages ask
+`GET /admin/me` first and show the site's "No such screen" to anyone the API refuses. `test/admin-e2e.mjs`
+(`npm run test:admin:e2e`) checks every route for signed out, a bad token and a normal user.
+
+| Page | API | What it shows |
+|---|---|---|
+| Overview | `GET /admin/overview` | Today (since 00:00 UTC), 7 and 30 days: visitors and page views (Cloudflare), sign-ups, active users (sent a message or their game was played; daily, weekly, monthly), builds started / built / failed, plays (all, gallery), income before tax, refunds and chargebacks, net, AI spend (the larger of reported and metered, as the charge), net minus AI, credits sold / given free / used, income by plan and pack (30 days), the 30-day funnel visitors → sign-ups → first build → paid, all-time totals, and the daily health report's text for the last 24 hours |
+| Users | `GET /admin/users?q=`, `/admin/users/:id` | Search by email, name, id or source; plan, credits, games, builds, failed, paid, last active, source. One user: their games, runs, payments, feedback |
+| Games | `GET /admin/games?q=&state=&genre=&owner=`, `/admin/games/:id` | Every game, private ones too; filter by private / shared / in the gallery / hidden, genre, owner. One game: Play any version (the games origin's `play.html?g=<buildId>`), the share page, its chat log, runs and costs, Android builds, reports |
+| Gallery | `GET /admin/gallery`, `POST /admin/gallery/:id {action}` | The gallery as `/explore` shows it by default; the hidden ones; ours not listed; players' shared games not listed |
+| Issues | `GET /admin/issues` | Failed builds (30 days) grouped by their answer's first line, runs our server stopped and ran again (attempt 2), gallery reports, feedback, refunds and chargebacks, failed Android builds; each row opens its game or user |
+| Marketing | `GET /admin/marketing` | Sign-ups (90 days) by source with first builds, payers and income; genres; the top first prompts and their words (counts and words only, no names) |
+
+**Gallery writes** (`src/admin/admin-gallery-panel.ts`; each writes a `BillingAudit` row `panel_gallery_<action>`). A
+player's game goes in the gallery only on its owner's yes (the terms), so: `hide` / `unhide` only a game its owner listed
+or one of ours; `pin` / `unpin` / `up` / `down` only a game in the gallery now; `list` / `unlist` only ours (the showcase
+account and the ADMIN_EMAILS accounts); for a player's shared, built, unlisted game only `ask`. Anything else is **403
+`not_opted_in`**. Pins (`Project.galleryPin`, highest first) lead `/explore`'s default order (popular), then plays this
+week; the cursor carries the pin. **Ask the owner** sets `galleryAskAt` and sends a push (if they have it on); the site
+shows the owner a toast on every page (`components/app/GalleryAsks.tsx`, `GET /me/gallery-asks`) with **Allow** (lists
+it, as the Share menu does) and **No thanks** (`galleryNoAt`: we don't ask again), `POST /me/gallery-asks/:id {allow}`.
+
+**Sign-up source.** The first page a browser opens keeps the first `utm_source` or `ref` (else the referring site's host)
+in its storage (`apps/web/src/lib/source.ts`; no cookie, nothing sent before sign-in); signed in, the site sends it once
+(`POST /me/source`), and the API keeps it on `User.signupSource` only if none is set and the account is under a day old.
+Links for posts and ads: `https://typeplay.app/?ref=tiktok` or `?utm_source=youtube`.
+
+**Visits (Cloudflare).** `src/admin/cloudflare.ts` reads the zone's GraphQL Analytics API (`httpRequests1dGroups`: daily
+unique visitors added up over the days, page views, countries), kept 10 minutes. It needs its own read-only token, never
+the deploy token (which stays off the server): Cloudflare → My Profile → API Tokens → Create Token → Custom token
+`typeplay-analytics`, permissions **Zone · Analytics · Read** and **Zone · Zone · Read**, zone resources Include ·
+Specific zone · typeplay.app; put it in the root `.env` as `CLOUDFLARE_ANALYTICS_TOKEN` and run
+`node deploy/deploy.mjs api` (an optional key in `api.env`). Without it the panel says "not connected" with these steps.
+Checked 2026-12-11: `typeplay-deploy` has no Analytics Read.
+
+**Walk-through.** `node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-admin.mjs [outDir] [--hold]`: a stack of
+its own with seeded data, every page at 1440x900 and 390x844 (shots in `.impeccable/review/admin/`); `--hold` keeps it up
+and prints the address; sign in there with the dev sign-in as `luka.admin@dev.test`.
+
 ## Security review 10-20 (what beta 1 shows the internet)
 
 Read through the code, then tried on an API of its own on this PC: the invite gate on every signed-in route, the routes

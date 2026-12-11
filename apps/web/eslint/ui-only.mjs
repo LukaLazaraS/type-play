@@ -55,6 +55,8 @@ const OWNED = [
   [/^wordmark$/, "Wordmark"],
   [/^act$/, "ActionButton"],
   [/^toasts?(__[a-z-]+)?$/, "Toast or Toasts"],
+  [/^stattiles?(--[a-z-]+|__[a-z-]+)?$/, "StatTile or StatTiles"],
+  [/^datarows(__[a-z-]+)?$/, "DataRows"],
   [/^thumb(--[a-z-]+|__[a-z-]+)?$/, "Thumb"],
   [/^filebutton(__[a-z-]+)?$/, "FileButton"],
   [/^viewer(__[a-z-]+)?$/, "PictureViewer"],

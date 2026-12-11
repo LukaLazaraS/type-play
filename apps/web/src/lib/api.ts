@@ -45,6 +45,18 @@ import type {
   UsagePage,
   WaitlistState,
 } from "@typeplay/shared";
+import type {
+  AdminGallery,
+  AdminGalleryAction,
+  AdminGame,
+  AdminGameRow,
+  AdminIssues,
+  AdminMarketing,
+  AdminOverview,
+  AdminUser,
+  AdminUserRow,
+  GalleryAsk,
+} from "@typeplay/shared";
 import { app } from "@/content/app";
 import { accessToken, markUninvited } from "./session";
 
@@ -134,6 +146,24 @@ const id = (projectId: string) => encodeURIComponent(projectId);
 
 export const api = {
   me: () => call<Me>("/me"),
+  /** The gallery questions TypePlay asked this account's owner (components/app/GalleryAsks.tsx), and the answer. */
+  galleryAsks: () => call<GalleryAsk[]>("/me/gallery-asks"),
+  answerGalleryAsk: (projectId: string, allow: boolean) => call<{ ok: true; listed: boolean }>(`/me/gallery-asks/${id(projectId)}`, { method: "POST", body: { allow } }),
+  /** Where the account came from (lib/source.ts): kept once, within a day of sign-up. */
+  source: (source: string) => call<{ ok: true }>("/me/source", { method: "POST", body: { source } }),
+  /** The admin panel (/admin; ADMIN_EMAILS only: anyone else gets 403 admin_only). */
+  admin: {
+    me: () => call<{ email: string }>("/admin/me"),
+    overview: () => call<AdminOverview>("/admin/overview"),
+    users: (q: string) => call<AdminUserRow[]>(`/admin/users?q=${encodeURIComponent(q)}`),
+    user: (userId: string) => call<AdminUser>(`/admin/users/${encodeURIComponent(userId)}`),
+    games: (f: { q: string; state: string; genre: string; owner: string }) => call<AdminGameRow[]>(`/admin/games?${new URLSearchParams(f)}`),
+    game: (projectId: string) => call<AdminGame>(`/admin/games/${id(projectId)}`),
+    gallery: () => call<AdminGallery>("/admin/gallery"),
+    galleryAct: (projectId: string, action: AdminGalleryAction) => call<AdminGallery>(`/admin/gallery/${id(projectId)}`, { method: "POST", body: { action } }),
+    issues: () => call<AdminIssues>("/admin/issues"),
+    marketing: () => call<AdminMarketing>("/admin/marketing"),
+  },
   updateMe: (body: UpdateMeBody) => call<Me>("/me", { method: "PATCH", body }),
   projects: () => call<ProjectSummary[]>("/projects"),
   project: (projectId: string) => call<Project>(`/projects/${id(projectId)}`),
