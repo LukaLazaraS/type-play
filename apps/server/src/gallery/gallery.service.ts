@@ -65,7 +65,7 @@ export function genreOf(projectId: string): Genre | null {
 }
 
 /** Where the next page starts: after (w, t, id) on popular, (t, id) on new, (n: the name in lower case, id) on all. */
-type Cursor = { w?: number; t?: string; n?: string; id: string };
+type Cursor = { g?: number; w?: number; t?: string; n?: string; id: string };
 const encodeCursor = (c: Cursor) => Buffer.from(JSON.stringify(c)).toString("base64url");
 function decodeCursor(raw: unknown, sort: GallerySort): Cursor {
   try {
@@ -79,7 +79,10 @@ function decodeCursor(raw: unknown, sort: GallerySort): Cursor {
     }
     const ok = typeof c.t === "string" && Number.isFinite(Date.parse(c.t)) && (sort === "new" || (Number.isInteger(c.w) && (c.w as number) >= 0));
     if (!ok) throw new Error("not a cursor");
-    return { w: c.w, t: new Date(c.t as string).toISOString(), id: c.id };
+    // The pin (2026-12-11, the admin panel): popular pages only; a cursor from before it had none (0, not pinned).
+    const g = sort === "popular" ? (c.g === undefined ? 0 : c.g) : undefined;
+    if (g !== undefined && (!Number.isInteger(g) || g < 0)) throw new Error("not a cursor");
+    return { g, w: c.w, t: new Date(c.t as string).toISOString(), id: c.id };
   } catch {
     throw badRequest("That isn't a page of the gallery.");
   }
@@ -110,6 +113,7 @@ type Row = {
   shot: boolean;
   ownerIcon: string | null;
   week: number;
+  pin: number;
 };
 
 @Injectable()
@@ -170,18 +174,19 @@ export class GalleryService implements OnModuleInit {
         ? Prisma.sql`AND (p."listedAt", p.id) < (${c.t}::timestamp, ${c.id})`
         : sort === "all"
           ? Prisma.sql`AND (lower(p.name), p.id) > (${c.n}, ${c.id})`
-          : Prisma.sql`AND (${week}, p."listedAt", p.id) < (${c.w}::int, ${c.t}::timestamp, ${c.id})`;
+          : Prisma.sql`AND (p."galleryPin", ${week}, p."listedAt", p.id) < (${c.g ?? 0}::int, ${c.w}::int, ${c.t}::timestamp, ${c.id})`;
     const order =
       sort === "new"
         ? Prisma.sql`p."listedAt" DESC, p.id DESC`
         : sort === "all"
           ? Prisma.sql`lower(p.name) ASC, p.id ASC`
-          : Prisma.sql`${week} DESC, p."listedAt" DESC, p.id DESC`;
+          : Prisma.sql`p."galleryPin" DESC, ${week} DESC, p."listedAt" DESC, p.id DESC`;
+    // Popular: the games the admin panel pinned first, in its order (galleryPin, highest first), then by plays.
     // In the gallery (IN_GALLERY); the playing version is the newest one (currentVersion), a restore makes a new version
     // that reuses an old build.
     const rows = await this.prisma.$queryRaw<Row[]>`
       SELECT p.id, p.name, lower(p.name) AS lname, p.orientation::text AS orientation, p.platform::text AS platform,
-        p.genre::text AS genre, p."listedAt", v."buildId", v.poster, v.icon, v.shot, p."ownerIcon", ${week}::int AS week
+        p.genre::text AS genre, p."listedAt", v."buildId", v.poster, v.icon, v.shot, p."ownerIcon", ${week}::int AS week, p."galleryPin" AS pin
       FROM "Project" p
       JOIN "Version" v ON v."projectId" = p.id AND v.n = p."currentVersion"
       LEFT JOIN (
@@ -219,7 +224,7 @@ export class GalleryService implements OnModuleInit {
     const last = shown.at(-1);
     const next = !(rows.length > limit && last)
       ? null
-      : encodeCursor(sort === "all" ? { n: last.lname, id: last.id } : { ...(sort === "popular" ? { w: last.week } : {}), t: last.listedAt.toISOString(), id: last.id });
+      : encodeCursor(sort === "all" ? { n: last.lname, id: last.id } : { ...(sort === "popular" ? { g: last.pin, w: last.week } : {}), t: last.listedAt.toISOString(), id: last.id });
     if (!counts) return { games, next };
     const [[{ n: total }], perGenre] = counts;
     // In the genres' own order, a genre with no games left out.

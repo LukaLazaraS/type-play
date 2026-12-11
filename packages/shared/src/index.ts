@@ -1482,6 +1482,8 @@ export type ApiErrorCode =
   | "wrong_account" // pair developing: the invitation is for another email than the one signed in (403; the message names it, half hidden)
   | "builds_paused" // TypePlay's AI account is out of money for now (Anthropic's monthly spend limit or a low balance): no builds start until it clears (503)
   | "gone" // a route that no longer serves users: the whole-project download (410)
+  | "admin_only" // an /admin/* route for someone not in ADMIN_EMAILS, or signed out (403)
+  | "not_opted_in" // the admin panel's gallery: the game's owner hasn't put it in the gallery (403; only "Ask the owner")
   | "bad_request"
   | "server_error";
 
@@ -1532,3 +1534,5 @@ export type RunEvent =
 export type AccountEvent =
   /** A build of one of the account's games ended, other than by the player's Stop. */
   { type: "notice"; notice: RunNotice };
+
+export * from "./admin.js";

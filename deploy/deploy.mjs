@@ -51,8 +51,10 @@ const API_BUILD = join(import.meta.dirname, ".build-api");
 const API_KEYS = ["DATABASE_URL", "DIRECT_URL", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY",
   "CLOUDFLARE_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY",
   // Android export (package 7): the master key the upload keystores are encrypted under (`android-key` makes it).
-  "ANDROID_KEY_MASTER", "ANDROID_KEY_MASTER_PREV"];
-const OPTIONAL_API_KEYS = ["ANDROID_KEY_MASTER_PREV"];
+  "ANDROID_KEY_MASTER", "ANDROID_KEY_MASTER_PREV",
+  // The admin panel's visits: a read-only Cloudflare analytics token (not the deploy token; apps/server/README.md "Admin panel").
+  "CLOUDFLARE_ANALYTICS_TOKEN"];
+const OPTIONAL_API_KEYS = ["ANDROID_KEY_MASTER_PREV", "CLOUDFLARE_ANALYTICS_TOKEN"];
 // Paddle (payments): the server gets these names in api.env, from the root .env's PADDLE_LIVE_* (PADDLE_ENV "live" in
 // api/compose.yaml) or PADDLE_SANDBOX_* ("sandbox": the live site's sandbox, ADMIN_EMAILS only); with "" none goes.
 // Names no code on this PC reads, so development (its own sandbox keys in .env.local) and the tests never get a real key.

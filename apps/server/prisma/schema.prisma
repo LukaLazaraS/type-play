@@ -228,6 +228,10 @@ model User {
   /// every send says for itself whether the AI may ask.
   askFirstNew  Boolean @default(true)
   askFirstEdit Boolean @default(false)
+
+  /// Where the account came from (the admin panel's marketing page, 2026-12-11): the first visit's utm_source or ref, else
+  /// the referring site's host ("google.com"); null: a direct visit or before it was kept. Set once, within a day of sign-up.
+  signupSource String?
 }
 
 /// A device that turned notifications on (Web Push, 2026-10-29; src/notify/push.service.ts): the address its browser's push
@@ -297,6 +301,13 @@ model Project {
   /// (builds/icons/<id>-<hash>.png) and its bytes (a 1024x1024 PNG, for the Android launcher and Play icons); null: the build's.
   ownerIcon      String?
   ownerIconPng   Bytes?
+  /// The admin panel's gallery order (2026-12-11): above 0, pinned at the top of the gallery's default (popular) order,
+  /// the highest first; 0: not pinned.
+  galleryPin     Int         @default(0)
+  /// The admin panel asked the owner to put this shared game in the gallery (one notice and push, an Allow button); null
+  /// once they answered. galleryNoAt: they said no (the panel doesn't ask again).
+  galleryAskAt   DateTime?
+  galleryNoAt    DateTime?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
   messages       Message[]

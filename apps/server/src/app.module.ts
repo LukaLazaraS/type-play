@@ -2,6 +2,10 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { AccessService } from "./access/access.service.js";
 import { AccountService } from "./account/account.service.js";
+import { AdminGalleryPanel } from "./admin/admin-gallery-panel.js";
+import { AdminController, GalleryAskController } from "./admin/admin.controller.js";
+import { AdminGuard } from "./admin/admin.guard.js";
+import { AdminService } from "./admin/admin.service.js";
 import { AndroidController } from "./android/android.controller.js";
 import { AndroidService } from "./android/android.service.js";
 import { AssetsController } from "./assets/assets.controller.js";
@@ -64,9 +68,14 @@ import { RunsService } from "./runs/runs.service.js";
     BetaCodeController,
     WaitlistController,
     NotifyController,
+    AdminController,
+    GalleryAskController,
   ],
   providers: [
     PrismaService,
+    AdminService,
+    AdminGalleryPanel,
+    AdminGuard,
     AccessService,
     LedgerService,
     PaddleService,

@@ -202,6 +202,9 @@ export const config = {
   /** Sandbox billing on the live site is only for these (lower-case emails, comma-separated); in the closed beta they
    * always get in, so Luka can't lock himself out. */
   adminEmails: (env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
+  /** The admin panel's visits (apps/server/README.md "Admin panel"): a Cloudflare API token that may only read the zone's
+   * analytics (Zone · Analytics · Read, Zone · Zone · Read on typeplay.app); unset: the panel says "not connected". */
+  cloudflareAnalytics: { token: env.CLOUDFLARE_ANALYTICS_TOKEN || "", zone: env.CLOUDFLARE_ZONE_NAME || "typeplay.app" },
   /**
    * The closed beta (beta 1, PLAN.md package 6; src/beta/invites.ts): only invited emails (`admin invite add`) and
    * ADMIN_EMAILS get past the sign-in; anyone else is 403 invite_only on every signed-in route, and no user row is made.
