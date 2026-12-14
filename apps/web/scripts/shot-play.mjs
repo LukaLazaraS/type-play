@@ -252,7 +252,9 @@ try {
   await page.locator(".playwiz__icon img").waitFor({ timeout: 30_000 });
   check("pictures: the icon shows at once, 512 × 512", (await page.locator(".playwiz__icon .playwiz__picmeta").innerText()).includes("512 × 512"));
   const cutLine = page.locator('[aria-labelledby="play-icon"] .callout');
-  check("pictures: an icon cut from the start screen says so, with an upload right here (tester r1 M2)", (await cutLine.isVisible()) && (await cutLine.innerText()).startsWith("Cut from your start screen") && (await page.getByRole("button", { name: "Upload a square icon" }).isVisible()));
+  // Since the game icon (2026-12-05, 4a3e208) a game built by the agent has its own icon, so the store icon is the game's,
+  // not cut from the start screen: no "Cut from your start screen" line, and the upload is still right here.
+  check("pictures: the game's own icon has no cut-off warning, with an upload right here (tester r1 M2)", !(await cutLine.isVisible()) && (await page.getByRole("button", { name: "Upload a square icon" }).isVisible()));
   await page.getByRole("button", { name: "Make the store pictures" }).click();
   await page.getByText("Making the pictures…").waitFor({ timeout: 30_000 }).catch(() => {});
   await shot(page, "flow-06-pictures-making", { full: false });

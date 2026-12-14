@@ -5098,9 +5098,12 @@ body:has(main.play-gone) > .ground-band {
   width: 16px;
   height: 21px;
 }
+/* Whole on a line ("Go to step 2"), moved to the next line as one piece; only an action wider than its whole line wraps
+   inside it (200% text on a narrow phone: "Fix it in the app file" ran past its card while nowrap). */
 .checks__action {
+  display: inline-block;
+  max-width: 100%;
   font-weight: 400;
-  white-space: nowrap;
 }
 
 /* Picture: the picture whole at its own shape on Field, the tile's hairline inside its edge, fading in. */
@@ -5433,7 +5436,8 @@ body:has(main.play-gone) > .ground-band {
 }
 .playwiz__shots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  /* At least 5em a column, so with 200% text each screenshot's Download fits its column (one column on a narrow phone). */
+  grid-template-columns: repeat(auto-fill, minmax(max(104px, 5em), 1fr));
   gap: 16px 14px;
   align-self: stretch;
   margin: 0;
