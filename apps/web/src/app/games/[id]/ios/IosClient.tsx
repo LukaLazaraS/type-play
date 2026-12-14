@@ -7,7 +7,7 @@ import { ArrowLeft, Check } from "@phosphor-icons/react";
 import type { AppStoreState, AppStoreStepId, IosAccountState, IosBuild, IosState, PlayStepStatus, Project, RunEvent } from "@typeplay/shared";
 import { AccountStep } from "@/components/app/appstore/AccountStep";
 import { AppStep } from "@/components/app/appstore/AppStep";
-import { BuildStep } from "@/components/app/appstore/BuildStep";
+import { BuildStep, buildActs } from "@/components/app/appstore/BuildStep";
 import { CodemagicStep } from "@/components/app/appstore/CodemagicStep";
 import { ConsoleStep } from "@/components/app/appstore/ConsoleStep";
 import { KeyStep } from "@/components/app/appstore/KeyStep";
@@ -292,7 +292,9 @@ export function IosClient() {
   const doneCount = STEP_ORDER.filter((s) => statusOf(s) === "done").length;
   const prev = index > 0 ? STEP_ORDER[index - 1] : null;
   const next = index < STEP_ORDER.length - 1 ? STEP_ORDER[index + 1] : null;
-  const nextHot = status === "done";
+  // Next turns hot once the step is done, except while the build step shows its own hot action (Build again, Build this
+  // version, Open the chat): one hot button at a time.
+  const nextHot = status === "done" && !(step === "build" && buildActs(state));
 
   let body;
   if (step === "account") body = <AccountStep account={state.progress.account} onChange={(a) => saver.save({ account: a })} />;
@@ -342,6 +344,7 @@ export function IosClient() {
             {status !== "todo" && ` · ${appstore.status[status]}`}
           </p>
           <p className="acct__note playwiz__lead">{appstore.steps[step].lead}</p>
+          {"computer" in appstore.steps[step] && <p className="field-hint playwiz__oncomputer">{appstore.onComputer}</p>}
           {body}
           <p className="figures playwiz__saved" role="status">
             {saver.saving === "saving" ? appstore.saving : saver.saving === "saved" ? appstore.saved : ""}

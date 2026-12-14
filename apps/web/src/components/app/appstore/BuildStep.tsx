@@ -28,6 +28,13 @@ function refusalOf(e: unknown, first: AppStoreStepId | null): Refusal {
   return { text: message(e), step, business: code === "ios_agreement" };
 }
 
+/** Whether the build step shows its own hot action (Build for TestFlight, Build this version, Build again, Open the chat):
+ * no build yet, a stopped or failed one, or one Apple marked invalid. */
+export function buildActs(state: AppStoreState): boolean {
+  const b = state.build;
+  return !b || (!IOS_ACTIVE.includes(b.status) && !(b.status === "done" && b.testflight !== "invalid"));
+}
+
 /** What the first build still needs, in order, each with the step that does it. */
 type Need = { id: string; text: string; step: AppStoreStepId };
 function needs(state: AppStoreState): Need[] {
@@ -225,8 +232,10 @@ export function BuildStep({ state, project, onBuild, onIos, go }: { state: AppSt
     );
   }
 
+  // While a build runs its live status comes first (at 390px with 200% text it started below the first screen).
   return (
     <>
+      {active && body}
       <p className="playwiz__text">{t.current(state.currentVersion)}</p>
       <Version state={state} projectId={project.id} onIos={onIos} locked={active} />
       {missing.length > 0 && !active && (
@@ -237,7 +246,7 @@ export function BuildStep({ state, project, onBuild, onIos, go }: { state: AppSt
           <CheckLines lines={missing.map((m) => ({ id: m.id, status: "todo", text: m.text, action: <TextButton onClick={() => go(m.step)}>{appstore.look(stepN(m.step))}</TextButton> }))} />
         </section>
       )}
-      {body}
+      {!active && body}
       {gameBuilding && <p className="field-hint">{t.gameBuilding}</p>}
     </>
   );

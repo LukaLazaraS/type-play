@@ -5257,6 +5257,15 @@ body:has(main.play-gone) > .ground-band {
 .playwiz__part {
   margin-top: 6px;
 }
+/* "Easier on a computer" under a step's lead: phones only. */
+.playwiz__oncomputer {
+  display: none;
+}
+@media (max-width: 640px) {
+  .playwiz__oncomputer {
+    display: block;
+  }
+}
 /* A saved key's or token's how-to, folded below its saved panel (App Store wizard steps 2 and 3): its parts spaced as
    the step's own. */
 .playwiz__fold {
@@ -5353,6 +5362,11 @@ body:has(main.play-gone) > .ground-band {
   margin: 0;
   font-size: 15px;
 }
+/* The sentence stays beside its dot and wraps there; it goes under the dot only when less than 8em is left. */
+.playwiz__live-line > :last-child {
+  flex: 1 1 0;
+  min-width: min(100%, 8em);
+}
 .playwiz__meta,
 .playwiz__count,
 .playwiz__picmeta,
@@ -5395,7 +5409,12 @@ body:has(main.play-gone) > .ground-band {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+  max-width: 100%;
+}
+/* Only the picture is 128px; its size line and Download take the column's width. */
+.playwiz__icon > .picture {
   width: 128px;
+  max-width: 100%;
 }
 /* The owner's own icon, under the store icon: the rules, Upload, and what went wrong. */
 .playwiz__iconup {
@@ -5569,6 +5588,13 @@ body:has(main.play-gone) > .ground-band {
   font-size: 15px;
   line-height: 1.4;
   overflow-wrap: break-word;
+}
+/* Large text on a narrow phone (the step's card under 12.5em, as DESIGN.md's Large Text Rule): the step's title at 5/8 by
+   zoom, so the reader's own scale still counts and "TestFlight" or "Codemagic" stays whole on its line. */
+@container playstep (max-width: 12.5em) {
+  .playwiz__h2 {
+    zoom: 0.625;
+  }
 }
 @container playstep (max-width: 30em) {
   .playwiz__answers > div {

@@ -118,16 +118,18 @@ export const appstore = {
   ascAccessHref: `${ASC}/access/integrations/api`,
   ascBusinessHref: `${ASC}/business`,
 
+  /** Under the lead of the steps with files, copies and Apple's site (`computer: true`), on phones only. */
+  onComputer: "Easier on a computer; your progress is saved.",
   /** The seven steps, in the order of AppStoreStepId. `title` heads the step; `short` is for links that go to it. */
   steps: {
     account: { title: "Your Apple account", short: "your Apple account", lead: "Your game goes out under your own Apple Developer account. Apple checks who you are first, which takes a day or more, so start it now." },
-    key: { title: "App Store Connect key", short: "the Apple key", lead: "A key that lets TypePlay register your app and upload its builds without your Apple password. You can revoke it any time." },
+    key: { title: "App Store Connect key", short: "the Apple key", lead: "A key that lets TypePlay register your app and upload its builds without your Apple password. You can revoke it any time.", computer: true },
     codemagic: { title: "Codemagic", short: "Codemagic", lead: "Codemagic lends a Mac in the cloud that compiles and signs your game. It runs in your own free account." },
-    app: { title: "Bundle ID and app record", short: "the app record", lead: "Your app's ID at Apple, registered for you, then the one step Apple keeps by hand: making the app in App Store Connect." },
+    app: { title: "Bundle ID and app record", short: "the app record", lead: "Your app's ID at Apple, registered for you, then the one step Apple keeps by hand: making the app in App Store Connect.", computer: true },
     build: { title: "Build for TestFlight", short: "the build", lead: "A cloud Mac builds the version playing now, signs it and uploads it to Apple. Then you install it from TestFlight." },
     listing: { title: "Store pictures and texts", short: "the listing", lead: "The icon, iPhone screenshots at the size Apple asks for, and your listing's words, drafted from your game." },
-    console: { title: "In App Store Connect", short: "App Store Connect", lead: "Everything above goes into App Store Connect, in this order. Tick each part as you finish it, then send it to Apple." },
-  } satisfies Record<AppStoreStepId, { title: string; short: string; lead: string }>,
+    console: { title: "In App Store Connect", short: "App Store Connect", lead: "Everything above goes into App Store Connect, in this order. Tick each part as you finish it, then send it to Apple.", computer: true },
+  } satisfies Record<AppStoreStepId, { title: string; short: string; lead: string; computer?: true }>,
 
   /** Free: the plan panel and what the wizard does (the way to paid plans). */
   plan: {
@@ -361,7 +363,7 @@ export const appstore = {
       queued: "Waiting to start",
       exporting: "Making the Xcode project",
       uploading: "Handing it to the cloud Mac",
-      building: "Compiling on Codemagic's Mac",
+      building: "Compiling on the cloud Mac",
       signing: "Signing with your certificate",
       publishing: "Uploading to App Store Connect",
     } as Record<string, string>,
@@ -585,7 +587,7 @@ export const appstore = {
       version: {
         title: "The version page",
         where: "Apps > your app > iOS App > 1.0 Prepare for Submission",
-        text: "Drag the screenshots into iPhone under Previews and Screenshots. Paste the promotional text, description, keywords, support URL and copyright. Under Build, click Add Build and pick yours. Export compliance is already answered by the build.",
+        text: "Upload the screenshots (drag them in or choose them) into iPhone under Previews and Screenshots. Paste the promotional text, description, keywords, support URL and copyright. Under Build, click Add Build and pick yours. Export compliance is already answered by the build.",
       },
       review: {
         title: "App Review information",
