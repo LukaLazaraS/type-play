@@ -16,11 +16,12 @@
 // Issuer ID or the token. Then every step in each of its states (empty, saved, checking, refused per code, building per
 // status, failed, done, cancelled, the worst case of break-ui) at DESIGN.md's phones 280-430, a phone sideways, a tablet
 // and a computer, at 100% and 200% text: nothing wider than the screen, nothing cut off, no word broken inside, 44px
-// for a finger. Only failures print, then the count. Shots and contact sheets in .impeccable/review/ios/.
+// for a finger. Only failures print, then the count. Shots and contact sheets (one per step, width and text size) in
+// .impeccable/review/ios/.
 import { chromium } from "playwright";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { brokenWords, doubleText, pageShot, startStack, useOwnStack, wideParts } from "./dev-env.mjs";
@@ -92,7 +93,9 @@ const wizard = (id, as = who) => api("GET", `/projects/${id}/appstore`, undefine
 
 let browser = null;
 /** Every answer from the API and every script from the site a context saw, to look for secrets afterwards. */
-const seen = { api: [], js: [] };
+// Each answer and script once (by its text, by its address): ~600 page loads of next dev's chunks kept whole ran the
+// walk-through out of memory (4 GB) at the 390 shape.
+const seen = { api: new Set(), js: new Map() };
 async function contextAs(email, viewport = { width: 1440, height: 900 }, touch = false) {
   const ctx = await browser.newContext({ viewport, ...(touch ? { isMobile: true, hasTouch: true } : {}), locale: "en-US", acceptDownloads: true });
   if (email)
@@ -106,8 +109,8 @@ async function contextAs(email, viewport = { width: 1440, height: 900 }, touch =
   ctx.on("response", async (r) => {
     const url = r.url();
     try {
-      if (url.startsWith(apiBase) && !/\/files\/|listing\.zip|\/events/.test(url)) seen.api.push(`${url} ${await r.text()}`);
-      else if (url.startsWith(base) && /\.js(\?|$)/.test(url)) seen.js.push(await r.text());
+      if (url.startsWith(apiBase) && !/\/files\/|listing\.zip|\/events/.test(url)) seen.api.add(`${url} ${await r.text()}`);
+      else if (url.startsWith(base) && /\.js(\?|$)/.test(url) && !seen.js.has(url)) seen.js.set(url, await r.text());
     } catch {
       /* a body already gone (a redirect, a closed page) */
     }
@@ -590,7 +593,7 @@ try {
     account: [["empty", fresh], ["done", real]],
     key: [["empty", fresh], ["saved", real], ["failed", worst]],
     codemagic: [["empty", fresh], ["saved", real], ["cert-full", worst], ["cert-own", { ...real, account: { ...real.account, certificate: { source: "own", expiresAt: new Date(Date.now() + 12 * 86_400_000).toISOString(), teamCount: 1, teamMax: 3 } } }]],
-    app: [["no-key", fresh], ["hand-step", { ...real, app: { ...real.app, appRecord: null } }], ["found", real], ["worst", worst]],
+    app: [["no-key", fresh], ["hand-step", { ...real, app: { ...real.app, appRecord: null } }], ["found", real], ["found-long", { ...real, app: { ...real.app, appRecord: { ...real.app.appRecord, name: "Supercalifragilisticexpialidoc" } } }], ["worst", worst]],
     build: [
       ["needs", fresh],
       ["ready", { ...real, build: null }],
@@ -625,7 +628,7 @@ try {
     ["tablet", { width: 768, height: 1024 }, true],
     ["computer", { width: 1440, height: 900 }, false],
   ].filter(([l]) => (only ? only.includes(l) : !quick || ["320", "390", "computer"].includes(l)));
-  const FRAMED = new Set(["320-100", "320-200", "390-100", "390-200", "computer-100"]);
+  const FRAMED = new Set(["320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"]);
   let renders = 0;
   for (const [label, viewport, touch] of SHAPES) {
     const sctx = await contextAs(who, viewport, touch);
@@ -654,10 +657,10 @@ try {
   check(`every state rendered (${renders} screens)`, renders > 0);
 
   // ---- Secrets: never in an answer, the page's storage, or a script the site sent --------------------------------------
-  const apiText = seen.api.join("\n");
+  const apiText = [...seen.api].join("\n");
   check("secrets: no API answer holds the .p8, the Issuer ID, the token or the certificate key", SECRETS.every((s) => !apiText.includes(s)), SECRETS.filter((s) => apiText.includes(s)).map((s) => s.slice(0, 8)).join(","));
-  const jsText = seen.js.join("\n");
-  check(`secrets: none of the ${seen.js.length} scripts the site sent holds a secret or a server key's name`, [...SECRETS, ...ENV_NAMES].every((s) => !jsText.includes(s)), [...SECRETS, ...ENV_NAMES].filter((s) => jsText.includes(s)).join(","));
+  const jsText = [...seen.js.values()].join("\n");
+  check(`secrets: none of the ${seen.js.size} scripts the site sent holds a secret or a server key's name`, [...SECRETS, ...ENV_NAMES].every((s) => !jsText.includes(s)), [...SECRETS, ...ENV_NAMES].filter((s) => jsText.includes(s)).join(","));
   const sctx = await contextAs(who);
   const sp = await sctx.newPage();
   await openStep(sp, id, "key");
@@ -678,9 +681,11 @@ try {
       await pg.close();
     }
   };
+  // One sheet (or more parts) per step, width and text size, each state's first screen: sheet-<width>-<text>-<step>-<n>.png
+  for (const old of readdirSync(out).filter((n) => n.startsWith("sheet-") && n.endsWith(".png"))) rmSync(join(out, old));
   const by = (re) => frames.filter((f) => re.test(f.name) && f.name.endsWith("-1"));
-  for (const k of ["320-100", "320-200", "390-100", "390-200"]) await sheet(k, by(new RegExp(`^${k}-`)), 4);
-  await sheet("computer", by(/^computer-100-/), 2);
+  for (const k of ["320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"])
+    for (const step of STEPS) await sheet(`${k}-${step}`, by(new RegExp(`^${k}-${step}-`)), k.startsWith("computer") ? 2 : 4);
 } catch (e) {
   console.log("FAIL (stopped):", String(e?.message ?? e).split(String.fromCharCode(10))[0]);
   for (const [i, p] of browser.contexts().flatMap((c) => c.pages()).entries()) await p.screenshot({ path: join(out, `stopped-${i + 1}.png`) }).catch(() => {});
