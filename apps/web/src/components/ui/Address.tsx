@@ -56,8 +56,14 @@ function WithEnd({ piece }: { piece: string }) {
   );
 }
 
-/** Words with the addresses in them as Address (see above), for text kept as one string (the legal pages). */
+const ADDRESS = /[\w-]\.[A-Za-z]{2,}|\w@\w/;
+/** A long machine word with punctuation after it (an API's "(team C7MF2MVKKQ)."): wider than a narrow phone's line at
+ * 200% text, it breaks inside, so its last letter keeps the punctuation (WithEnd), never ")." alone (2026-12-14). */
+const LONG_END = /^\S*\w{8,}[)\]}>,.;:!?'"’”]+$/;
+
+/** Words with the addresses in them as Address (see above), and long words' ending punctuation kept on their last letter,
+ * for text kept as one string (the legal pages, an API's check sentences). */
 export function withAddresses(text: string): ReactNode {
-  if (!/[\w-]\.[A-Za-z]{2,}|\w@\w/.test(text)) return text;
-  return text.split(/(\s+)/).map((word, i) => (/[\w-]\.[A-Za-z]{2,}|\w@\w/.test(word) ? <Address key={i} value={word} /> : word));
+  if (!ADDRESS.test(text) && !text.split(/\s+/).some((w) => LONG_END.test(w))) return text;
+  return text.split(/(\s+)/).map((word, i) => (ADDRESS.test(word) ? <Address key={i} value={word} /> : LONG_END.test(word) ? <WithEnd key={i} piece={word} /> : word));
 }

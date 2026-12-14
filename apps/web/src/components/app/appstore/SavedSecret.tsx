@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { IosCheck } from "@typeplay/shared";
+import { withAddresses } from "@/components/ui/Address";
 import { Ask } from "@/components/ui/Ask";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -61,7 +62,7 @@ export function SavedSecret({
       </Callout>
       {check && (
         <>
-          <CheckLines lines={[{ id: "check", status: check.ok ? "ok" : "fail", text: check.text }]} />
+          <CheckLines lines={[{ id: "check", status: check.ok ? "ok" : "fail", text: withAddresses(check.text) }]} />
           <p className="figures playwiz__meta">{words.checked(ago(check.at, now))}</p>
         </>
       )}
