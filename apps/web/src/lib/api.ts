@@ -6,6 +6,7 @@ import type {
   AndroidLink,
   AndroidState,
   ApiError,
+  AppStoreState,
   Attachment,
   ApiErrorCode,
   BetaCodeResult,
@@ -19,6 +20,10 @@ import type {
   GameAssets,
   GamePeople,
   Invitation,
+  IosAccountState,
+  IosBuild,
+  IosLink,
+  IosState,
   InviteBody,
   InviteLink,
   Me,
@@ -31,14 +36,21 @@ import type {
   ProjectSummary,
   PushSubscriptionBody,
   RunEvent,
+  SaveAscKeyBody,
+  SaveCodemagicBody,
+  SaveIosCertificateBody,
   SendMessageBody,
   SetupAndroidBody,
+  SetupIosBody,
   SharedGame,
   StartAndroidBuildBody,
+  StartIosBuildBody,
   TuneRequest,
   TuneResult,
   TuningView,
   UpdateAndroidBody,
+  UpdateAppStoreBody,
+  UpdateIosBody,
   UpdateMeBody,
   UpdatePlayBody,
   UpdateProjectBody,
@@ -137,6 +149,16 @@ async function picture(path: string): Promise<Blob> {
   const res = await send(path);
   try {
     return await res.blob();
+  } catch {
+    throw new ApiFailure("offline", OFFLINE, 0); // the connection dropped mid-download
+  }
+}
+
+/** A text the API sends (an iOS build's log). */
+async function text(path: string): Promise<string> {
+  const res = await send(path);
+  try {
+    return await res.text();
   } catch {
     throw new ApiFailure("offline", OFFLINE, 0); // the connection dropped mid-download
   }
@@ -295,6 +317,54 @@ export const api = {
     file: (projectId: string, name: string) => picture(`/projects/${id(projectId)}/play/files/${encodeURIComponent(name)}`),
     /** The icon, the feature graphic, the picked screenshots and the texts in one .zip (never the key). */
     zip: (projectId: string) => file(`/projects/${id(projectId)}/play/listing.zip`, "listing.zip"),
+  },
+
+  // iOS export to TestFlight (2026-12-14; the contract's "iOS export to TestFlight and the App Store wizard" block). Owner
+  // only, paid plans (403 plan_no_export), 503 ios_off while the server's IOS_EXPORT is off; no credits. A key or token
+  // goes one way: sent once in a PUT body, never stored in the browser, never sent back (only its last 4 characters).
+  ios: {
+    /** The owner's Apple key, Codemagic token and certificate, as the site may see them (shared by all their games). */
+    account: () => call<IosAccountState>("/me/ios"),
+    /** Apple is asked first (read-only calls); saved only when it works (400 in one sentence, 409 ios_agreement). */
+    saveKey: (body: SaveAscKeyBody) => call<IosAccountState>("/me/ios/asc-key", { method: "PUT", body }),
+    checkKey: () => call<IosAccountState>("/me/ios/asc-key/check", { method: "POST" }),
+    forgetKey: () => call<IosAccountState>("/me/ios/asc-key", { method: "DELETE" }),
+    /** Codemagic is asked first, then TypePlay's builder app is added to that account (once). */
+    saveCodemagic: (body: SaveCodemagicBody) => call<IosAccountState>("/me/ios/codemagic", { method: "PUT", body }),
+    checkCodemagic: () => call<IosAccountState>("/me/ios/codemagic/check", { method: "POST" }),
+    forgetCodemagic: () => call<IosAccountState>("/me/ios/codemagic", { method: "DELETE" }),
+    /** Sign with a distribution certificate the team already has (its private key, PEM). */
+    saveCertificate: (body: SaveIosCertificateBody) => call<IosAccountState>("/me/ios/certificate", { method: "PUT", body }),
+    forgetCertificate: () => call<IosAccountState>("/me/ios/certificate", { method: "DELETE" }),
+    state: (projectId: string) => call<IosState>(`/projects/${id(projectId)}/ios`),
+    /** The game's iOS identity (the bundle id and the name on the phone; the API's defaults when not given). */
+    setup: (projectId: string, body: SetupIosBody = {}) => call<IosState>(`/projects/${id(projectId)}/ios`, { method: "POST", body }),
+    update: (projectId: string, body: UpdateIosBody) => call<IosState>(`/projects/${id(projectId)}/ios`, { method: "PATCH", body }),
+    /** Registers the bundle id at Apple with the owner's key, then looks for the app record. */
+    register: (projectId: string) => call<IosState>(`/projects/${id(projectId)}/ios/register`, { method: "POST" }),
+    /** Looks for the App Store Connect app with this bundle id (409 ios_app_record while there is none). */
+    appRecord: (projectId: string) => call<IosState>(`/projects/${id(projectId)}/ios/app-record`, { method: "POST" }),
+    /** Queues a build to TestFlight (202); its progress arrives on the project's event stream as { type: "ios" }. */
+    build: (projectId: string, body: StartIosBuildBody = {}) => call<IosBuild>(`/projects/${id(projectId)}/ios/builds`, { method: "POST", body }),
+    cancel: (projectId: string, buildId: string) => call<IosBuild>(`/projects/${id(projectId)}/ios/builds/${encodeURIComponent(buildId)}/cancel`, { method: "POST" }),
+    /** The export's output, then the cloud Mac's steps (secrets masked). */
+    log: (projectId: string, buildId: string) => text(`/projects/${id(projectId)}/ios/builds/${encodeURIComponent(buildId)}/log`),
+    /** A 10-minute link to the signed .ipa on Codemagic. */
+    ipaLink: (projectId: string, buildId: string) => call<IosLink>(`/projects/${id(projectId)}/ios/builds/${encodeURIComponent(buildId)}/ipa-link`, { method: "POST" }),
+  },
+
+  // The App Store wizard (2026-12-14): /games/<id>/ios. 404 before the game's iOS setup (POST …/ios).
+  appstore: {
+    state: (projectId: string) => call<AppStoreState>(`/projects/${id(projectId)}/appstore`),
+    /** Any part of the progress; objects merge one level deep. `keepalive`: sent as the page goes away. */
+    update: (projectId: string, body: UpdateAppStoreBody, opts: { keepalive?: boolean } = {}) =>
+      call<AppStoreState>(`/projects/${id(projectId)}/appstore`, { method: "PATCH", body, keepalive: opts.keepalive }),
+    /** Starts the iPhone screenshots of the current version (202, about a minute); the end comes as { type: "appstore" }. */
+    pictures: (projectId: string) => call<AppStoreState>(`/projects/${id(projectId)}/appstore/pictures`, { method: "POST" }),
+    /** One picture (icon.png, shot-N.png), fetched with the sign-in header. */
+    file: (projectId: string, name: string) => picture(`/projects/${id(projectId)}/appstore/files/${encodeURIComponent(name)}`),
+    /** The icon, the picked screenshots and the texts in one .zip (never a key). */
+    zip: (projectId: string) => file(`/projects/${id(projectId)}/appstore/listing.zip`, "listing.zip"),
   },
 };
 

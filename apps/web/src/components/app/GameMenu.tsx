@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowSquareOut, ChatCircleText, DotsThree, PencilSimple, SignOut, Trash } from "@phosphor-icons/react";
+import { AppleLogo, ArrowSquareOut, ChatCircleText, DotsThree, PencilSimple, SignOut, Trash } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { playUrl } from "@/components/GameFrame";
 import { Button } from "@/components/ui/Button";
@@ -11,13 +11,14 @@ import { InkPill } from "@/components/ui/InkPill";
 import { Menu, MenuAsk, MenuItem } from "@/components/ui/Menu";
 import { Popover, type PopoverHandle } from "@/components/ui/Popover";
 import { people as together } from "@/content/app";
+import { appstore } from "@/content/appstore";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { FeedbackDialog, type FeedbackHandle } from "./Feedback";
 
 /** The game's own menu: rename, open in a new tab, send feedback about it, delete (asks first). A
  * member of someone else's game (pair developing) leaves it there instead of deleting it (asks first too). */
-export function GameMenu({ project, onRename, onLeft }: { project: Project; onRename: () => void; onLeft?: () => void }) {
+export function GameMenu({ project, onRename, onLeft, appStore = false }: { project: Project; onRename: () => void; onLeft?: () => void; appStore?: boolean }) {
   const router = useRouter();
   const session = useSession();
   const menu = useRef<PopoverHandle>(null);
@@ -121,6 +122,9 @@ export function GameMenu({ project, onRename, onLeft }: { project: Project; onRe
                 phoneOnly
                 onClick={close}
               />
+            )}
+            {appStore && (
+              <MenuItem icon={<AppleLogo size={18} weight="bold" aria-hidden="true" />} label={appstore.menu} href={`/games/${project.id}/ios`} phoneOnly onClick={close} />
             )}
             <MenuItem
               icon={<ChatCircleText size={18} weight="bold" aria-hidden="true" />}

@@ -3217,14 +3217,15 @@ body:has(.ws) {
 .pop--menu .error-line {
   padding: 2px 10px 8px;
 }
-/* A row only for a phone's width ("Play in a new tab": the bar has no room for its pill there). */
+/* A row only for a phone's width ("Play in a new tab", "Publish on the App Store": the bar has no room for their pills there). */
 @media (min-width: 601px) {
   .menu__item--phone {
     display: none;
   }
 }
 @media (max-width: 600px) {
-  .stage__newtab {
+  .stage__newtab,
+  .stage__ios {
     display: none;
   }
 }
@@ -5057,6 +5058,15 @@ body:has(main.play-gone) > .ground-band {
 .checks__item[data-status="todo"] {
   font-weight: 400;
   color: var(--on-paper-muted);
+}
+/* The stage running now (CheckLines `now`): the breathing dot centred in the 16px mark's place, on the first line. */
+.checks__now {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 21px;
 }
 .checks__action {
   font-weight: 400;

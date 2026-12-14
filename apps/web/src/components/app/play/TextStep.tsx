@@ -17,8 +17,8 @@ type Listing = PlayProgress["listing"];
 /** Typed words wait this long before they are saved (and at once when the field is left or the page hidden). */
 const TYPING_MS = 700;
 /** The API's own rules (apps/server/src/play/logic.ts `httpsUrlAt`, `emailAt`), so only what it takes is sent: a refused
- * save would put the field back. */
-const httpsOk = (v: string) => {
+ * save would put the field back. The App Store wizard's texts take the same rules. */
+export const httpsOk = (v: string) => {
   try {
     const u = new URL(v);
     return u.protocol === "https:" && !u.username && !u.password && u.hostname.includes(".") && !/^[\d.]+$/.test(u.hostname) && !/\.pdf$/i.test(u.pathname);
@@ -27,13 +27,13 @@ const httpsOk = (v: string) => {
   }
 };
 const EMAIL_RE = /^[^\s@<>()[\],;:"\\]+@[^\s@<>()[\],;:"\\]+\.[^\s@<>()[\],;:"\\.]{2,}$/;
-const emailOk = (v: string) => EMAIL_RE.test(v) && !/\.\./.test(v);
+export const emailOk = (v: string) => EMAIL_RE.test(v) && !/\.\./.test(v);
 
 /**
  * The words in one field as typed: kept here while the field is being edited, so the API's answer to an earlier save (or
  * a trimmed copy of it) never moves the caret; taken from the API again whenever the field is not being edited.
  */
-function useTyped(server: string) {
+export function useTyped(server: string) {
   const [text, setText] = useState(server);
   const [editing, setEditing] = useState(false);
   const [seen, setSeen] = useState(server);

@@ -80,7 +80,7 @@ export function TextField({ id, label, labelHidden, optional, hint, error, descr
       <div className={boxClass({ line, tone, dim, boxClassName })}>
         <input {...input} id={id} aria-describedby={describe(id, { hint, error, describedBy }, countId)} aria-invalid={error ? true : input["aria-invalid"]} />
       </div>
-      {left !== null && <CountLine id={countId!} left={left} full={count!.full} />}
+      {left !== null && <CountLine id={countId!} left={left} full={count!.full} unit={count!.unit} />}
       <Below id={id} hint={hint} error={error} />
     </>
   );
@@ -108,8 +108,9 @@ export function Select({ id, label, labelHidden, optional, hint, error, describe
 /**
  * Letters left, from `from` letters on; at the limit a sentence instead. `of` counts the letters when the limit is the
  * API's in letters (code points: an emoji is one) rather than the box's `maxLength` (UTF-16 units: an emoji is two).
+ * `unit` names what is counted when it isn't letters (the App Store's keywords count bytes: "12 bytes left").
  */
-export type Count = { from: number; max: number; full: ReactNode; of?: (value: string) => number };
+export type Count = { from: number; max: number; full: ReactNode; of?: (value: string) => number; unit?: { one: string; many: string } };
 
 /** The letters left once the count shows (null before `from`). */
 function lettersLeft(count: Count | undefined, value: string): number | null {
@@ -119,14 +120,14 @@ function lettersLeft(count: Count | undefined, value: string): number | null {
 }
 
 /** "28 letters left" in figures, or the sentence at the limit (TextField and TextArea, `count`). */
-function CountLine({ id, left, full }: { id: string; left: number; full: ReactNode }) {
+function CountLine({ id, left, full, unit = { one: "letter", many: "letters" } }: { id: string; left: number; full: ReactNode; unit?: Count["unit"] }) {
   return left <= 0 ? (
     <p id={id} className="field-hint">
       {full}
     </p>
   ) : (
     <p id={id} className="figures field-count">
-      {left.toLocaleString("en-US")} {left === 1 ? "letter" : "letters"} left
+      {left.toLocaleString("en-US")} {left === 1 ? unit!.one : unit!.many} left
     </p>
   );
 }
@@ -226,7 +227,7 @@ export function TextArea({
         />
         {action}
       </div>
-      {left !== null && <CountLine id={countId!} left={left} full={count!.full} />}
+      {left !== null && <CountLine id={countId!} left={left} full={count!.full} unit={count!.unit} />}
       <Below id={id} hint={hint} error={error} />
     </>
   );

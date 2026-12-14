@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { AndroidLogo, ArrowClockwise, ChatCircleText, DeviceRotate, SlidersHorizontal, X } from "@phosphor-icons/react";
+import { AndroidLogo, AppleLogo, ArrowClockwise, ChatCircleText, DeviceRotate, SlidersHorizontal, X } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { BuildLayers } from "@/components/BuildingIcon";
 import { FullScreenPill, GameFrame, NewTabPill, type GameFrameHandle } from "@/components/GameFrame";
@@ -13,6 +13,7 @@ import { InkPill, InkPillLink } from "@/components/ui/InkPill";
 import { Tabs } from "@/components/ui/PillBar";
 import { Pulse } from "@/components/ui/Pulse";
 import { android } from "@/content/android";
+import { appstore } from "@/content/appstore";
 import { assets as assetWords, fitHint, inLine, questions, tune as tuneWords, update } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
 import { api } from "@/lib/api";
@@ -116,6 +117,7 @@ export function Stage({
   onChange,
   onAsk,
   android: androidOn,
+  ios: iosOn = false,
   pane = "play",
   onPane,
   fresh = false,
@@ -143,6 +145,9 @@ export function Stage({
   onAsk: (text: string) => void;
   /** This server builds Android apps (Me.features.android): the Android pill shows. */
   android: boolean;
+  /** The App Store wizard is on for this account (Me.features.ios, 2026-12-14): the App Store pill shows (the More menu's
+   * row on a phone, where the bar has no room for it). */
+  ios?: boolean;
   /** What the stage shows (2026-11-04): the game, or its assets. The game's frame stays loaded under the assets. */
   pane?: "play" | "assets";
   /** The computer's switch in the bar (phones switch with the page's tabs). */
@@ -422,9 +427,18 @@ export function Stage({
               label={android.pill}
             />
           )}
+          {project.buildId && iosOn && owns && (
+            <InkPillLink
+              href={`/games/${project.id}/ios`}
+              className="stage__ios"
+              aria-label={appstore.pillLabel}
+              icon={<AppleLogo size={18} weight="bold" aria-hidden="true" />}
+              label={appstore.pill}
+            />
+          )}
           {framed && <FullScreenPill ref={full} onClick={() => frame.current?.fullscreen()} />}
           {project.buildId && !listing && <NewTabPill slug={project.buildId} className="stage__newtab" />}
-          <GameMenu project={project} onRename={() => setRenaming(true)} onLeft={onLeft} />
+          <GameMenu project={project} onRename={() => setRenaming(true)} onLeft={onLeft} appStore={!!project.buildId && iosOn && owns} />
         </div>
       </header>
 

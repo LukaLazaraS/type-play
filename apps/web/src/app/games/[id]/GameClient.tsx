@@ -480,6 +480,7 @@ export function GameClient() {
             show("chat"); // on a phone the box is on the Chat tab
           }}
           android={!!me?.features?.android}
+          ios={!!me?.features?.ios}
           pane={shown === "assets" ? "assets" : "play"}
           onPane={show}
           fresh={fresh}
