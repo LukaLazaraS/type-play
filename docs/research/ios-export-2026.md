@@ -9,12 +9,13 @@ command run here, what it printed; no secret printed) or **ESTIMATE** (method gi
 
 ## C. How the market takes a user to TestFlight and the App Store
 
-- **C1 Rork** (React Native/Expo apps; its own build machines). Steps: Publish → Submit to App Store → check App Info
+- **C1 Rork** (React Native/Expo apps; its pricing now also lists "iOS apps with SwiftUI" under
+  Max; its own build machines). Steps: Publish → Submit to App Store → check App Info
   (icon, name ≤ 30, version, bundle id) → the user types their **Apple ID email and password** (+ Apple's 2FA code) →
   Start Submission → the build lands in TestFlight → "Prepare & Submit to App Store" sends it to review. Automated:
   build, upload, listing text, plain screenshots, review details, privacy answers, an AI pre-review, submission and
-  fix-and-resubmit. Keys: no API key; the user's Apple account is the seller; Rork says credentials are "not stored on
-  our servers" (launch post, quoted third-party) yet asks again when the sign-in expires. Price: "Building and
+  fix-and-resubmit. Keys: no API key; the user's Apple account is the seller; a third party quotes Rork saying credentials are "not
+  stored on our servers" (unverified on Rork's own pages) yet asks again when the sign-in expires. Price: "Building and
   publishing an app need a paid plan" (Rork Max from $20/mo; the "$200 tier" in `docs/references.md` is out of date).
   Where users get stuck (Rork's own error pages): a build that never reaches App Store Connect (a capability Apple must
   approve, a version already in review), a missing Info.plist permission string, bundle id or version mismatch, crash
@@ -26,10 +27,10 @@ command run here, what it printed; no secret printed) or **ESTIMATE** (method gi
   once: **"Sign in with your Apple ID and Vibecode creates the key for you"**, or "Use an API Key Instead" (Admin, or App
   Manager with access to certificates and profiles) → confirm the bundle id → the agent hosts privacy and support
   pages, builds, takes screenshots, writes the listing, answers privacy labels and age rating "from code", sets export
-  compliance to NO in Info.plist → status line Preparing → Uploading → Apple processing → Updating listing → Submitting
-  for review. A new app's first release needs a fresh Apple ID sign-in because "the key can't do certain steps" (the
+  compliance to NO in Info.plist → status words Publishing to the App Store → Submitted for review → Waiting for Review → Apple is
+  reviewing it → Approved → Live (its docs, read 2026-12-15). A new app's first release needs a fresh Apple ID sign-in because "the key can't do certain steps" (the
   app record, A3). TestFlight: ask the agent; testers are invited by the user in App Store Connect. Price: Plus $20/mo
-  minimum; builds cost credits even when they fail. Stuck points from its docs: Apple sign-in expired, agreements not
+  minimum; builds use credits (whether a failed build does is unverified). Stuck points from its docs: Apple sign-in expired, agreements not
   accepted by the Account Holder (blocks the key), app name taken, build number too low, bundle id format, Paid Apps
   Agreement missing for purchases. https://www.vibecodeapp.com/docs/getting-started/deploy-app-store ·
   https://www.vibecodeapp.com/docs/guides/publish-app-without-mac · https://www.vibecodeapp.com/docs/guides/apple-developer-account

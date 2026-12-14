@@ -437,6 +437,10 @@ as one line with its minutes, and the rest is proven against the recorded fixtur
   details (`appStoreReviewDetails`), attaching the build, and `reviewSubmissions`. Then (f) and (g) become "Send to
   Apple" with the pre-submit check in front. **Not in the API** (A10): App Privacy labels, so they stay a guided hand
   step; the agreements, which only the Account Holder accepts.
+- **Next to try: the owner as an internal TestFlight tester.** After the first upload, the API makes an internal
+  TestFlight group with the owner in it (`betaGroups`, `betaTesters`), so the build reaches the owner's iPhone without a
+  visit to App Store Connect. Needs the owner's Apple email (one more field in step 1 or 2); ShipThis does this (C4);
+  Apple's own page for these two endpoints is unverified. Tried once the app record exists (parked #30).
 - **TypePlay's own Codemagic** as a paid option (section 1): removes step (c) for users who pay for the minutes.
 - iPad (13" screenshots, `targeted_device_family` 2), Game Center, in-app purchases, a "What's New" per build.
 
