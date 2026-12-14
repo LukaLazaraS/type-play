@@ -49,7 +49,7 @@ function mock(routes) {
   });
   return new Promise((r) => server.listen(0, "127.0.0.1", () => r({ server, url: `http://127.0.0.1:${server.address().port}` })));
 }
-const cmBuild = (status, actions, artifacts = []) => ({ build: { status, startedAt: "2026-12-14T10:00:00Z", finishedAt: status === "finished" || status === "failed" ? "2026-12-14T10:11:30Z" : null, buildActions: actions, artifacts } });
+const cmBuild = (status, actions, artifacts = []) => ({ build: { status, startedAt: "2026-12-14T10:00:00Z", finishedAt: status === "finished" || status === "failed" ? "2026-12-14T10:11:30Z" : null, buildActions: actions, artefacts: artifacts } });
 let buildPolls = 0;
 const codemagic = await mock([
   ["GET", /^\/apps$/, () => [200, { applications: [{ _id: "other", repository: { htmlUrl: "https://github.com/someone/else" } }] }]],

@@ -103,7 +103,8 @@ interface LegacyBuild {
   finishedAt?: string | null;
   message?: string | null;
   buildActions?: LegacyAction[];
-  artifacts?: { name?: string; type?: string; url?: string }[];
+  /** Codemagic spells it "artefacts" (read on build 6b202f23, 2026-12-14). */
+  artefacts?: { name?: string; type?: string; url?: string }[];
 }
 
 export class CodemagicClient implements BuilderApi {
@@ -204,7 +205,7 @@ export class CodemagicClient implements BuilderApi {
       logUrl: a.logUrl || (a.subactions ?? []).find((s) => s.logUrl)?.logUrl || null,
     }));
     const { status, step } = mapRemote(b.status ?? "", steps);
-    const ipa = (b.artifacts ?? []).find((a) => a.type === "ipa" || /\.ipa$/i.test(a.name ?? ""));
+    const ipa = (b.artefacts ?? []).find((a) => a.type === "ipa" || /\.ipa$/i.test(a.name ?? ""));
     const failed = steps.find((s) => /fail/i.test(s.status));
     return {
       status,
