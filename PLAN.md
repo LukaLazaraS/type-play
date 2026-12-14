@@ -259,7 +259,7 @@ Our lane: a real Godot project that goes to the stores, ~$1.33 a game, and the g
 | 7 | package 7 | **The agent plays its own game before handing it over** (play-test bot) | Summer Engine, Rork, Tesana's Loop | Works (+$0.07, +4 min on Sonnet, `RESULTS.md`); test it on the big game (#0), then decide default on/off |
 | 8 | package 9 (was 8) | **When credits run out, small Haiku edits still work** with a daily cap | Makko's "unlimited fallback model" | Changes `docs/pricing.md`: decide the cap with beta 1 numbers |
 | 9 | package 9 | **Public gallery** of games with play counts | Astrocade, Tesana, all feeds | With #4 |
-| 10 | after launch | **App Store wizard** (Apple ID or API key → cloud Mac build → TestFlight) and Steam export | Rork, Vibecode | = the "after" row above; `parked.md` #15 |
+| 10 | after launch | **App Store wizard** (Apple ID or API key → cloud Mac build → TestFlight) and Steam export | Rork, Vibecode | **App Store wizard built and deployed, off live (2026-12-15**, HQ job `typeplay-ios-export-20261212`; `docs/ios-export-design.md`, `apps/server/README.md` "iOS export"): `/games/<id>/ios`, 7 steps, the owner's own App Store Connect key and Codemagic token, no Mac, no credits; a real build compiled and signed an IPA; TestFlight publish waits on the test app record (`parked.md` #30) and the privacy wording (#29), then the flag goes on. Steam export: not started. `parked.md` #15 |
 | 11 | after launch | Creator stories (games with players or income), weekly game jams; "TypePlay vs X" SEO pages + `llms.txt`; AI-disclosure text written for the user at Steam/itch export | Rosebud, Astrocade, Summer Engine; Steam requires AI disclosure | |
 
 ## Waits (start them early)

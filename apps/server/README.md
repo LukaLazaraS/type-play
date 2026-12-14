@@ -1732,6 +1732,15 @@ copyright, review notes, privacy text, the age-rating answers by genre), the 7 s
 2622×1206, App Store Connect's required iPhone class), the icon 1024×1024 without alpha (`icon.ts`) from the same
 source as Android's; `listing.zip` holds the texts, the icon, the shots and a README in App Store Connect's order.
 
+**Status (2026-12-15):** deployed live with `IOS_EXPORT` unset (off: `/health` says `"ios":{"enabled":false}`, every route
+503 `ios_off`). Proven: a real Codemagic build (6b202f23, 2026-12-14) compiled and signed the IPA with the team's one
+existing distribution certificate; only the TestFlight publish is unproven, because App Store Connect has no app record
+for the test bundle `app.typeplay.test.ios1` and Apple's API can't make one (`docs/parked.md` #30). Checks:
+`test:ios` 62/0, `test:ios:e2e` 93/0, the wizard walk-through `apps/web/scripts/shot-ios.mjs` 2639/2639 (every phone
+shape × 100/200% text). **To turn it on:** Luka's sign-in and the test app record (#30), one rerun of
+`npm run test:ios:real` to Publishing success, the privacy wording (#29), then `node deploy/deploy.mjs ios-key`,
+`IOS_EXPORT: "admins"` in `deploy/api/compose.yaml` for a live trial, then `"1"`.
+
 ## Admin panel (2026-12-11)
 
 `typeplay.app/admin` (app builds; `apps/web/src/app/admin/`): Luka's numbers, every user and game, the gallery's order,
