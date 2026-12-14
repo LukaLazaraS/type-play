@@ -11,6 +11,7 @@
 //   node deploy/deploy.mjs api [--force]   build the API on its server and switch to it
 //   node deploy/deploy.mjs api-ssh [command]   a shell (or one command) on the API server
 //   node deploy/deploy.mjs android-key [--rotate [--keep-prev]]   ANDROID_KEY_MASTER into the root .env (never printed); Luka copies it to his password manager
+//   node deploy/deploy.mjs ios-key [--rotate [--keep-prev]]       IOS_KEY_MASTER, the same, for the owners' iOS secrets
 //   node deploy/deploy.mjs vapid-key [--rotate]   the live notifications key pair (VAPID_LIVE_*) into the root .env (never printed)
 //   node deploy/deploy.mjs hq-heartbeat [--rotate]   the HQ PC's dead-man's switch on the API server (its own container; deploy/README.md "HQ heartbeat")
 // Keys come from the root .env (deploy/README.md).
@@ -52,9 +53,12 @@ const API_KEYS = ["DATABASE_URL", "DIRECT_URL", "SUPABASE_URL", "SUPABASE_PUBLIS
   "CLOUDFLARE_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "ANTHROPIC_API_KEY",
   // Android export (package 7): the master key the upload keystores are encrypted under (`android-key` makes it).
   "ANDROID_KEY_MASTER", "ANDROID_KEY_MASTER_PREV",
+  // iOS export (2026-12-14): the master key the owners' App Store Connect keys, Codemagic tokens and certificate keys are
+  // sealed under (`ios-key` makes it; apps/server/README.md "iOS export").
+  "IOS_KEY_MASTER", "IOS_KEY_MASTER_PREV",
   // The admin panel's visits: a read-only Cloudflare analytics token (not the deploy token; apps/server/README.md "Admin panel").
   "CLOUDFLARE_ANALYTICS_TOKEN"];
-const OPTIONAL_API_KEYS = ["ANDROID_KEY_MASTER_PREV", "CLOUDFLARE_ANALYTICS_TOKEN"];
+const OPTIONAL_API_KEYS = ["ANDROID_KEY_MASTER_PREV", "IOS_KEY_MASTER_PREV", "CLOUDFLARE_ANALYTICS_TOKEN"];
 // Paddle (payments): the server gets these names in api.env, from the root .env's PADDLE_LIVE_* (PADDLE_ENV "live" in
 // api/compose.yaml) or PADDLE_SANDBOX_* ("sandbox": the live site's sandbox, ADMIN_EMAILS only); with "" none goes.
 // Names no code on this PC reads, so development (its own sandbox keys in .env.local) and the tests never get a real key.
@@ -392,7 +396,11 @@ async function exportsBucket() {
     await cloudflare("POST", base, { name: EXPORTS_BUCKET, locationHint: "weur" });
   }
   await cloudflare("PUT", `${base}/${EXPORTS_BUCKET}/lifecycle`, {
-    rules: [{ id: "expire-builds", enabled: true, conditions: { prefix: "android/" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: EXPORTS_DAYS * 86400 } } }],
+    rules: [
+      { id: "expire-builds", enabled: true, conditions: { prefix: "android/" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: EXPORTS_DAYS * 86400 } } },
+      // iOS: a build's Xcode project zip lives 3 hours (its presigned link); the API deletes it when the build ends, this is the backstop.
+      { id: "expire-ios-projects", enabled: true, conditions: { prefix: "ios/" }, deleteObjectsTransition: { condition: { type: "Age", maxAge: 86400 } } },
+    ],
   });
   log(`R2: ${EXPORTS_BUCKET} (private, objects deleted after ${EXPORTS_DAYS} days); set ANDROID_STORE: r2 in deploy/api/compose.yaml to use it`);
 }
@@ -405,27 +413,37 @@ async function exportsBucket() {
 // nothing to keep). At its next start the API opens every game's upload key with whichever master fits and seals the
 // old ones again under the new master (AndroidService.rewrap), so the next rotation can replace PREV safely.
 function androidKey() {
+  masterKey("ANDROID_KEY_MASTER", "every game's Android key is lost", "its start seals every game's key again under the new one");
+}
+
+// IOS_KEY_MASTER (2026-12-14): the same for the owners' iOS secrets (App Store Connect keys, Codemagic tokens, certificate
+// keys). Losing it: every owner saves their key and token again (nothing at Apple or Codemagic is lost).
+function iosKey() {
+  masterKey("IOS_KEY_MASTER", "every owner must save their App Store Connect key and Codemagic token again", "the old one opens what was sealed under it");
+}
+
+function masterKey(name, loss, prevNote) {
   const file = join(repo, ".env");
   const rotate = rest.includes("--rotate");
-  if (env.ANDROID_KEY_MASTER && !rotate) {
-    if (!/^[0-9a-f]{64}$/i.test(env.ANDROID_KEY_MASTER)) throw new Error("ANDROID_KEY_MASTER in .env is not 64 hex chars: fix it by hand (the API refuses it)");
-    return log(`ANDROID_KEY_MASTER is already in .env (${env.ANDROID_KEY_MASTER.length} chars); nothing changed (--rotate replaces it)`);
+  if (env[name] && !rotate) {
+    if (!/^[0-9a-f]{64}$/i.test(env[name])) throw new Error(`${name} in .env is not 64 hex chars: fix it by hand (the API refuses it)`);
+    return log(`${name} is already in .env (${env[name].length} chars); nothing changed (--rotate replaces it)`);
   }
   const key = randomBytes(32).toString("hex");
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  if (!env.ANDROID_KEY_MASTER) {
-    appendFileSync(file, `${text && !text.endsWith("\n") ? "\n" : ""}ANDROID_KEY_MASTER=${key}\n`);
+  if (!env[name]) {
+    appendFileSync(file, `${text && !text.endsWith("\n") ? "\n" : ""}${name}=${key}\n`);
   } else {
     const eol = text.includes("\r\n") ? "\r\n" : "\n";
-    const lines = text.split(eol).filter((l) => !/^\s*ANDROID_KEY_MASTER(_PREV)?\s*=/.test(l));
+    const lines = text.split(eol).filter((l) => !new RegExp(`^\\s*${name}(_PREV)?\\s*=`).test(l));
     while (lines.length && lines[lines.length - 1] === "") lines.pop();
-    lines.push(`ANDROID_KEY_MASTER=${key}`);
-    if (rest.includes("--keep-prev")) lines.push(`ANDROID_KEY_MASTER_PREV=${env.ANDROID_KEY_MASTER}`);
+    lines.push(`${name}=${key}`);
+    if (rest.includes("--keep-prev")) lines.push(`${name}_PREV=${env[name]}`);
     writeFileSync(file, lines.join(eol) + eol);
   }
-  log(`ANDROID_KEY_MASTER ${env.ANDROID_KEY_MASTER ? "replaced" : "written"} in .env (${key.length} chars)` +
-    `${env.ANDROID_KEY_MASTER && rest.includes("--keep-prev") ? ", the old one kept as ANDROID_KEY_MASTER_PREV (then `api`: its start seals every game's key again under the new one)" : ""}. ` +
-    "Copy that line into your password manager now (from Notepad, not an editor with a chat open): without it every game's Android key is lost.");
+  log(`${name} ${env[name] ? "replaced" : "written"} in .env (${key.length} chars)` +
+    `${env[name] && rest.includes("--keep-prev") ? `, the old one kept as ${name}_PREV (then \`api\`: ${prevNote})` : ""}. ` +
+    `Copy that line into your password manager now (from Notepad, not an editor with a chat open): without it ${loss}.`);
 }
 
 // The server's secrets file (api.env, mode 600): only API_KEYS, checked before anything is uploaded.
@@ -433,7 +451,8 @@ function apiEnv() {
   const compose = readFileSync(join(import.meta.dirname, "api", "compose.yaml"), "utf8");
   // The Android master key is needed only while Android export is on (ANDROID_EXPORT in api/compose.yaml).
   const androidOn = /ANDROID_EXPORT: "1"/.test(compose);
-  const optional = androidOn ? OPTIONAL_API_KEYS : [...OPTIONAL_API_KEYS, "ANDROID_KEY_MASTER"];
+  const iosOn = /IOS_EXPORT: "(1|admins)"/.test(compose);
+  const optional = [...OPTIONAL_API_KEYS, ...(androidOn ? [] : ["ANDROID_KEY_MASTER"]), ...(iosOn ? [] : ["IOS_KEY_MASTER"])];
   const missing = API_KEYS.filter((k) => !env[k] && !optional.includes(k));
   if (missing.includes("ANTHROPIC_API_KEY")) {
     throw new Error("ANTHROPIC_API_KEY is not in the root .env yet: create the key in the Anthropic Console " +
@@ -442,6 +461,10 @@ function apiEnv() {
   if (missing.includes("ANDROID_KEY_MASTER")) {
     throw new Error("Android export is on (ANDROID_EXPORT: \"1\" in deploy/api/compose.yaml) but ANDROID_KEY_MASTER is not in .env: " +
       "run `node deploy/deploy.mjs android-key` and save the key in your password manager, or set ANDROID_EXPORT back to \"0\".");
+  }
+  if (missing.includes("IOS_KEY_MASTER")) {
+    throw new Error("iOS export is on (IOS_EXPORT in deploy/api/compose.yaml) but IOS_KEY_MASTER is not in .env: " +
+      "run `node deploy/deploy.mjs ios-key` and save the key in your password manager, or turn IOS_EXPORT off.");
   }
   if (missing.length) throw new Error(`the root .env is missing ${missing.join(", ")}`);
   if (/^sk-ant-oat/i.test(env.ANTHROPIC_API_KEY)) {
@@ -693,11 +716,12 @@ const commands = {
   api,
   "api-ssh": async () => spawnSync("ssh", [...sshArgs(await serverIp(API_SERVER)), ...rest], { windowsHide: true, stdio: "inherit" }),
   "android-key": androidKey,
+  "ios-key": iosKey,
   "vapid-key": vapidKey,
   "hq-heartbeat": hqHeartbeat,
 };
 if (!commands[command]) {
-  console.log("usage: node deploy/deploy.mjs setup | site | games | status | ssh [command] | api-setup [--yes] | api-assets [--dry] | showcase-src [--dry] | api [--force] | api-ssh [command] | android-key [--rotate [--keep-prev]] | vapid-key [--rotate] | hq-heartbeat [--rotate]");
+  console.log("usage: node deploy/deploy.mjs setup | site | games | status | ssh [command] | api-setup [--yes] | api-assets [--dry] | showcase-src [--dry] | api [--force] | api-ssh [command] | android-key [--rotate [--keep-prev]] | ios-key [--rotate [--keep-prev]] | vapid-key [--rotate] | hq-heartbeat [--rotate]");
   process.exit(1);
 }
 try {
