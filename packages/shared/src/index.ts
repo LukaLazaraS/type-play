@@ -58,8 +58,9 @@ export interface Me {
   notice?: string;
   /** The subscription in one glance (payments part 2, 2026-10-20). GET /billing (part 3) has the rest. */
   billing?: MeBilling;
-  /** What this server can do (Android export, 2026-10-18): the site hides the Android pill when the toolchain is off. */
-  features?: { android: boolean };
+  /** What this server can do (Android export, 2026-10-18): the site hides the Android pill when the toolchain is off.
+   * `ios` (2026-12-14): the App Store wizard is on for this account (IOS_EXPORT); absent or false: hide "Publish on the App Store". */
+  features?: { android: boolean; ios?: boolean };
   /** "Ask me first" as the player last left it (2026-11-04): on /create (`new`, on until unticked) and in a game's chat
    * (`edit`, off until ticked). The tick's starting state only; PATCH /me changes it. */
   askFirst?: { new: boolean; edit: boolean };
@@ -166,7 +167,8 @@ export interface PortalLinks {
   updatePaymentMethod: string | null;
 }
 
-/** exporting: an Android build is running on this game (chat, restore and delete answer 409 busy meanwhile). queued: its
+/** exporting: an Android build is running on this game, or Godot is writing its iOS Xcode project (about a minute; the
+ * cloud Mac's part after it builds a frozen copy and holds nothing) (chat, restore and delete answer 409 busy meanwhile). queued: its
  * build waits for a free builder (`queue` says where it is; added 2026-10-26); chat and restore answer 409 busy then too. */
 export type RunStatus = "idle" | "queued" | "running" | "exporting";
 
@@ -590,7 +592,11 @@ export interface AccountExport {
     versions: Version[];
     /** Android export (2026-10-18): the package name, the upload key's fingerprint and the builds; never the key itself. */
     android?: { packageName: string; certSha256: string; builds: AndroidBuild[] };
+    /** iOS export (2026-12-14): the bundle id, the App Store Connect app's id and the builds; never a key or token. */
+    ios?: { bundleId: string; appRecordId: string | null; builds: IosBuild[] };
   })[];
+  /** iOS accounts (2026-12-14): which ones are saved and their last 4 characters; the keys and tokens themselves never. */
+  ios?: { ascKeyEndsIn: string | null; codemagicEndsIn: string | null; certificateSource: IosCertificateInfo["source"] | null };
   /**
    * Our record of each payment, newest first (added 2026-10-22): what the billing page lists, plus the
    * tick box ticked at that checkout (its wording version and time). Invoices and receipts are at Paddle.
@@ -923,6 +929,398 @@ export interface PlayPrivacyPage {
   /** The policy text, paragraphs split by a blank line (the same text as PlayDraft.privacy). */
   text: string;
   updatedAt: string;
+}
+
+// ---- iOS export to TestFlight and the App Store wizard (2026-12-14; docs/ios-export-design.md) ----------------------
+// The game's page → "Publish on the App Store" → /games/<id>/ios. The owner's own Apple Developer account ($99 a year),
+// their own App Store Connect API key and their own Codemagic account: TypePlay's server exports the game's Xcode
+// project (Godot, headless, no Mac); Codemagic's cloud Mac compiles it, signs it and uploads it to TestFlight with the
+// owner's key. Paid plans only (Free: 403 plan_no_export); the owner only (a member: 403 owner_only); no credits, no AI.
+// The whole feature answers 503 ios_off while the server's IOS_EXPORT is off (Me.features.ios false or absent).
+// Secrets travel one way: the browser sends a key or token once; the API keeps it encrypted and never sends it back,
+// only `endsIn` (its last 4 characters) and what the last check found.
+
+/** Who runs the cloud Mac: the owner's own Codemagic account; "typeplay" is a later paid option (TypePlay's account,
+ * charged in credits for the minutes, docs/pricing.md). */
+export type IosBuilder = "own" | "typeplay";
+
+/** The last check of a saved key or token: when, whether it worked, and in one plain sentence what was found. */
+export interface IosCheck {
+  ok: boolean;
+  at: string;
+  /** "Apple accepted the key. Your team has 1 distribution certificate of Apple's 3." or "Apple refused the key: …". */
+  text: string;
+}
+
+/** The owner's App Store Connect API key, as far as the site sees it (the Issuer ID and the .p8 are never sent back). */
+export interface IosAscKeyInfo {
+  /** The Key ID's last 4 characters. */
+  endsIn: string;
+  savedAt: string;
+  check: IosCheck | null;
+  /** The Apple team (10 characters), learned through the API (a certificate's or a registered bundle id's team); null until known. */
+  teamId: string | null;
+  /** The key may register bundle ids and make certificates and profiles: a Team key with the Admin role (Apple: "Only the
+   * Account Holder or Admin role can create distribution certificates"; App Manager suffices only with a certificate the
+   * owner already has, PUT /me/ios/certificate); false: the check says which key to make instead; null: not known yet. */
+  canProvision: boolean | null;
+}
+
+/** The owner's Codemagic API token, as far as the site sees it. */
+export interface IosCodemagicInfo {
+  /** The token's last 4 characters. */
+  endsIn: string;
+  savedAt: string;
+  check: IosCheck | null;
+  /** TypePlay's builder app is in that Codemagic account (added with the token when it was saved). */
+  appReady: boolean;
+}
+
+/** The distribution certificate the builds sign with: one per Apple team, reused by every game and build (Apple caps
+ * them per team, so a build never makes a new one when one can be reused). */
+export interface IosCertificateInfo {
+  /** ours: the private key TypePlay made for this team (the first build makes its certificate); own: the private key
+   * of a certificate the owner already had (PUT /me/ios/certificate). */
+  source: "ours" | "own";
+  /** The certificate's end date (Apple: one year); null until the first build made or found it. */
+  expiresAt: string | null;
+  /** The team's distribution certificates at the last key check, and Apple's limit. */
+  teamCount: number | null;
+  teamMax: number;
+}
+
+/** GET /me/ios: the owner's iOS accounts, shared by all their games. */
+export interface IosAccountState {
+  /** False while the server's IOS_EXPORT is off for this account. */
+  enabled: boolean;
+  builder: IosBuilder;
+  ascKey: IosAscKeyInfo | null;
+  codemagic: IosCodemagicInfo | null;
+  certificate: IosCertificateInfo | null;
+}
+
+/** PUT /me/ios/asc-key: Apple is asked first (read-only calls); saved only when it works. */
+export interface SaveAscKeyBody {
+  /** A UUID (App Store Connect > Users and Access > Integrations > App Store Connect API, above the keys). */
+  issuerId: string;
+  /** 10 capital letters and digits. */
+  keyId: string;
+  /** The text of the AuthKey_<keyId>.p8 file ("-----BEGIN PRIVATE KEY-----" …), at most 4 KB. */
+  p8: string;
+}
+
+/** PUT /me/ios/codemagic: Codemagic is asked first; then TypePlay's builder app is added to that account (once). */
+export interface SaveCodemagicBody {
+  /** Codemagic, the personal account (free minutes are not given to teams) > Settings > Integrations > Codemagic API > Show. */
+  token: string;
+}
+
+/** PUT /me/ios/certificate: sign with a distribution certificate the team already has (at Apple's limit, or to keep
+ * one certificate for everything). 400 unless it is the private key of one of the team's distribution certificates. */
+export interface SaveIosCertificateBody {
+  /** PEM, RSA, unencrypted (PKCS#1 "BEGIN RSA PRIVATE KEY" or PKCS#8 "BEGIN PRIVATE KEY"), at most 8 KB. */
+  privateKeyPem: string;
+}
+
+/**
+ * queued (waits for the exporter) → exporting (Godot writes the Xcode project, about a minute) → uploading (the
+ * project goes to storage the cloud Mac downloads it from) → building (Codemagic: a Mac starts, downloads, compiles) →
+ * signing (with the team's distribution certificate and an App Store profile) → publishing (the upload to App Store
+ * Connect) → done (Apple has it; IosBuild.testflight follows its processing) | failed | cancelled.
+ */
+export type IosBuildStatus = "queued" | "exporting" | "uploading" | "building" | "signing" | "publishing" | "done" | "failed" | "cancelled";
+
+/** Why a build failed; `failMessage` says it in one plain sentence, and names the wizard step that fixes it. */
+export type IosFailCode =
+  | "toolchain" // our side: the exporter is broken (we are told; nothing for the owner to do)
+  | "game" // the game's code stops the export: fix it in the chat (the first error line is quoted)
+  | "check" // the Xcode project isn't what the server asked for (a game script changed it): not sent to the cloud Mac
+  | "upload" // storing the project for the cloud Mac failed (try again)
+  | "credentials" // Apple refused the key, or Codemagic the token (step "key" or "codemagic")
+  | "agreement" // Apple wants the Account Holder to accept an updated agreement in App Store Connect first
+  | "app_record" // no App Store Connect app with this bundle id (step "app")
+  | "cert_limit" // the team is at Apple's certificate limit and none of them can be reused here
+  | "minutes" // the Codemagic account has no build minutes left (its billing page)
+  | "codemagic" // the cloud Mac's build failed (the failing step's last lines are in logTail)
+  | "signing" // making or using the certificate or the profile failed
+  | "publish" // App Store Connect refused the upload (Apple's reason, e.g. an icon with alpha, a used build number)
+  | "timeout"
+  | "interrupted"; // our server restarted while the build was on our side (exporting, uploading)
+
+/** The game's iOS identity (set up once per game). */
+export interface IosApp {
+  /** Reverse-DNS, letters, digits, hyphens and dots, e.g. app.typeplay.cat-jump-k3x9p2m7qd; permanent once a build is in App Store Connect. */
+  bundleId: string;
+  /** The name under the icon on the phone, 30 letters max (the App Store's name is the listing's, AppStoreProgress.listing.name). */
+  appName: string;
+  /** What players see as the version, e.g. "1.0" (numbers and dots); only goes up. */
+  version: string;
+  /** The last build number given out; every build takes the next one above this and above Apple's highest. */
+  buildNumber: number;
+  /** Registered at Apple under the owner's team (POST …/ios/register does it with the owner's key). */
+  bundleRegistered: boolean;
+  /** The App Store Connect app with this bundle id (the owner makes it there once: Apple's API can't), once found. */
+  appRecord: { id: string; name: string } | null;
+  /** True once a build reached App Store Connect: a new bundle id then needs confirmBundleChange (it is a new app). */
+  bundleLocked: boolean;
+  /** iPhone only for now: the App Store then asks for iPhone screenshots only; iPads run it in iPhone mode. */
+  devices: "iphone";
+  createdAt: string;
+}
+
+/** One line of a build's checks (the Xcode project before it goes to the cloud Mac; the upload after). */
+export interface IosCheckItem {
+  id: "bundle" | "version" | "build" | "scripts" | "packages" | "plist" | "encryption" | "privacy" | "icon" | "certificate" | "upload";
+  ok: boolean;
+  text: string;
+}
+
+export interface IosBuild {
+  /** "<projectId>-i<buildNumber>". */
+  id: string;
+  /** The game version it was built from. */
+  versionN: number;
+  /** IosApp.version at the time, e.g. "1.0". */
+  version: string;
+  buildNumber: number;
+  status: IosBuildStatus;
+  /** What happens now, in a few plain words ("Waiting for a Mac", "Compiling", "Signing with your certificate"). */
+  step?: string;
+  failCode?: IosFailCode;
+  failMessage?: string;
+  /** The last 4 KB of the output (ours, then the cloud Mac's failing step), secrets masked; the whole: GET …/log. */
+  logTail?: string;
+  /** The build's page on codemagic.io (the owner's own account); null on TypePlay's builder or before it started there. */
+  codemagicUrl: string | null;
+  /** A signed .ipa is kept on Codemagic (POST …/ipa-link gives a download link). */
+  hasIpa: boolean;
+  /** After done, Apple's processing (read with the owner's key): processing (usually 5-30 minutes); ready: in
+   * TestFlight for internal testers; invalid: Apple refused it (failMessage says why). Null before done. */
+  testflight: "processing" | "ready" | "invalid" | null;
+  /** The cloud Mac minutes the build used (the owner's Codemagic minutes), once it ended there. */
+  minutes: number | null;
+  /** Empty until the export was checked. */
+  checks: IosCheckItem[];
+  godotVersion: string;
+  queuedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  /** While queued: how many exports are ahead of it. */
+  queue?: { position: number };
+}
+
+/** GET /projects/:id/ios: everything the iOS page shows. */
+export interface IosState {
+  enabled: boolean;
+  /** Null until setup. */
+  app: IosApp | null;
+  account: IosAccountState;
+  /** Newest first, at most 20. */
+  builds: IosBuild[];
+  /** Builds still allowed today (abuse guards that also spare the owner's Codemagic minutes). */
+  limits: { perGameToday: number; perUserToday: number };
+}
+
+/** POST /projects/:id/ios: the game's iOS identity. */
+export interface SetupIosBody {
+  /** Default: the Android package name with "_" as "-" when set up, else app.typeplay.<slug>-<projectId>. */
+  bundleId?: string;
+  /** Default: the game's name, cut to 30. */
+  appName?: string;
+}
+
+/** PATCH /projects/:id/ios. */
+export interface UpdateIosBody {
+  appName?: string;
+  /** Free until the first upload; then only with confirmBundleChange: true (a new bundle id is a new app). */
+  bundleId?: string;
+  confirmBundleChange?: boolean;
+  /** Only upwards ("1.0" → "1.1"); the build number starts again above Apple's highest either way. */
+  version?: string;
+}
+
+/** POST /projects/:id/ios/builds: queue a build to TestFlight. */
+export interface StartIosBuildBody {
+  /** The game version to build; the current one when not given. */
+  version?: number;
+}
+
+/** POST /projects/:id/ios/builds/:bid/ipa-link: a link to the signed .ipa (made with the owner's Codemagic token). */
+export interface IosLink {
+  url: string;
+  expiresAt: string;
+}
+
+/** The App Store wizard's steps, in order: (a) the Apple account, (b) the App Store Connect key, (c) Codemagic, (d) the
+ * bundle id, name and the app in App Store Connect, (e) the build to TestFlight, (f) the store pictures and texts,
+ * (g) the App Store Connect steps. Statuses as in the Play wizard. */
+export type AppStoreStepId = "account" | "key" | "codemagic" | "app" | "build" | "listing" | "console";
+
+export interface AppStoreStep {
+  id: AppStoreStepId;
+  status: PlayStepStatus;
+}
+
+/** The App Store Connect steps the wizard lists, in order (the site writes each one; the server counts them for "done").
+ * agreements: the Account Holder accepted the latest agreements (Business); app-info: subtitle, category, content
+ * rights; age-rating: the questionnaire; privacy: the privacy policy URL and App Privacy ("Data Not Collected");
+ * pricing: Free and the countries; trader: the EU trader status; testflight: an internal group with the owner in it;
+ * version: screenshots, texts, support URL, copyright, the build; review: App Review information and notes; submit:
+ * Add for Review (the owner sends it; TypePlay never does in this version). */
+export type AppStoreConsoleStepId =
+  | "agreements" | "app-info" | "age-rating" | "privacy" | "pricing" | "trader" | "testflight" | "version" | "review" | "submit";
+
+/** The App Store's game categories (App Store Connect API appCategories, GAMES subcategories; read 2026-12-14). */
+export type AppStoreCategory =
+  | "GAMES_ACTION" | "GAMES_ADVENTURE" | "GAMES_BOARD" | "GAMES_CARD" | "GAMES_CASINO" | "GAMES_CASUAL" | "GAMES_FAMILY"
+  | "GAMES_MUSIC" | "GAMES_PUZZLE" | "GAMES_RACING" | "GAMES_ROLE_PLAYING" | "GAMES_SIMULATION" | "GAMES_SPORTS"
+  | "GAMES_STRATEGY" | "GAMES_TRIVIA" | "GAMES_WORD";
+
+/** What the owner told the wizard or ticked, saved per game on the server (PATCH merges; every field may be null / empty). */
+export interface AppStoreProgress {
+  account: {
+    /** individual: the owner's own name is the seller; organization: a company, needs a D-U-N-S number. */
+    kind: "individual" | "organization" | null;
+    /** "I have an Apple Developer account and it is active ($99 a year)." */
+    ready: boolean;
+  };
+  /** The listing as the owner edited it; a null text is still the draft (which follows the game as it changes). */
+  listing: {
+    /** The App Store name, ≤ 30 (unique on the App Store). */
+    name: string | null;
+    /** ≤ 30. */
+    subtitle: string | null;
+    /** Promotional text, ≤ 170. */
+    promo: string | null;
+    /** ≤ 4,000. */
+    description: string | null;
+    /** Comma-separated, ≤ 100 bytes. */
+    keywords: string | null;
+    category: AppStoreCategory | null;
+    /** A second game category, or none. */
+    category2: AppStoreCategory | null;
+    /** The contact email for App Review and the privacy policy (the owner's, ≤ 254). */
+    email: string | null;
+    /** The seller or developer name on the privacy policy and the copyright line (≤ 80). */
+    developer: string | null;
+    /** https only, ≤ 500; null with hostedPrivacy: TypePlay's page for this game. */
+    privacyUrl: string | null;
+    /** https only, ≤ 500 (Apple asks every app for one). */
+    supportUrl: string | null;
+    /** Use the privacy page TypePlay hosts for this game (only when AppStoreState.privacyPage is not null). */
+    hostedPrivacy: boolean;
+    /** Notes for App Review, ≤ 4,000. */
+    reviewNotes: string | null;
+  };
+  /** The screenshots picked for the listing, in order (AppStorePicture.name of kind "shot"), 1-10; null = the default pick. */
+  shots: string[] | null;
+  /** The owner confirmed the suggested age-rating answers fit the game. */
+  ratingConfirmed: boolean;
+  /** The owner confirmed "Data Not Collected" fits the game (true for a game made here today: no network, no accounts, no ads). */
+  privacyConfirmed: boolean;
+  /** App Store Connect steps ticked. */
+  consoleDone: AppStoreConsoleStepId[];
+  updatedAt: string | null;
+}
+
+/** PATCH /projects/:id/appstore: any part of AppStoreProgress (objects merge one level deep; a field sent as null clears it). */
+export type UpdateAppStoreBody = {
+  account?: Partial<AppStoreProgress["account"]>;
+  listing?: Partial<AppStoreProgress["listing"]>;
+  shots?: string[] | null;
+  ratingConfirmed?: boolean;
+  privacyConfirmed?: boolean;
+  /** The whole list of ticked steps (replaces the saved one). */
+  consoleDone?: AppStoreConsoleStepId[];
+};
+
+/** One App Store picture. GET /projects/:id/appstore/files/:name returns it (owner only). */
+export interface AppStorePicture extends Omit<PlayPicture, "kind"> {
+  /** icon: 1024×1024 PNG with no alpha (the same picture the build puts in the app); shot: an iPhone screenshot at the size Apple requires (Dynamic Island, medium display). */
+  kind: "icon" | "shot";
+}
+
+/** The App Store pictures. The icon is there as soon as the game has a picture; the screenshots after a pictures job. */
+export interface AppStoreAssets {
+  /** none: never made; making: the capture runs; done; failed (failMessage says why, in one sentence). */
+  status: "none" | "making" | "done" | "failed";
+  /** The game version the screenshots were taken from. */
+  versionN: number | null;
+  orientation: "portrait" | "landscape" | null;
+  icon: AppStorePicture | null;
+  /** 1206×2622 (portrait) or 2622×1206 (landscape) PNG, no alpha (the size class Apple requires, 2026-12); the picked ones first. */
+  shots: AppStorePicture[];
+  madeAt: string | null;
+  failMessage?: string;
+  /** Picture sets still allowed today for this game. */
+  leftToday: number;
+}
+
+/** The texts drafted by code (no AI): what the listing holds while the owner hasn't edited a field. */
+export interface AppStoreDraft {
+  name: string;
+  subtitle: string;
+  promo: string;
+  description: string;
+  keywords: string;
+  category: AppStoreCategory;
+  /** "2026 <developer>". */
+  copyright: string;
+  /** For App Review: what the game is, its controls, "no sign-in, no purchases, no data collected". */
+  reviewNotes: string;
+  /** The privacy policy, filled in (app name, developer, email, date). */
+  privacy: string;
+  /** Content rights: true when the game uses files from TypePlay's free (CC0) libraries: "Yes, it contains third-party
+   * content, and I have the rights" (CC0); false: drawn in code, "No". */
+  thirdPartyContent: boolean;
+}
+
+/** One suggested answer for Apple's age-rating questionnaire, from the game's genre and tags (the shape of the Play one). */
+export type AppStoreRatingAnswer = PlayRatingAnswer;
+
+export interface AppStoreRating {
+  answers: AppStoreRatingAnswer[];
+  /** What the rating will likely be, e.g. "4+" or "9+". */
+  likely: string;
+  /** "From the game's genre: Shooter". */
+  basis: string;
+}
+
+/** One line of the check before the owner submits. */
+export interface AppStoreCheckItem {
+  id:
+    | "bundle" | "appRecord" | "build" | "testflight" | "icon" | "shots" | "name" | "subtitle" | "promo" | "description"
+    | "keywords" | "category" | "email" | "privacy" | "support" | "rating" | "dataCollection";
+  group: "app" | "build" | "listing" | "declarations";
+  /** ok; fail: Apple would refuse it; warn: allowed, worth a look; todo: nothing to check yet. */
+  status: "ok" | "fail" | "warn" | "todo";
+  /** One plain sentence. */
+  text: string;
+  /** The step that fixes it. */
+  step?: AppStoreStepId;
+}
+
+/** GET /projects/:id/appstore: everything the wizard shows. */
+export interface AppStoreState {
+  app: IosApp;
+  account: IosAccountState;
+  /** The game's current version. */
+  currentVersion: number;
+  /** The newest build of the current version (any status), else null. */
+  build: IosBuild | null;
+  /** The newest done build of an older version, when the current one has none (the wizard says "build it again"). */
+  olderBuild: IosBuild | null;
+  steps: AppStoreStep[];
+  progress: AppStoreProgress;
+  draft: AppStoreDraft;
+  assets: AppStoreAssets;
+  rating: AppStoreRating;
+  checks: AppStoreCheckItem[];
+  /** Deep links into App Store Connect for this app (null until the app record is found). */
+  links: { app: string | null; testflight: string | null };
+  genre: Genre | null;
+  /** TypePlay's hosted privacy page for this game: null when this server offers none. `live`: on and shown at `url`. */
+  privacyPage: { url: string; live: boolean } | null;
 }
 
 // ---- The public gallery (2026-10-18; PLAN.md "Better than the competitors" #9) -------------------
@@ -1458,6 +1856,66 @@ export interface FeedbackBody {
 //                                                          change: no version; 400 bad_request (a name the game lacks, not a
 //                                                          number), 404, 409 busy while a build, restore, Android build or
 //                                                          another save of this game goes on)
+//
+// Added 2026-12-14 (iOS export to TestFlight and the App Store wizard; the block above them; docs/ios-export-design.md).
+// Paid plans (403 plan_no_export), no credits; 503 ios_off while IOS_EXPORT is off. Keys and tokens are never in an
+// answer, a log line or an error message: only `endsIn` and the check's sentence.
+// GET    /me                                  features.ios
+// GET    /me/ios                              -> IosAccountState   (the owner's Apple key, Codemagic token and certificate as the site may see them)
+// PUT    /me/ios/asc-key                      -> IosAccountState   (SaveAscKeyBody; Apple is asked first with read-only calls (the apps,
+//                                                                   the team's certificates, bundle ids); saved only when it works, else
+//                                                                   400 bad_request in one plain sentence (not a .p8, a wrong Issuer ID or
+//                                                                   Key ID, a revoked key, a role that can't make certificates) or 409
+//                                                                   ios_agreement (the Account Holder must accept an agreement first);
+//                                                                   429 too_many past 20 tries an hour)
+// POST   /me/ios/asc-key/check                -> IosAccountState   (asks Apple again; the answer in ascKey.check)
+// DELETE /me/ios/asc-key                      -> IosAccountState   (forgets it here; the page says to revoke it in App Store Connect too)
+// PUT    /me/ios/codemagic                    -> IosAccountState   (SaveCodemagicBody; Codemagic is asked first, then TypePlay's builder
+//                                                                   app is added to that account (once) and its secret settings written;
+//                                                                   400 as above, 429 too_many)
+// POST   /me/ios/codemagic/check              -> IosAccountState
+// DELETE /me/ios/codemagic                    -> IosAccountState   (forgets it; TypePlay's builder app and its secret settings are removed
+//                                                                   from that Codemagic account first, while the token still works)
+// PUT    /me/ios/certificate                  -> IosAccountState   (SaveIosCertificateBody; 400 unless its public key is one of the team's
+//                                                                   distribution certificates'; needs the Apple key saved first: 409
+//                                                                   ios_setup)
+// DELETE /me/ios/certificate                  -> IosAccountState   (back to TypePlay's own key for the team)
+// GET    /projects/:id/ios                    -> IosState          (no side effects; 404; 403 plan_no_export / owner_only; 503 ios_off)
+// POST   /projects/:id/ios                    -> IosState          (SetupIosBody; 400 (the bundle id's rules), 409 busy (set up already) /
+//                                                                   name_taken (another game on TypePlay has it))
+// PATCH  /projects/:id/ios                    -> IosState          (UpdateIosBody; 400 (a lower version, the rules), 409 name_taken / busy
+//                                                                   (bundle locked without confirmBundleChange))
+// POST   /projects/:id/ios/register           -> IosState          (registers the bundle id at Apple with the owner's key (already there in
+//                                                                   this team: fine), learns the team id, then looks for the app record;
+//                                                                   409 ios_setup (no working key), 409 name_taken (another Apple team has it))
+// POST   /projects/:id/ios/app-record         -> IosState          (looks for the App Store Connect app with this bundle id and keeps its id;
+//                                                                   409 ios_app_record while there is none, with what to make and where)
+// POST   /projects/:id/ios/builds             -> IosBuild          (StartIosBuildBody; 202, the queued row; 404 (no setup, no such version),
+//                                                                   409 busy (a build of this game is on, or the game is being built),
+//                                                                   409 ios_setup (key, token or bundle id missing or failing its check),
+//                                                                   409 ios_app_record, 409 ios_cert_limit, 429 too_many)
+// POST   /projects/:id/ios/builds/:bid/cancel -> IosBuild          (queued, exporting, uploading: stopped here; on the cloud Mac: cancelled
+//                                                                   there too; publishing can't be taken back once Apple has the upload)
+// GET    /projects/:id/ios/builds/:bid/log    -> text/plain        (the export's output, then the cloud Mac's steps and its failing step's
+//                                                                   log, secrets masked; owner only; Cache-Control: private, no-store)
+// POST   /projects/:id/ios/builds/:bid/ipa-link -> IosLink         (the signed .ipa on Codemagic, a link made with the owner's token, good
+//                                                                   for 10 minutes; 404 without one, 410 gone when Codemagic dropped it)
+// Progress: GET /projects/:id/events emits { type: "ios", build } on every status or step change and when TestFlight's
+// processing ends; the iOS page and the wizard refetch. ProjectSummary.status is "exporting" only while Godot exports
+// (about a minute); the cloud Mac builds a frozen copy, so chat, restore and Android stay open meanwhile.
+// GET    /projects/:id/appstore               -> AppStoreState     (403 plan_no_export / owner_only, 404 before POST …/ios, 503 ios_off)
+// PATCH  /projects/:id/appstore               -> AppStoreState     (UpdateAppStoreBody; 400 bad_request naming the field)
+// POST   /projects/:id/appstore/pictures      -> AppStoreState     (202: iPhone screenshots (1206×2622 / 2622×1206) of the current version, a capture
+//                                                                   in the runner (job store, ~1 min); 409 busy, 429 too_many (6 sets a
+//                                                                   day per game))
+// GET    /projects/:id/appstore/files/:name   -> image/png         (icon.png, shot-N.png; owner only; Cache-Control: private, no-store)
+// GET    /projects/:id/appstore/listing.zip   -> application/zip   (the icon, the picked screenshots, the texts as .txt and README.txt with
+//                                                                   the App Store Connect steps; never a key)
+// GET    /public/privacy/:projectId           the same page also for an iOS game whose owner picked hostedPrivacy
+// Progress: { type: "appstore" } when the pictures job starts, ends or fails.
+// GET    /me/export                           games[].ios and `ios` (which accounts are saved, their last 4 characters)
+// DELETE /projects/:id, DELETE /me             also remove the iOS rows; DELETE /me also removes TypePlay's builder app from the
+//                                              owner's Codemagic account while the token works, and says to revoke the Apple key
 
 export type ApiErrorCode =
   | "unauthorized" // no or bad token
@@ -1484,6 +1942,11 @@ export type ApiErrorCode =
   | "gone" // a route that no longer serves users: the whole-project download (410)
   | "admin_only" // an /admin/* route for someone not in ADMIN_EMAILS, or signed out (403)
   | "not_opted_in" // the admin panel's gallery: the game's owner hasn't put it in the gallery (403; only "Ask the owner")
+  | "ios_off" // the App Store wizard is off on this server (IOS_EXPORT) (503)
+  | "ios_setup" // iOS needs a step first: the Apple key, the Codemagic token or the bundle id is missing or fails its check; the message names it (409)
+  | "ios_app_record" // no App Store Connect app with this game's bundle id yet: the owner makes it there once (409)
+  | "ios_cert_limit" // the Apple team is at its distribution certificate limit and none can be reused here (409)
+  | "ios_agreement" // Apple wants the team's Account Holder to accept an updated agreement in App Store Connect first (409)
   | "bad_request"
   | "server_error";
 
@@ -1518,6 +1981,10 @@ export type RunEvent =
   | { type: "android"; build: AndroidBuild }
   /** The Play wizard's pictures job of this game started, ended or failed (2026-11-22): the wizard refetches GET /projects/:id/play. */
   | { type: "play" }
+  /** An iOS build of this game changed status or step, or TestFlight finished processing it (2026-12-14): the iOS page refetches. */
+  | { type: "ios"; build: IosBuild }
+  /** The App Store wizard's pictures job of this game started, ended or failed (2026-12-14): the wizard refetches GET /projects/:id/appstore. */
+  | { type: "appstore" }
   /** Someone joined or left the game or was removed (pair developing, 2026-11-04): the page fetches the game again (and
    * the people list, if open). `invites`: only an invitation changed (made, renewed, taken back, declined): who is in is
    * the same, so only an open people list reads again. */
