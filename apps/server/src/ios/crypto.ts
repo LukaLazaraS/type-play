@@ -55,16 +55,17 @@ export const secretsHash = (...parts: string[]) => createHash("sha256").update(p
 
 /**
  * Masks secrets in any text that may reach a log, a row or an answer: each given value (key id, issuer id, token, PEM
- * body), every PEM block, and any line that starts a PEM. Values shorter than 4 characters are left (they would mask
- * ordinary words).
+ * body: each of its lines whole, then any 40 characters of it), every PEM block, and any line that starts a PEM. Values
+ * shorter than 4 characters are left (they would mask ordinary words).
  */
 export function maskSecrets(text: string, values: (string | null | undefined)[] = []): string {
   let out = text.replace(/-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)/g, "[hidden]");
   for (const v of values) {
     if (!v || v.length < 4) continue;
     out = out.split(v).join("[hidden]");
+    for (const line of v.split(/\r?\n/).map((l) => l.trim())) if (line.length >= 16 && !line.startsWith("-----")) out = out.split(line).join("[hidden]");
     const body = v.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
-    if (body.length >= 40) for (let i = 0; i + 40 <= body.length; i += 40) out = out.split(body.slice(i, i + 40)).join("[hidden]");
+    if (body.length >= 40) for (let i = 0; i + 40 <= body.length; i += 20) out = out.split(body.slice(i, i + 40)).join("[hidden]");
   }
   return out;
 }
