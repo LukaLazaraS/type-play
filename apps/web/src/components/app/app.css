@@ -4165,6 +4165,7 @@ body:has(main.play-gone) > .ground-band {
 /* The tick box (ui/Checkbox.tsx): a Field panel, the box, its sentence, and a muted note under it. */
 .checkbox {
   display: flex;
+  max-width: 100%;
   align-items: flex-start;
   gap: 14px;
   padding: 16px 18px;
@@ -4187,6 +4188,16 @@ body:has(main.play-gone) > .ground-band {
   font-weight: 600;
   line-height: 1.5;
   text-wrap: pretty;
+}
+/* The words take what is left beside the box; with less than 8em left (200% text on a narrow phone) they go under it,
+   so a long word keeps the box's whole width (DESIGN.md's Large Text Rule: a pair where only one side needs room). */
+.checkbox {
+  flex-wrap: wrap;
+}
+.checkbox > span {
+  flex: 1 1 0;
+  min-width: min(100%, 8em);
+  overflow-wrap: break-word;
 }
 /* The note: muted, cut at two lines (a game's name can run 60 letters). */
 .checkbox .checkbox__note {
@@ -5232,6 +5243,17 @@ body:has(main.play-gone) > .ground-band {
   align-self: stretch;
   min-width: 0;
 }
+/* A piece in these columns is as wide as its words up to the column, never wider (at 200% text a long word made a list,
+   a heading, a checkbox or a button row stick out of the card). */
+.playwiz__part > *,
+.playwiz__kit > *,
+.playwiz__draft > *,
+.playwiz__mark > *,
+.playwiz__countdown > *,
+.playwiz__live > *,
+.playwiz__fold > * {
+  max-width: 100%;
+}
 .playwiz__part {
   margin-top: 6px;
 }
@@ -5243,6 +5265,7 @@ body:has(main.play-gone) > .ground-band {
   gap: 18px;
 }
 .playwiz__h3 {
+  max-width: 100%;
   margin: 0;
   font-size: 17px;
   font-weight: 700;
@@ -5278,7 +5301,7 @@ body:has(main.play-gone) > .ground-band {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 68ch;
+  max-width: min(100%, 68ch);
   margin: 0;
   padding-left: 22px;
   font-size: 15px;
@@ -5485,7 +5508,8 @@ body:has(main.play-gone) > .ground-band {
   counter-increment: cstep;
 }
 .playwiz__cstep > .playwiz__h3::before {
-  content: counter(cstep) "\00a0\00a0";
+  /* A space after the number: a title wider than the line goes under its number, not broken inside a word. */
+  content: counter(cstep) "\00a0" " ";
   font-family: var(--font-figures);
   font-size: 12px;
   font-weight: 400;

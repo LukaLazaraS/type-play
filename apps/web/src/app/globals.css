@@ -225,6 +225,9 @@ a {
   white-space: normal;
   text-align: center;
   min-width: fit-content;
+  /* Never wider than its place: a word wider than the button's line breaks inside it (the Large Text Rule; "Make the
+     screenshots" ran past its card at 280px with 200% text, 2026-12-15). */
+  max-width: 100%;
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 /* The words (ui/ButtonLink.tsx buttonLabel): 4px more line than type, so wrapped lines don't touch; the 2px taken back
@@ -234,6 +237,9 @@ a {
   line-height: calc(1em + 4px);
   margin-block: -2px;
   text-wrap: balance;
+  /* "anywhere", not "break-word": a word may break only when it is wider than the whole line, and with "anywhere" the
+     button's least width stops counting the longest word, so min-width: fit-content no longer outgrows max-width. */
+  overflow-wrap: anywhere;
 }
 /* Words alone in their button may take 8px of its padding on each side before they wrap, as a one-line label ran into
    the padding before (at 280px "AAB for Google Play" and "Upload a PNG" are a few px wider than their button's inside):

@@ -24,7 +24,7 @@ import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { brokenWords, doubleText, pageShot, startStack, useOwnStack, wideParts } from "./dev-env.mjs";
+import { brokenWords, cutParts, doubleText, pageShot, startStack, useOwnStack, wideParts } from "./dev-env.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 const serverDir = join(root, "apps/server");
@@ -165,18 +165,8 @@ async function measure(page, name, touch, large, scope = ".playwiz") {
   check(`${name}: nothing wider than the screen`, wide.width <= wide.screen && !wide.parts.length, `${wide.width}px: ${wide.parts.join(", ")}`);
   const broken = (await brokenWords(page)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)"));
   check(`${name}: no word broken inside, no punctuation alone`, broken.length === 0, broken.join(", "));
-  const cut = await page.evaluate(
-    (scope) =>
-      [...document.querySelectorAll(`${scope} *`)]
-        .filter((el) => {
-          if (!el.getClientRects().length || el.closest(".sr-only, .playwiz__clip, .playwiz__policy, .builds__log, select, input, textarea")) return false;
-          const cs = getComputedStyle(el);
-          return (cs.overflowX === "hidden" || cs.overflowX === "clip") && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0;
-        })
-        .slice(0, 5)
-        .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")} ${el.scrollWidth}>${el.clientWidth}`),
-    scope,
-  );
+  // Hidden or clipped overflow (sideways and downwards) and pieces past their card's inside (dev-env.mjs cutParts).
+  const cut = await cutParts(page, scope, ".playwiz__clip, .playwiz__policy, .builds__log, select, input, textarea");
   check(`${name}: nothing cut off`, cut.length === 0, cut.join(", "));
   if (touch && !large) {
     const small = await page.evaluate(

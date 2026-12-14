@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AppStoreState, AppStoreStepId, IosState } from "@typeplay/shared";
-import { Address } from "@/components/ui/Address";
+import { Address, withAddresses } from "@/components/ui/Address";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Callout } from "@/components/ui/Callout";
@@ -67,7 +67,7 @@ export function AppStep({ state, projectId, onIos, go }: { state: AppStoreState;
           {t.recordTitle}
         </h3>
         {app.appRecord ? (
-          <Callout mark="check">{t.found(app.appRecord.name)}</Callout>
+          <Callout mark="check">{withAddresses(t.found(app.appRecord.name))}</Callout>
         ) : (
           <>
             <p className="playwiz__text">{t.recordWhy}</p>

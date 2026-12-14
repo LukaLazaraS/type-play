@@ -113,6 +113,50 @@ export const wideParts = (page) =>
     return { width: document.documentElement.scrollWidth, screen: vw, parts };
   });
 
+/** What is cut off or spills out of its card inside `scope` (a wizard's walk-through), as lines naming each piece:
+ *  - a box that hides or clips its overflow and holds more than it shows, sideways or downwards (a line-clamped
+ *    paragraph, a label cut at the box's edge);
+ *  - a piece whose right edge passes its card's inside (the card's box less its padding) while still on the screen (a
+ *    button wider than its column at 200% text: past the screen is wideParts' fault). The outermost such piece only.
+ * `skip`: a selector for pieces that scroll or clip on purpose (a field's value, a log, a picture's crop). */
+export const cutParts = (page, scope, skip) =>
+  page.evaluate(
+    ({ scope, skip }) => {
+      const vw = window.innerWidth;
+      const desc = (el) => `${el.tagName.toLowerCase()}${el.classList.length ? "." + [...el.classList].join(".") : ""}`;
+      const all = [...document.querySelectorAll(`${scope} *`)].filter((el) => el.getClientRects().length && !el.closest(`.sr-only, ${skip}`));
+      const parts = [];
+      for (const el of all) {
+        const cs = getComputedStyle(el);
+        const hides = (v) => v === "hidden" || v === "clip";
+        if (hides(cs.overflowX) && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) parts.push(`${desc(el)} ${el.scrollWidth}>${el.clientWidth} wide`);
+        else if (hides(cs.overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) parts.push(`${desc(el)} ${el.scrollHeight}>${el.clientHeight} high`);
+      }
+      // The card's inside, and whether a box between the piece and its card clips it (then that box is what to measure).
+      const inside = (card) => {
+        const r = card.getBoundingClientRect();
+        return r.right - (parseFloat(getComputedStyle(card).paddingRight) || 0) - (parseFloat(getComputedStyle(card).borderRightWidth) || 0);
+      };
+      const spill = new Set();
+      for (const el of all) {
+        const card = el.parentElement?.closest(".widget");
+        if (!card) continue;
+        let clipped = false;
+        for (let p = el.parentElement; p && p !== card; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") clipped = true;
+        if (clipped) continue;
+        const right = el.getBoundingClientRect().right;
+        if (right > inside(card) + 1 && right <= vw + 1) spill.add(el);
+      }
+      for (const el of spill) {
+        if (el.parentElement && spill.has(el.parentElement)) continue;
+        const card = el.parentElement.closest(".widget");
+        parts.push(`${desc(el)} "${(el.textContent ?? "").trim().slice(0, 24)}" past its card's inside to ${Math.round(el.getBoundingClientRect().right)}px (inside ends ${Math.round(inside(card))}px)`);
+      }
+      return parts.slice(0, 6);
+    },
+    { scope, skip },
+  );
+
 /** Words the layout breaks across two lines inside the word (a large-text fault: "Platforme / r"), each with where it is
  * and whether the browser may show a hyphen there (a soft hyphen in the word, or `hyphens: auto`). A hyphen, dash or
  * slash is a place to break, so "power-up" is two words, and so are an address's places (ui/Address.tsx): after "@" and

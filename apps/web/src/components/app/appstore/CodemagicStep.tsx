@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { IosAccountState } from "@typeplay/shared";
+import { withAddresses } from "@/components/ui/Address";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Callout } from "@/components/ui/Callout";
@@ -39,7 +40,7 @@ export function CodemagicStep({ account, now, onAccount }: { account: IosAccount
         </h3>
         <ol className="playwiz__list">
           {t.how.map((line) => (
-            <li key={line}>{line}</li>
+            <li key={line}>{withAddresses(line)}</li>
           ))}
         </ol>
         <ButtonLink href={t.signUpHref} newTab look="quiet" size="small">
@@ -53,7 +54,7 @@ export function CodemagicStep({ account, now, onAccount }: { account: IosAccount
         </h3>
         <ul className="playwiz__list">
           {t.minutes.map((line) => (
-            <li key={line}>{line}</li>
+            <li key={line}>{withAddresses(line)}</li>
           ))}
         </ul>
         <h4 className="playwiz__h4">{t.whatTitle}</h4>
