@@ -64,6 +64,21 @@ const LONG_END = /^\S*\w{8,}[)\]}>,.;:!?'"’”]+$/;
 /** Words with the addresses in them as Address (see above), and long words' ending punctuation kept on their last letter,
  * for text kept as one string (the legal pages, an API's check sentences). */
 export function withAddresses(text: string): ReactNode {
-  if (!ADDRESS.test(text) && !text.split(/\s+/).some((w) => LONG_END.test(w))) return text;
-  return text.split(/(\s+)/).map((word, i) => (ADDRESS.test(word) ? <Address key={i} value={word} /> : LONG_END.test(word) ? <WithEnd key={i} piece={word} /> : word));
+  if (!ADDRESS.test(text) && !text.split(/\s+/).some((w) => LONG_END.test(w) || SNAKE.test(w))) return text;
+  return text.split(/(\s+)/).map((word, i) =>
+    ADDRESS.test(word) ? <Address key={i} value={word} /> : SNAKE.test(word) ? <Snake key={i} word={word} /> : LONG_END.test(word) ? <WithEnd key={i} piece={word} /> : word,
+  );
+}
+
+/** A machine name with underscores (Xcode's "SWIFT_VERSION", an API's error code): it may break after an "_", as an
+ * address does, so a line too narrow for it whole breaks it there and never inside a part (2026-12-14). */
+const SNAKE = /^\S*[A-Za-z0-9]_[A-Za-z0-9]\S*$/;
+function Snake({ word }: { word: string }) {
+  const parts = word.split(/(?<=_)/);
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {i === parts.length - 1 && LONG_END.test(part) ? <WithEnd piece={part} /> : part}
+    </Fragment>
+  ));
 }

@@ -322,7 +322,7 @@ export function checksOf(f: WizardFacts): AppStoreCheckItem[] {
   );
   add("icon", "listing", f.icon && !f.icon.alpha && f.icon.width === 1024 ? "ok" : "todo", f.icon ? "The 1024 icon has no transparency." : "The game has no picture for its icon yet.", "listing");
   const shots = f.progress.shots ? f.shots.filter((s) => f.progress.shots!.includes(s.name)) : f.shots.slice(0, 5);
-  add("shots", "listing", shots.length ? (shots.every((s) => !s.alpha) ? "ok" : "fail") : "todo", shots.length ? `${shots.length} iPhone screenshot(s) at ${shots[0].width}×${shots[0].height}.` : "Make the screenshots.", "listing");
+  add("shots", "listing", shots.length ? (shots.every((s) => !s.alpha) ? "ok" : "fail") : "todo", shots.length ? `${shots.length} iPhone ${shots.length === 1 ? "screenshot" : "screenshots"} at ${shots[0].width}×${shots[0].height}.` : "Make the screenshots.", "listing");
   const len = (s: string | null) => (s ? [...s].length : 0);
   const name = effective(f, "name");
   add("name", "listing", len(name) >= 2 && len(name) <= 30 ? "ok" : "fail", "The App Store name is 2 to 30 characters and must not be taken on the App Store.", "listing");

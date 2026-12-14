@@ -442,6 +442,7 @@ body:has(.ws) .ground-band {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
+  overflow-wrap: break-word;
 }
 .callout--sky {
   color: var(--on-sky);
@@ -4793,6 +4794,7 @@ body:has(main.play-gone) > .ground-band {
   color: var(--on-paper);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
 
 /* The phone link: the code beside the link, the steps under them; on a phone the steps first and no code. */
@@ -4861,6 +4863,7 @@ body:has(main.play-gone) > .ground-band {
 .checks {
   display: flex;
   flex-direction: column;
+  align-self: stretch; /* as wide as its column in the wizards' start-aligned parts, never as wide as its longest word */
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -4868,14 +4871,22 @@ body:has(main.play-gone) > .ground-band {
 }
 .checks__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 10px;
+  gap: 4px 10px;
   font-size: 15px;
   line-height: 1.4;
 }
-.checks__item > span {
-  min-width: 0;
-  overflow-wrap: anywhere; /* "Asks for android.permission.ACCESS_FINE_LOCATION, …" has no spaces to break at */
+/* The words beside the mark while their longest word fits there, else under it (large text on a 280px phone: "certificates"
+ * beside a 16px mark broke inside; DESIGN.md's Large Text Rule): basis 0 and the automatic minimum (the longest word,
+ * capped at the line by max-width) decide the wrap, and a word longer than its whole line still breaks. Addresses and
+ * machine words break at their own places first (ui/Address.tsx: "Asks for android.permission.ACCESS_FINE_LOCATION, …").
+ * The last span only: the hot dot and the breathing dot are spans too, and keep `flex: none`. */
+.checks__item > span:last-child {
+  flex: 1 1 0%;
+  min-width: auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .checks__item svg {
   flex: none;
@@ -4968,6 +4979,7 @@ body:has(main.play-gone) > .ground-band {
 .steplist {
   align-self: stretch;
   min-width: 0;
+  container: steplist / inline-size;
 }
 .steplist__list {
   display: flex;
@@ -5047,6 +5059,13 @@ body:has(main.play-gone) > .ground-band {
 }
 .steplist__link[aria-current="step"] .steplist__title {
   font-weight: 700;
+}
+/* Large text on a narrow list: the open step's title keeps 600, so opening it never breaks a word that fits ("Codemag /
+ * ic" at 280px and 200%); the Field row still marks it. */
+@container steplist (max-width: 12.5em) {
+  .steplist__link[aria-current="step"] .steplist__title {
+    font-weight: 600;
+  }
 }
 .steplist__state {
   font-size: 13px;

@@ -628,7 +628,7 @@ try {
     ["tablet", { width: 768, height: 1024 }, true],
     ["computer", { width: 1440, height: 900 }, false],
   ].filter(([l]) => (only ? only.includes(l) : !quick || ["320", "390", "computer"].includes(l)));
-  const FRAMED = new Set(["320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"]);
+  const FRAMED = new Set(["280-100", "280-200", "320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"]);
   let renders = 0;
   for (const [label, viewport, touch] of SHAPES) {
     const sctx = await contextAs(who, viewport, touch);
@@ -684,7 +684,7 @@ try {
   // One sheet (or more parts) per step, width and text size, each state's first screen: sheet-<width>-<text>-<step>-<n>.png
   for (const old of readdirSync(out).filter((n) => n.startsWith("sheet-") && n.endsWith(".png"))) rmSync(join(out, old));
   const by = (re) => frames.filter((f) => re.test(f.name) && f.name.endsWith("-1"));
-  for (const k of ["320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"])
+  for (const k of ["280-100", "280-200", "320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"])
     for (const step of STEPS) await sheet(`${k}-${step}`, by(new RegExp(`^${k}-${step}-`)), k.startsWith("computer") ? 2 : 4);
 } catch (e) {
   console.log("FAIL (stopped):", String(e?.message ?? e).split(String.fromCharCode(10))[0]);

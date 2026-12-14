@@ -758,6 +758,7 @@ q {
   font-size: 13px;
   line-height: 1.45;
   color: var(--on-paper-muted);
+  overflow-wrap: break-word;
 }
 .field-count {
   margin: 0;

@@ -4,7 +4,7 @@ import { cx } from "./cx";
 import { Pulse } from "./Pulse";
 
 export type CheckStatus = "ok" | "fail" | "warn" | "todo" | "now";
-export type CheckLine = { id: string; status: CheckStatus; text: ReactNode; action?: ReactNode };
+export type CheckLine = { id: string; status: CheckStatus; text: ReactNode; action?: ReactNode; still?: boolean };
 
 const SAID: Record<CheckStatus, string> = { ok: "", fail: "Problem: ", warn: "Worth a look: ", todo: "Not checked yet: ", now: "Now: " };
 
@@ -27,7 +27,7 @@ export function CheckLines({ lines, className }: { lines: CheckLine[]; className
             <span className="checks__dot" aria-hidden="true" />
           ) : c.status === "now" ? (
             <span className="checks__now">
-              <Pulse />
+              <Pulse still={c.still} />
             </span>
           ) : c.status === "warn" ? (
             <Eye size={16} weight="bold" aria-hidden="true" />
@@ -37,7 +37,13 @@ export function CheckLines({ lines, className }: { lines: CheckLine[]; className
           <span>
             {SAID[c.status] && <span className="sr-only">{SAID[c.status]}</span>}
             {c.text}
-            {c.action && <span className="checks__action"> {c.action}</span>}
+            {/* The space outside the action's nowrap span: a line may break before "Go to step 2", never inside it. */}
+            {c.action && (
+              <>
+                {" "}
+                <span className="checks__action">{c.action}</span>
+              </>
+            )}
           </span>
         </li>
       ))}
