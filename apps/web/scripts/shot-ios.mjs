@@ -251,6 +251,7 @@ try {
   await pctx.close();
 
   // ---- Step 1 ----------------------------------------------------------------------------------------------------------
+  const pages = await page.evaluate(() => history.length);
   await page.goto(`${base}/games/${id}/ios`, { waitUntil: "domcontentloaded", timeout: 180_000 });
   await page.locator("#ios-step-title").waitFor({ timeout: 120_000 });
   check("first open: step 1, seven steps, none done", (await page.locator("#ios-step-title").innerText()) === TITLES.account && (await page.locator(".steplist__link").count()) === 7 && (await statuses(page)).every((s) => s !== "done"));
@@ -261,11 +262,21 @@ try {
   check("account: Organization explains D-U-N-S", (await page.locator(".segmented .acct__note").innerText()).includes("D-U-N-S"));
   await page.locator("label.switch__opt", { hasText: "Individual" }).click();
   check("account: Apple's enrolment link", (await page.getByRole("link", { name: "Open Apple's enrolment page" }).getAttribute("href")) === "https://developer.apple.com/programs/enroll/");
+  // The bare address is pinned to its step once the state loads, so a step turning done never swaps it under the user.
+  await page.waitForFunction(() => new URLSearchParams(location.search).get("step") === "account", null, { timeout: 30_000 }).catch(() => {});
+  check("the bare address is pinned to the open step (?step=account), no history entry", new URL(page.url()).searchParams.get("step") === "account" && (await page.evaluate(() => history.length)) === pages + 1);
   await page.getByRole("button", { name: "Mark as done" }).click();
   await waitFor("account saved", async () => ((await wizard(id)).progress.account.ready ? true : null), 20);
+  await waitFor("step 1 done in the list", async () => ((await statuses(page))[0] === "done" ? true : null), 20);
+  await page.waitForTimeout(800);
+  const kept = await page.evaluate(() => ({ title: document.querySelector("#ios-step-title")?.textContent, focus: document.activeElement?.textContent?.trim() ?? "", body: document.activeElement === document.body }));
+  check("Mark as done from the bare address: still step 1, Marked as done shown, the keyboard on Not done yet", kept.title === TITLES.account && (await page.getByText("Marked as done").isVisible()) && !kept.body && kept.focus === "Not done yet", JSON.stringify(kept));
+  await shot(page, "flow-01-account-marked", { full: false });
   await page.goto(`${base}/games/${id}/ios`, { waitUntil: "domcontentloaded" });
   await page.locator("#ios-step-title", { hasText: TITLES.key }).waitFor({ timeout: 60_000 });
   check("a reload without ?step opens the first step not done (2)", (await statuses(page))[0] === "done");
+  await page.waitForFunction(() => new URLSearchParams(location.search).get("step") === "key", null, { timeout: 30_000 }).catch(() => {});
+  check("a reload without ?step: the address pinned to ?step=key", new URL(page.url()).searchParams.get("step") === "key");
   await openStep(page, id, "account");
   check("account: after a reload, Individual and Marked as done, step 1 done", (await page.locator('input[name="asc-kind"][value="individual"]').isChecked()) && (await page.getByText("Marked as done").isVisible()) && (await statuses(page))[0] === "done");
 
@@ -740,14 +751,15 @@ export async function iosPart({ browser, base, apiBase, email, check, shot, admi
     await page.goto(`${base}/games/${id}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
     await page.locator(".stage__ios").click({ timeout: 120_000 });
     await page.locator("#ios-step-title", { hasText: TITLES.account }).waitFor({ timeout: 120_000 });
-    check("App Store: the pill opens the wizard at step 1", page.url().endsWith(`/games/${id}/ios`));
-    // Without ?step the page shows the first step not done, so Mark as done would swap step 1 for step 2 under the
-    // script; the walk goes on from step 1's own address, as the full run's openStep does.
-    await page.goto(`${base}/games/${id}/ios?step=account`, { waitUntil: "domcontentloaded" });
-    await page.locator("#ios-step-title", { hasText: TITLES.account }).waitFor({ timeout: 60_000 });
+    // The pill opens the bare address; once the state loads it is pinned to ?step=account, so Mark as done keeps step 1.
+    await page.waitForFunction(() => new URLSearchParams(location.search).get("step") === "account", null, { timeout: 30_000 }).catch(() => {});
+    check("App Store: the pill opens the wizard at step 1 (the address pinned to ?step=account)", new URL(page.url()).pathname === `/games/${id}/ios` && new URL(page.url()).searchParams.get("step") === "account");
     await page.locator("label.switch__opt", { hasText: "Individual" }).click();
     await page.getByRole("button", { name: "Mark as done" }).click();
     await page.getByText("Marked as done").waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const stay = await page.evaluate(() => ({ title: document.querySelector("#ios-step-title")?.textContent, step: new URLSearchParams(location.search).get("step"), focus: document.activeElement?.textContent?.trim() ?? "" }));
+    check("App Store: Mark as done keeps step 1 open, Marked as done shown, the keyboard on Not done yet", stay.title === TITLES.account && stay.step === "account" && (await page.getByText("Marked as done").isVisible()) && stay.focus === "Not done yet", JSON.stringify(stay));
     // Each Next waits for its own address and step (the title alone could be the first step not done).
     await page.getByRole("button", { name: /^Next: App Store Connect key/ }).click();
     await page.waitForFunction((k) => new URLSearchParams(location.search).get("step") === k, "key", { timeout: 30_000 }).catch(async () => { throw new Error(`Next did not open ?step=key (at ${page.url()})`); });

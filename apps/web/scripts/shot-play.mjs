@@ -213,10 +213,18 @@ try {
   check("setup: step 1 done in the list", (await statuses(page))[0] === "done");
   await page.getByRole("button", { name: "Copy the package name" }).click();
   check("key: Copy puts the package name on the clipboard, and says Copied", (await clip()) === s1.app.packageName && (await page.locator(".copy [role=status]").first().innerText()).startsWith("Copied"));
+  // From the bare address: pinned to the open step once the state loads, so the step turning done doesn't swap it.
+  await page.goto(`${base}/games/${id}/android/play`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+  await page.locator("#play-step-title", { hasText: TITLES.key }).waitFor({ timeout: 60_000 });
+  await page.waitForFunction(() => new URLSearchParams(location.search).get("step") === "key", null, { timeout: 30_000 }).catch(() => {});
+  check("the bare address opens the first step not done, pinned to ?step=key", new URL(page.url()).searchParams.get("step") === "key");
   const keyFile = await download(page.getByRole("button", { name: "Download signing key" }));
   check("key: the key downloads as a .zip, only when asked", /\.zip$/.test(keyFile), keyFile);
   await waitFor("key step done", async () => (await statuses(page))[1] === "done");
   check("key: step 2 done after the download", true);
+  await page.waitForTimeout(800);
+  const kept = await page.evaluate(() => ({ title: document.querySelector("#play-step-title")?.textContent, step: new URLSearchParams(location.search).get("step"), body: !document.activeElement || document.activeElement === document.body }));
+  check("key: the step turning done keeps the user on step 2, the keyboard not lost", kept.title === TITLES.key && kept.step === "key" && !kept.body, JSON.stringify(kept));
   await shot(page, "flow-03-key-done");
 
   // Step 3: the AAB, live, then Ready.

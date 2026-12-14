@@ -8,6 +8,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Segmented } from "@/components/ui/Segmented";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextLink } from "@/components/ui/TextLink";
+import { useSwapFocus } from "@/components/app/useSwapFocus";
 import { play } from "@/content/play";
 
 type Account = PlayProgress["account"];
@@ -17,6 +18,7 @@ const madeOf = (a: Account): Made => (a.madeAfterRule === true ? "after" : a.mad
 /** Step 1: which account, the sign-up checks, trader status, and the 12 testers / 14 days rule with what to do. */
 export function AccountStep({ account, onChange }: { account: Account; onChange: (a: Partial<Account>) => void }) {
   const t = play.account;
+  const { arm, land } = useSwapFocus();
   const personal = account.kind !== "organization";
   const made = madeOf(account);
   const rule = personal && made !== "before";
@@ -105,7 +107,10 @@ export function AccountStep({ account, onChange }: { account: Account; onChange:
           <>
             <Callout mark="check">{play.done.marked}</Callout>
             <p className="field-hint">{t.ready}</p>
-            <TextButton look="standalone" onClick={() => onChange({ ready: false })}>
+            <TextButton look="standalone" ref={land} onClick={() => {
+              arm();
+              onChange({ ready: false });
+            }}>
               {play.done.undo}
             </TextButton>
           </>
@@ -114,7 +119,10 @@ export function AccountStep({ account, onChange }: { account: Account; onChange:
             <p className="playwiz__text" id="play-ready">
               {t.ready}
             </p>
-            <Button aria-describedby="play-ready" onClick={() => onChange({ ready: true })}>
+            <Button aria-describedby="play-ready" ref={land} onClick={() => {
+              arm();
+              onChange({ ready: true });
+            }}>
               {play.done.mark}
             </Button>
           </>

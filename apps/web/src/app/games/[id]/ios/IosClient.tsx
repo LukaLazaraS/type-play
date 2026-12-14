@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check } from "@phosphor-icons/react";
 import type { AppStoreState, AppStoreStepId, IosAccountState, IosBuild, IosState, PlayStepStatus, Project, RunEvent } from "@typeplay/shared";
 import { AccountStep } from "@/components/app/appstore/AccountStep";
@@ -17,6 +17,7 @@ import { useAppStoreSave } from "@/components/app/appstore/useAppStoreSave";
 import { LiveStatus } from "@/components/app/LiveStatus";
 import { SignIn } from "@/components/app/SignIn";
 import { useNow } from "@/components/app/useNow";
+import { useOpenStep } from "@/components/app/useOpenStep";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
@@ -58,7 +59,6 @@ async function ready(id: string): Promise<IosState> {
  * plan panel and what it does; no game yet: back to it; then seven steps, one open at a time (?step=<id>). */
 export function IosClient() {
   const { id } = useParams<{ id: string }>();
-  const search = useSearchParams();
   const router = useRouter();
   const session = useSession();
   const signedIn = session.status === "in";
@@ -145,9 +145,8 @@ export function IosClient() {
   }, [fatal]);
 
   const now = useNow(!!state, 30_000);
-  const asked = search.get("step");
-  const firstOpen = state ? (state.steps.find((s) => s.status !== "done")?.id ?? "console") : "account";
-  const step: AppStoreStepId = isStep(asked) ? asked : firstOpen;
+  const firstOpen = state ? (state.steps.find((s) => s.status !== "done")?.id ?? "console") : null;
+  const step: AppStoreStepId = useOpenStep(`/games/${id}/ios`, isStep, firstOpen, "account");
 
   // The keyboard and the screen go to the open step's heading when the step changes (not on the first load).
   const heading = useRef<HTMLHeadingElement>(null);

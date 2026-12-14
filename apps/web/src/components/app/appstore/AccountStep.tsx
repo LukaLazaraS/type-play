@@ -9,6 +9,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Segmented } from "@/components/ui/Segmented";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextLink } from "@/components/ui/TextLink";
+import { useSwapFocus } from "@/components/app/useSwapFocus";
 import { appstore } from "@/content/appstore";
 
 type Account = AppStoreProgress["account"];
@@ -17,6 +18,7 @@ type Account = AppStoreProgress["account"];
  * the agreements, and "I have an active account". */
 export function AccountStep({ account, onChange }: { account: Account; onChange: (a: Partial<Account>) => void }) {
   const t = appstore.account;
+  const { arm, land } = useSwapFocus();
   return (
     <>
       <Segmented
@@ -76,7 +78,10 @@ export function AccountStep({ account, onChange }: { account: Account; onChange:
             <Callout mark="check">{appstore.done.marked}</Callout>
             <p className="field-hint">{t.ready}</p>
             {!account.kind && <ErrorLine alert={false}>{t.pickKind}</ErrorLine>}
-            <TextButton look="standalone" onClick={() => onChange({ ready: false })}>
+            <TextButton look="standalone" ref={land} onClick={() => {
+              arm();
+              onChange({ ready: false });
+            }}>
               {appstore.done.undo}
             </TextButton>
           </>
@@ -86,7 +91,10 @@ export function AccountStep({ account, onChange }: { account: Account; onChange:
               {t.ready}
             </p>
             {!account.kind && <p className="field-hint">{t.pickKind}</p>}
-            <Button aria-describedby="asc-ready" onClick={() => onChange({ ready: true })}>
+            <Button aria-describedby="asc-ready" ref={land} onClick={() => {
+              arm();
+              onChange({ ready: true });
+            }}>
               {appstore.done.mark}
             </Button>
           </>
