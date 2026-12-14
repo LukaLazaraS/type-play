@@ -4,7 +4,7 @@
 // slices), the prepare step's preset and project.godot, and both clients against recorded answers (local mock servers
 // for Codemagic's and Apple's routes). Run after `npm run build -w @typeplay/server`:
 //   npm run test:ios -w @typeplay/server
-import { createPublicKey, createVerify, generateKeyPairSync, randomBytes } from "node:crypto";
+import { createVerify, generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
