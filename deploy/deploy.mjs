@@ -23,7 +23,9 @@ import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const repo = resolve(import.meta.dirname, "..");
-process.loadEnvFile(join(repo, ".env"));
+// TYPEPLAY_ENV_FILE: the main checkout's .env when deploying from a clean worktree of main (deploy/README.md), so the
+// keys are never copied into the worktree.
+process.loadEnvFile(process.env.TYPEPLAY_ENV_FILE ? resolve(process.env.TYPEPLAY_ENV_FILE) : join(repo, ".env"));
 const env = process.env;
 
 const SERVER = { name: "typeplay-web", type: "cx23", location: "fsn1", image: "ubuntu-24.04", role: "web" };

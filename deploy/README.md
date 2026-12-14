@@ -12,7 +12,17 @@ node deploy/deploy.mjs setup    # build everything from nothing (also safe to re
 node deploy/deploy.mjs api      # put the current API live (apps/server + packages/agent), see "The API"
 ```
 
-The site and the API deploy what is on disk, committed or not (`turbo prune`).
+The site and the API deploy what is on disk, committed or not (`turbo prune`). When other sessions have uncommitted
+files in this checkout, deploy from a clean worktree of `main` and point it at this checkout's keys instead of copying
+`.env` (2026-12-15):
+
+```bash
+git worktree add --detach <tmp>/deploy-wt main
+cmd //c mklink //J "<tmp>\deploy-wt\node_modules" "<this checkout>\node_modules"   # turbo, without an install
+cd <tmp>/deploy-wt && TYPEPLAY_ENV_FILE=<this checkout>/.env node deploy/deploy.mjs api   # then: site
+cmd //c rmdir "<tmp>\deploy-wt\node_modules"   # the junction first: removing the worktree through it would delete this checkout's node_modules
+git worktree remove <tmp>/deploy-wt
+```
 
 ## What runs where
 
