@@ -438,6 +438,54 @@ is `apps/server/README.md` "Android export". App builds only; every sentence is 
   pictures, a failed pictures job). Shots and
   contact sheets in `.impeccable/review/play/`.
 
+### The App Store wizard (2026-12-14)
+
+`/games/<id>/ios` (`app/games/[id]/ios/`: `page.app.tsx` + `IosClient.tsx`; the steps in `components/app/appstore/`;
+every sentence and limit in `content/appstore.ts`, checked against Apple's and Codemagic's own pages on 2026-12-14; the
+API's `/me/ios…`, `/projects/:id/ios…` and `/projects/:id/appstore…`, `apps/server/README.md` "iOS export"; the design:
+`docs/ios-export-design.md` §16) takes a game to TestFlight with the owner's own Apple and Codemagic accounts, no Mac.
+
+- **Entry**: the game page's **App Store** pill beside the Android one (`Stage.tsx` `.stage__ios`, a computer), and on a
+  phone the More menu's "Publish on the App Store" (`GameMenu.tsx`, `phoneOnly`); both only for the owner, with a build,
+  when `/me` says `features.ios`.
+- **Gates**, in order: signed out → sign in; another user's or a missing game → "Can't open this page."; iOS off on the
+  server (`features.ios` false) → its line; Free → the plan panel (`data-panel="plan"`, what the wizard does, the plans);
+  no build yet → back to the game. The first open sets the game's iOS identity up with the API's defaults
+  (`POST /projects/:id/ios`; the wizard's state answers 404 before it).
+- **Seven steps** (`AppStoreStepId`, `StepList`, one open, `?step=<id>`; no `?step` opens the first not done; status
+  from the API): (1) the Apple account (`AccountStep`: Individual or Organization, enrolment, API access by the Account
+  Holder, agreements, Mark as done); (2) the App Store Connect key (`KeyStep`: Apple's exact steps, why a team key with
+  Admin, Issuer ID + Key ID (filled from `AuthKey_<id>.p8`) + the .p8, checked by Apple on save, then only "Key ID ends
+  in …", the team, Check again, Use another, Forget it here with how to revoke it at Apple); (3) Codemagic
+  (`CodemagicStep`: the token from Account settings → API token, its minutes, what TypePlay puts in the account, the
+  certificate: TypePlay's one per team with Apple's count, or the owner's own PEM, expiry and the team's limit); (4) the
+  bundle ID and app record (`AppStep`: the name on the iPhone, the bundle ID with Copy, the owner's own, Register, then
+  the one hand step Apple's API can't do with each value to copy (`Paste`), "I made it: find it"); (5) the build
+  (`BuildStep`: what's missing with a link to its step, the version and build number, live over the game's `ios`
+  events through each stage (`CheckLines` `now`), Stop until Apple has the upload, done with TestFlight's state and how
+  to install it, failed in one sentence with the step that fixes it per `IosFailCode`, Details: checks, the .ipa link
+  (a tab opened inside the press), the log); (6) store pictures and texts (`ListingPictures`, `ListingTexts`: the icon
+  1024 with no alpha, 1-10 screenshots at 1206 × 2622 picked in order, `listing.zip`; name 30, subtitle 30, promo 170,
+  description 4,000, keywords 100 bytes counted in bytes (`Field` count `unit`), categories, email, developer, support
+  and privacy addresses (TypePlay's hosted page when offered), review notes, Back to the draft); (7) App Store Connect
+  (`ConsoleStep`: the check by group with the step that fixes each line, then the 10 parts in order, each with where it
+  is, what to type with Copy, the age-rating answers and "These fit my game", "Data Not Collected fits my game", and a
+  Done tick).
+- **Secrets**: the .p8 and the token are read in the page, sent once to the API and dropped from the page's state; no
+  answer ever holds them (the API shows a Key ID's or token's last 4), nothing goes to `localStorage`. Saving
+  (`useAppStoreSave.ts`) is the Play wizard's: one merged PATCH after 700 ms, `keepalive` on leaving.
+- **Run it**: the API with `IOS_EXPORT=1` and `IOS_KEY_MASTER` (64 hex); `IOS_FAKE=1` answers for Apple and Codemagic
+  with the triggers in `apps/server/README.md` "iOS export".
+- **Walk-through**: `node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-ios.mjs [outDir] [--quick]
+  [--shapes=320,computer]` on a stack of its own with the iOS fake: a Medium user walks all seven steps (each refusal
+  of the key, the token, a bad bundle ID and the record; a key checked, forgotten, saved again; the own certificate and
+  back; a build through its stages to TestFlight, Details, the .ipa and log; a stopped build; Codemagic's and the game's
+  failures; screenshots made, picked and downloaded, texts kept across a reload; all 10 parts ticked), a second browser,
+  another user, Free and iOS off; then each step in every state (empty, saved, checking, refused, building per status,
+  failed, done, cancelled, the worst case) at every phone shape, sideways, a tablet and a computer at 100% and 200%
+  text; and no secret or server key name in any answer, script or storage. `iosPart` (steps 1-5 to
+  TestFlight) is exported for `shot-app.mjs`. Shots and contact sheets in `.impeccable/review/ios/`.
+
 ### The public gallery (added 2026-10-18)
 
 PLAN.md "Better than the competitors" #9 with #4's share pages; the API's side: `apps/server/README.md` "The public gallery".
