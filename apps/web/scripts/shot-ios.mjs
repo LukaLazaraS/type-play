@@ -124,7 +124,7 @@ async function shot(page, name, { full = true } = {}) {
   await pageShot(page, { path: join(out, `${name}.png`), fullPage: full });
 }
 const frames = [];
-/** The open step's card cut in screens (at most 4), for the contact sheets. */
+/** The open step's card cut in screens (at most 20), for the contact sheets. */
 async function cardFrames(page, name) {
   await hideDevBadge(page);
   const screen = page.viewportSize();
@@ -137,11 +137,13 @@ async function cardFrames(page, name) {
     await page.setViewportSize({ width: screen.width, height: Math.min(tall, 16000) });
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(100);
-    const n = Math.min(4, Math.ceil(box.height / screen.height));
+    const n = Math.min(20, Math.ceil(box.height / screen.height));
     for (let i = 0; i < n; i++) {
       const y = Math.max(0, Math.round(box.top - 8 + i * screen.height));
+      const height = Math.min(screen.height, Math.min(tall, 16000) - y);
+      if (height < 1) break;
       const path = join(out, "frames", `${name}-${i + 1}.png`);
-      await page.screenshot({ path, clip: { x: 0, y, width: screen.width, height: Math.min(screen.height, Math.min(tall, 16000) - y) } });
+      await page.screenshot({ path, clip: { x: 0, y, width: screen.width, height } });
       frames.push({ name: `${name}-${i + 1}`, path });
     }
   } finally {
@@ -191,6 +193,8 @@ const direct = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 if (direct) await main();
 
 async function main() {
+// A fresh frames folder each run: a frame left from an older run (another state name, more screens) looks like a fault.
+rmSync(join(out, "frames"), { recursive: true, force: true });
 mkdirSync(join(out, "frames"), { recursive: true });
 const [SITE_PORT, API_PORT, GAMES_PORT] = await useOwnStack("ios", 3);
 browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -682,9 +686,9 @@ try {
       await pg.close();
     }
   };
-  // One sheet (or more parts) per step, width and text size, each state's first screen: sheet-<width>-<text>-<step>-<n>.png
+  // One sheet (or more parts) per step, width and text size, every screen of each state: sheet-<width>-<text>-<step>-<n>.png
   for (const old of readdirSync(out).filter((n) => n.startsWith("sheet-") && n.endsWith(".png"))) rmSync(join(out, old));
-  const by = (re) => frames.filter((f) => re.test(f.name) && f.name.endsWith("-1"));
+  const by = (re) => frames.filter((f) => re.test(f.name));
   for (const k of ["280-100", "280-200", "320-100", "320-200", "390-100", "390-200", "computer-100", "computer-200"])
     for (const step of STEPS) await sheet(`${k}-${step}`, by(new RegExp(`^${k}-${step}-`)), k.startsWith("computer") ? 2 : 4);
 } catch (e) {
