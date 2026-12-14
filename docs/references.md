@@ -105,6 +105,8 @@ URLs: https://rork.com/ , https://rork.com/pricing (read 2026-11-20 00:35-01:06)
    $20/mo** "iPhone, Android, and web apps." ("Upgrade"); **Rork Max $200/mo** "iOS, iPad, and Apple Watch." (solid
    orange, a 1K / 2.5K / 5K / 10K credits switch, "Upgrade"). Each card shows a row of platform icons. "Credits reset
    monthly from date of first purchase." **On the phone it opens on the Max tab ($200)** (`rork-pricing-phone-top.png`).
+   **Changed by 2026-12-14:** Rork Max now starts at $20/mo, and App Store publishing needs a paid plan
+   (`docs/research/ios-export-2026.md` C1).
 7. **Credits explained:** not at all. "100 credits/mo", "1,000 credits/mo" with no word on what one buys.
 8. **Free.** "Design mode: explore app designs", "5 design credits/mo, max 5/day": Free cannot build a working app
    ("Build mode" starts at Pro). Same shape as our Free (a month cap and a day cap), but ours builds a real game.
