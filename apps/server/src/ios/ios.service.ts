@@ -877,7 +877,7 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
         if (!this.stopping) return this.pipelineRetry(id);
         return;
       }
-      row = { ...(await this.set(id, { status: "exporting", step: "Exporting the Xcode project", startedAt: new Date() })), app };
+      row = { ...(await this.set(id, { status: "exporting", step: "Making the Xcode project", startedAt: new Date() })), app };
       this.appendLog(id, `== ${new Date().toISOString()} iOS build ${id}: game v${row.versionN} at ${row.commit.slice(0, 10)}, ${app.bundleId} ${row.version} (${row.buildNumber})`);
 
       let zipPath = "";
@@ -921,7 +921,7 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
       if (local.cancelled) return;
 
       // Upload: R2 (the cloud Mac downloads it from a presigned link).
-      row = { ...(await this.set(id, { status: "uploading", step: "Sending the project to the cloud Mac", checks: checks as unknown as Prisma.InputJsonValue })), app };
+      row = { ...(await this.set(id, { status: "uploading", step: "Handing it to the cloud Mac", checks: checks as unknown as Prisma.InputJsonValue })), app };
       let link = "";
       if (config.ios.fake) {
         await sleep(config.ios.fakeStepSeconds * 1000);
