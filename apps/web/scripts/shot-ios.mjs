@@ -741,22 +741,41 @@ export async function iosPart({ browser, base, apiBase, email, check, shot, admi
     await page.locator(".stage__ios").click({ timeout: 120_000 });
     await page.locator("#ios-step-title", { hasText: TITLES.account }).waitFor({ timeout: 120_000 });
     check("App Store: the pill opens the wizard at step 1", page.url().endsWith(`/games/${id}/ios`));
+    // Without ?step the page shows the first step not done, so Mark as done would swap step 1 for step 2 under the
+    // script; the walk goes on from step 1's own address, as the full run's openStep does.
+    await page.goto(`${base}/games/${id}/ios?step=account`, { waitUntil: "domcontentloaded" });
+    await page.locator("#ios-step-title", { hasText: TITLES.account }).waitFor({ timeout: 60_000 });
     await page.locator("label.switch__opt", { hasText: "Individual" }).click();
     await page.getByRole("button", { name: "Mark as done" }).click();
+    await page.getByText("Marked as done").waitFor({ timeout: 30_000 });
+    // Each Next waits for its own address and step (the title alone could be the first step not done).
     await page.getByRole("button", { name: /^Next: App Store Connect key/ }).click();
+    await page.waitForFunction((k) => new URLSearchParams(location.search).get("step") === k, "key", { timeout: 30_000 }).catch(async () => { throw new Error(`Next did not open ?step=key (at ${page.url()})`); });
+    await page.locator("#ios-step-title", { hasText: TITLES.key }).waitFor({ timeout: 30_000 });
     await page.locator("#asc-issuer").fill(ISSUER);
     await page.locator('section[aria-labelledby="asc-form"] input[type=file]').setInputFiles({ name: `AuthKey_${KEY_ID}.p8`, mimeType: "application/octet-stream", buffer: Buffer.from(P8) });
     await page.getByRole("button", { name: "Check and save" }).click();
     await page.locator("#asc-key-saved").waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: /^Next: Codemagic/ }).click();
+    await page.waitForFunction((k) => new URLSearchParams(location.search).get("step") === k, "codemagic", { timeout: 30_000 }).catch(async () => { throw new Error(`Next did not open ?step=codemagic (at ${page.url()})`); });
+    await page.locator("#ios-step-title", { hasText: TITLES.codemagic }).waitFor({ timeout: 30_000 });
     await page.locator("#cm-token-field").fill(TOKEN);
     await page.getByRole("button", { name: "Check and save" }).click();
     await page.locator("#cm-token-saved").waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: /^Next: Bundle ID and app record/ }).click();
+    await page.waitForFunction((k) => new URLSearchParams(location.search).get("step") === k, "app", { timeout: 30_000 }).catch(async () => { throw new Error(`Next did not open ?step=app (at ${page.url()})`); });
+    await page.locator("#ios-step-title", { hasText: TITLES.app }).waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Register the bundle ID" }).click();
-    await page.getByRole("button", { name: "I made it: find it" }).click({ timeout: 30_000 });
-    await page.getByText(/^Found in App Store Connect:/).waitFor({ timeout: 30_000 });
+    await page.getByText("Registered in your Apple team.").waitFor({ timeout: 30_000 });
+    // The registration looks for the app record at once (the fake has one): "I made it: find it" only while it is missing.
+    const found = page.getByText(/^Found in App Store Connect:/);
+    const findIt = page.getByRole("button", { name: "I made it: find it" });
+    await found.or(findIt).first().waitFor({ timeout: 30_000 });
+    if (!(await found.isVisible())) await findIt.click();
+    await found.waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: /^Next: Build for TestFlight/ }).click();
+    await page.waitForFunction((k) => new URLSearchParams(location.search).get("step") === k, "build", { timeout: 30_000 }).catch(async () => { throw new Error(`Next did not open ?step=build (at ${page.url()})`); });
+    await page.locator("#ios-step-title", { hasText: TITLES.build }).waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Build for TestFlight" }).click();
     await page.getByText("Ready in TestFlight.").waitFor({ timeout: 180_000 });
     await shot(page, "app-ios-testflight", true);
@@ -767,7 +786,10 @@ export async function iosPart({ browser, base, apiBase, email, check, shot, admi
     const html = await page.content();
     check("App Store: nothing of the key, the Issuer ID or the token in the page", ![P8_LINE, ISSUER, TOKEN].some((x) => html.includes(x)));
   } catch (e) {
-    check("App Store: the walk to TestFlight", false, String(e?.message ?? e).split("\n")[0]);
+    // The first line and the locator it waited for ("waiting for getByRole(…)"), and the screen it stopped on.
+    const lines = String(e?.message ?? e).split("\n");
+    check("App Store: the walk to TestFlight", false, [lines[0], lines.find((l) => /waiting for/.test(l))?.trim()].filter(Boolean).join(" "));
+    await shot(page, "app-ios-stopped", true).catch(() => {});
   } finally {
     await ctx.close();
   }

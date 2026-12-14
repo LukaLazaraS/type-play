@@ -1,7 +1,8 @@
 // End-to-end pass over the app screens with screenshots, against the real API in test mode. By default on a stack of its
 // own (dev-env.mjs startStack; build the API first): a database of the run's own and ports picked free, never the local
 // site's stack or typeplay_dev (docs/environments.md); the API with DEV_AUTH=1, AGENT_FAKE=1 and the Android fake
-// (ANDROID_EXPORT=1 ANDROID_FAKE=1, a throwaway ANDROID_KEY_MASTER made for the run), the site with Paddle's sandbox mode
+// (ANDROID_EXPORT=1 ANDROID_FAKE=1, a throwaway ANDROID_KEY_MASTER made for the run), the iOS fake (IOS_EXPORT=1
+// IOS_FAKE=1, a throwaway IOS_KEY_MASTER; scripts/shot-ios.mjs iosPart), the site with Paddle's sandbox mode
 // and a test_ token (below). Given both a site and an API address it drives those instead, started as below.
 // Run it through the CPU limiter, one browser at a time:
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-app.mjs [outDir] [siteUrl apiUrl]
@@ -28,6 +29,7 @@ import { freePort } from "../../../scripts/test-run.mjs";
 import { pageShot, startStack, useOwnStack } from "./dev-env.mjs";
 import { androidPart, droidEmail } from "./shot-android.mjs";
 import { galleryEmail, galleryPart } from "./shot-gallery.mjs";
+import { iosPart } from "./shot-ios.mjs";
 
 const out = process.argv[2] ?? join(import.meta.dirname, "../../../.impeccable/review/app");
 const stack =
@@ -36,7 +38,7 @@ const stack =
     : await startStack("app", await useOwnStack("app", 3), {
         // Billing off on this API (part 3 reads /billing with billing off here): empty values win over the Paddle
         // sandbox keys in this PC's .env.local, which the API reads in development mode.
-        api: { ANDROID_EXPORT: "1", ANDROID_FAKE: "1", ANDROID_KEY_MASTER: randomBytes(32).toString("hex"), PADDLE_ENV: "", PADDLE_API_KEY: "" },
+        api: { ANDROID_EXPORT: "1", ANDROID_FAKE: "1", ANDROID_KEY_MASTER: randomBytes(32).toString("hex"), IOS_EXPORT: "1", IOS_FAKE: "1", IOS_FAKE_STEP_SECONDS: "1.5", IOS_KEY_MASTER: randomBytes(32).toString("hex"), PADDLE_ENV: "", PADDLE_API_KEY: "" },
         site: { NEXT_PUBLIC_PADDLE_ENV: "sandbox", NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: "test_shots" },
       });
 const base = stack?.base ?? process.argv[3];
@@ -182,6 +184,7 @@ const leaverEmail = `leaver-${stamp}@dev.test`;
 const buyerEmail = `buyer-${stamp}@dev.test`;
 const droidMail = droidEmail(stamp);
 const galleryMail = galleryEmail(stamp);
+const iosMail = `ios-app-${stamp}@dev.test`;
 /** Closes a test account through the API (its games, builds and rows go with it); 401 = already closed. */
 const closeAccount = (email, at = apiBase) =>
   fetchAgain(`${at}/me`, { method: "DELETE", headers: { Authorization: `Bearer dev:${email}`, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE" }) })
@@ -769,6 +772,10 @@ try {
   console.log("Android export");
   await androidPart({ browser, base, apiBase, email: droidMail, check, shot, devSignIn, admin, stamp });
 
+  // ---- App Store export (scripts/shot-ios.mjs; the API must run with IOS_EXPORT=1 IOS_FAKE=1) ----
+  console.log("App Store export");
+  await iosPart({ browser, base, apiBase, email: iosMail, check, shot, admin });
+
   // ---- The public gallery (scripts/shot-gallery.mjs): the Share menu's second switch, plays, /explore, reports ----
   console.log("the public gallery");
   await galleryPart({ browser, base, apiBase, email: galleryMail, check, shot, devSignIn, admin, stamp });
@@ -794,7 +801,7 @@ try {
   await shot(p, "game-share-phone");
   await p.keyboard.press("Escape");
   await openPop(p, p.getByRole("button", { name: /^More: rename/ }), `#game-menu-${gameId}`);
-  check("phone: Play in a new tab moves into the menu", await p.locator(".menu__item--phone").isVisible());
+  check("phone: Play in a new tab moves into the menu", await p.locator(".menu__item--phone", { hasText: "Play in a new tab" }).isVisible()); // App Store is a phone row too (IOS_EXPORT on)
   await shot(p, "game-menu-phone");
   await p.keyboard.press("Escape");
   await p.getByRole("tab", { name: "Chat" }).click();
@@ -866,7 +873,7 @@ try {
   // its game folder, builds and rows): close all three, then make sure the main one is really gone.
   // The buyer has a plan, so its close goes through the sandbox API (billing off refuses to close an
   // account with a plan it can't cancel); the Android part's user too; then the sandbox API and the stub stop.
-  const closed = await Promise.all([closeAccount(mainEmail), closeAccount(leaverEmail), closeAccount(droidMail), closeAccount(galleryMail), sandbox ? closeAccount(buyerEmail, sandbox.url) : 401]);
+  const closed = await Promise.all([closeAccount(mainEmail), closeAccount(leaverEmail), closeAccount(droidMail), closeAccount(iosMail), closeAccount(galleryMail), sandbox ? closeAccount(buyerEmail, sandbox.url) : 401]);
   await sandbox?.close();
   const left = await fetchAgain(`${apiBase}/me`, { headers: { Authorization: `Bearer dev:${mainEmail}` } }).then((r) => r.status).catch(() => 0);
   check("cleanup: every test account closed (the main one answers 401 now)", left === 401 && closed.every((s) => s === 200 || s === 401), `${closed.join(", ")}; /me ${left}`);
