@@ -196,18 +196,16 @@ export function BuildStep({ state, project, onBuild, onIos, go }: { state: AppSt
     // failed
     const code = b.failCode;
     const fix = code ? t.fixStep[code] : undefined;
+    // The API's sentence already names the fix; ours only stands in when it sent none.
+    const say = code && !b.failMessage ? t.todo[code] : null;
     body = (
       <>
         <ErrorLine>{withAddresses(b.failMessage ?? t.failed)}</ErrorLine>
-        {code && (
+        {(say || fix) && (
           <p className="playwiz__text">
-            {t.todo[code]}
-            {fix && (
-              <>
-                {" "}
-                <TextButton onClick={() => go(fix)}>{appstore.fix(stepN(fix))}</TextButton>
-              </>
-            )}
+            {say}
+            {say && fix && " "}
+            {fix && <TextButton onClick={() => go(fix)}>{appstore.fix(stepN(fix))}</TextButton>}
           </p>
         )}
         {code === "agreement" && (
