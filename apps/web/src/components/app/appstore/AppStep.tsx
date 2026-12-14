@@ -100,6 +100,9 @@ export function AppStep({ state, projectId, onIos, go }: { state: AppStoreState;
               }
             />
             <p className="field-hint">{t.nameTaken}</p>
+            <TextButton look="standalone" onClick={() => go("listing")}>
+              {t.changeName}
+            </TextButton>
             <p className="field-hint">{t.agreementFirst}</p>
             {app.bundleRegistered ? <Find projectId={projectId} onIos={onIos} /> : <p className="field-hint">{t.notRegistered}</p>}
           </>

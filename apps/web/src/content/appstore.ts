@@ -94,7 +94,7 @@ export const appstore = {
   stepOf: (n: number) => `Step ${n} of ${STEP_ORDER.length}`,
   status: { todo: "To do", done: "Done", attention: "Needs a look" },
   stepWord: (n: number) => `Step ${n}`,
-  nav: { back: "Back", nextTo: (title: string) => `Next: ${title}`, last: "Back to the game" },
+  nav: { back: "Back", nextTo: (title: string) => `Next: ${title}`, last: "Back to the game", label: "Back and next" },
   said: { done: (title: string) => `${title}: done.`, attention: (title: string) => `${title}: needs a look.` },
   count: (done: number) => `${done} of ${STEP_ORDER.length} done`,
   saving: "Saving…",
@@ -107,6 +107,7 @@ export const appstore = {
   opening: "Opening…",
   starting: "Starting…",
   checking: "Checking…",
+  forgetting: "Forgetting…",
   copyWhat: (what: string) => `the ${what}`,
   /** "Fix it in step 2" and friends, under a check line. */
   fix: (n: number) => `Fix it in step ${n}`,
@@ -295,7 +296,7 @@ export const appstore = {
   },
 
   app: {
-    name: { label: "Name on the iPhone", hint: `The name under the icon, ${APP_NAME_MAX} letters at most. You can change it later.` },
+    name: { label: "Name on the iPhone", hint: `The name under the icon, ${APP_NAME_MAX} letters at most. You can change it later. The name on the App Store is set in step 6, with its texts.` },
     bundle: { label: "Bundle ID", what: "Your app's ID at Apple. App Store Connect asks for it when you make the app.", lock: "It can't change after your first upload: a new bundle ID is a new app." },
     own: "Use my own bundle ID",
     ownCancel: "Keep this one",
@@ -322,6 +323,7 @@ export const appstore = {
     values: { name: "App Store name", language: "Primary language", bundle: "Bundle ID", sku: "SKU" },
     language: "English (U.S.)",
     nameTaken: "Names are unique on the App Store. If Apple says it's taken, try another, and change it in step 6 too.",
+    changeName: "Change the App Store name in step 6",
     agreementFirst: "App Store Connect won't let anyone add an app until the Account Holder accepts the latest agreement, under Business.",
     find: "I made it: find it",
     finding: "Looking for it…",
@@ -484,7 +486,7 @@ export const appstore = {
       filled: "Here is one, filled in. It is true for a game made here: no accounts, no ads, and nothing leaves the phone. If you add online features, write a new one.",
       copy: "Copy the policy",
       copyWhat: "the privacy policy",
-      url: { label: "Its web address", hint: "The public page, starting with https://." },
+      url: { label: "Its web address", own: "Or your own page's web address", hint: "The public page, starting with https://." },
       hosted: {
         label: "Use TypePlay's page for it",
         text: "A page on typeplay.app with this policy, for this game only. It needs your name and contact email above.",

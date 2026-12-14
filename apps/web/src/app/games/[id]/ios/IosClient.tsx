@@ -348,7 +348,7 @@ export function IosClient() {
             {saver.saving === "saving" ? appstore.saving : saver.saving === "saved" ? appstore.saved : ""}
           </p>
           {saver.saving === "failed" && saver.error && <p className="field-hint">{appstore.notSaved}</p>}
-          <nav className="playwiz__pager" aria-label={appstore.stepsLabel}>
+          <nav className="playwiz__pager" aria-label={appstore.nav.label}>
             {prev && (
               <Button look="quiet" onClick={() => go(prev)}>
                 {appstore.nav.back}

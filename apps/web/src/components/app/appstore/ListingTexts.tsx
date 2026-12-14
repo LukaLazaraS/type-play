@@ -245,9 +245,6 @@ export function ListingTexts({ state, save }: { state: AppStoreState; save: Save
           ))}
         </Panel>
         <CopyButton value={d.privacy} label={t.privacy.copy} what={t.privacy.copyWhat} />
-        <div className="ident__field playwiz__wide">
-          <TextField id="as-privacy-url" type="url" label={t.privacy.url.label} hint={t.privacy.url.hint} error={privacyError} maxLength={URL_MAX} inputMode="url" autoComplete="url" placeholder="https://" {...urlField("privacyUrl", privacy, setPrivacyError)} />
-        </div>
         {page && (
           <Panel className="playwiz__box">
             <Checkbox checked={l.hostedPrivacy} onChange={(on) => change({ hostedPrivacy: on })} wholeNote note={withAddresses(t.privacy.hosted.text)}>
@@ -271,6 +268,11 @@ export function ListingTexts({ state, save }: { state: AppStoreState; save: Save
                 <p className="field-hint">{hostedReady ? t.privacy.hosted.soon : t.privacy.hosted.needs}</p>
               ))}
           </Panel>
+        )}
+        {!(page && l.hostedPrivacy) && (
+          <div className="ident__field playwiz__wide">
+            <TextField id="as-privacy-url" type="url" label={page ? t.privacy.url.own : t.privacy.url.label} hint={t.privacy.url.hint} error={privacyError} maxLength={URL_MAX} inputMode="url" autoComplete="url" placeholder="https://" {...urlField("privacyUrl", privacy, setPrivacyError)} />
+          </div>
         )}
       </section>
 

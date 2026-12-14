@@ -234,9 +234,11 @@ function Certificate({ account, now, onAccount }: { account: IosAccountState; no
       )}
       {account.ascKey && c?.source !== "own" && (
         <>
-          <TextButton look="standalone" aria-expanded={open || full} aria-controls="cert-own" onClick={() => setOpen((v) => !v)}>
-            {t.useOwn}
-          </TextButton>
+          {!full && (
+            <TextButton look="standalone" aria-expanded={open} aria-controls="cert-own" onClick={() => setOpen((v) => !v)}>
+              {t.useOwn}
+            </TextButton>
+          )}
           {(open || full) && (
             <div id="cert-own" className="playwiz__iconup">
               <p className="playwiz__text">{t.ownLead}</p>

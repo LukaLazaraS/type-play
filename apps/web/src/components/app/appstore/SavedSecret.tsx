@@ -10,6 +10,7 @@ import { CheckLines } from "@/components/ui/CheckLines";
 import { ErrorLine } from "@/components/ui/ErrorLine";
 import { Panel } from "@/components/ui/Panel";
 import { TextButton } from "@/components/ui/TextButton";
+import { appstore } from "@/content/appstore";
 import { ago } from "@/lib/format";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -72,7 +73,7 @@ export function SavedSecret({
           text={words.forgetAsk}
           actions={
             <>
-              <Button look="ink" size="small" busy={busy === "forget"} busyLabel={words.checking} onClick={() => void run("forget", onForget)}>
+              <Button look="ink" size="small" busy={busy === "forget"} busyLabel={appstore.forgetting} onClick={() => void run("forget", onForget)}>
                 {words.forgetYes}
               </Button>
               <Button look="quiet" size="small" disabled={busy === "forget"} onClick={() => setAsking(false)}>

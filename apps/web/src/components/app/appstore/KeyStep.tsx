@@ -178,6 +178,7 @@ function KeyForm({ onSaved, onCancel }: { onSaved: (a: IosAccountState) => void;
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="off"
+          autoCorrect="off"
           maxLength={36}
           onChange={(e) => setIssuer(e.target.value)}
           onBlur={() => setTouched((x) => ({ ...x, issuer: true }))}
@@ -193,6 +194,7 @@ function KeyForm({ onSaved, onCancel }: { onSaved: (a: IosAccountState) => void;
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="characters"
+          autoCorrect="off"
           maxLength={10}
           onChange={(e) => setKeyId(e.target.value.toUpperCase())}
           onBlur={() => setTouched((x) => ({ ...x, keyId: true }))}

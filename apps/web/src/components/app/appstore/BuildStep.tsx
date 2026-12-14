@@ -128,12 +128,13 @@ export function BuildStep({ state, project, onBuild, onIos, go }: { state: AppSt
     body = (
       <Panel className="playwiz__live" data-status={b.status}>
         <p className="playwiz__live-line">
-          <Pulse still={b.status === "queued"} />
           <b role="status">{word}</b>
-          {since && <span className="figures">{clock(since, tick)}</span>}
-          <span className="figures">{t.time}</span>
         </p>
-        <CheckLines lines={IOS_STAGES.map((s, i) => ({ id: s, status: (i < at ? "ok" : i === at ? "now" : "todo") as CheckStatus, text: t.stages[s] }))} />
+        <p className="figures playwiz__meta">
+          {since && `${clock(since, tick)} · `}
+          {t.time}
+        </p>
+        <CheckLines lines={IOS_STAGES.map((s, i) => ({ id: s, status: (i < at ? "ok" : i === at ? "now" : "todo") as CheckStatus, text: t.stages[s], still: i === at && s === "queued" }))} />
         <p className="field-hint">{t.leave}</p>
         {b.codemagicUrl && (
           <TextLink href={b.codemagicUrl} newTab standalone>
@@ -290,8 +291,10 @@ function Version({ state, projectId, onIos, locked }: { state: AppStoreState; pr
               hint={t.versionHint}
               error={error}
               value={value}
-              inputMode="decimal"
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={14}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && void save()}

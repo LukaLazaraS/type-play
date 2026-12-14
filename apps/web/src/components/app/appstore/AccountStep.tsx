@@ -85,6 +85,7 @@ export function AccountStep({ account, onChange }: { account: Account; onChange:
             <p className="playwiz__text" id="asc-ready">
               {t.ready}
             </p>
+            {!account.kind && <p className="field-hint">{t.pickKind}</p>}
             <Button aria-describedby="asc-ready" onClick={() => onChange({ ready: true })}>
               {appstore.done.mark}
             </Button>
