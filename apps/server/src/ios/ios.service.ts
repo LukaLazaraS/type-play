@@ -5,7 +5,7 @@
 // is read with the owner's key (apple.ts). IOS_FAKE=1 swaps Apple, Codemagic and the export for fake.ts.
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import type {
   AccountExport,
@@ -39,7 +39,7 @@ import { AppleClient, AppleError, readP8, spkiOfPrivatePem, type AscApi, type As
 import { CodemagicClient, CodemagicError, type BuilderApi, type RemoteBuild } from "./codemagic.js";
 import { aadAsc, aadCert, aadCodemagic, iosMasterKeys, maskSecrets, openJson, sealJson, secretsHash } from "./crypto.js";
 import { FakeApple, FakeCodemagic } from "./fake.js";
-import { iosIcon } from "./icon.js";
+import { iosIcon, iosPlaceholderIcon } from "./icon.js";
 import { iosShots } from "./shots.js";
 import { IosExportError, startIosExport, type IosExportHandle } from "./job.js";
 import {
@@ -889,7 +889,7 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
         checks = (["bundle", "version", "build", "scripts", "packages", "plist", "encryption", "privacy", "icon"] as const).map((c) => ({ id: c, ok: true, text: `fake check ${c}: ok` }));
       } else {
         const asc = await this.prisma.iosCredential.findUnique({ where: { userId_kind: { userId: project.ownerId, kind: "asc" } } });
-        const icon = await this.iconPng(project, app).catch(() => null);
+        const icon = (await this.iconPng(project, app).catch(() => null)) ?? (await iosPlaceholderIcon());
         local.handle = startIosExport({
           projectId: project.id,
           buildId: id,
@@ -910,6 +910,8 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
         } catch (e) {
           if (local.cancelled) return;
           const code = e instanceof IosExportError ? e.code : "toolchain";
+          const failed = (e as { checks?: IosCheckItem[] }).checks;
+          if (failed) row = { ...(await this.set(id, { checks: failed as unknown as Prisma.InputJsonValue })), app };
           return void (await this.fail(row, code, (e as Error).message));
         }
       }
@@ -936,7 +938,7 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
             await sleep(2000 * (i + 1));
           }
         }
-        rmSync(zipPath, { force: true });
+        rmSync(dirname(zipPath), { recursive: true, force: true });
         if (!ok) return void (await this.fail(row, "upload"));
         row = { ...(await this.set(id, { zipKey: key, zipBytes: bytes, zipSha256: sha256 })), app };
         link = r2PresignGet(key, { bucket: config.android.r2Bucket, expiresSec: config.ios.zipLinkSeconds });

@@ -1,0 +1,62 @@
+# TypePlay's iOS builder (public: https://github.com/LukaLazaraS/typeplay-ios-builder). It holds no user data and no
+# secret. TypePlay adds this repository as an app in the game owner's own Codemagic account and starts the workflow
+# below on a release tag (v1, v2, …) with one game's Xcode project, exported by Godot on TypePlay's servers, behind a
+# presigned link that works for 3 hours. The owner's App Store Connect key and certificate key live in the app's secure
+# variable group `typeplay` in their own account (Codemagic encrypts them, never shows them and masks them in logs).
+# Source of truth: type-play/deploy/ios-builder/ (docs/ios-export-design.md section 7); released with
+# `node deploy/ios-builder/release.mjs <tag>`.
+workflows:
+  testflight:
+    name: TypePlay game to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      groups:
+        - typeplay # secure: APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_PRIVATE_KEY, CERTIFICATE_PRIVATE_KEY
+    scripts:
+      - name: Download the game
+        script: |
+          set -euo pipefail
+          test -n "${GAME_ZIP_URL:-}" && test -n "${GAME_ZIP_SHA256:-}" && test -n "${BUNDLE_ID:-}"
+          case "$BUNDLE_ID" in *[!A-Za-z0-9.-]*) echo "bad bundle id"; exit 1;; esac
+          curl -fsS --retry 3 --max-time 600 -o game.zip "$GAME_ZIP_URL"
+          echo "$GAME_ZIP_SHA256  game.zip" | shasum -a 256 -c -
+          mkdir game && ditto -x -k game.zip game && rm game.zip
+          # Only the Godot template's Xcode project: no package managers, no dynamic libraries, no links leaving the tree.
+          test -z "$(find game \( -name Podfile -o -name Package.swift -o -name '*.dylib' -o -name '*.xcworkspace' -not -path '*/game.xcodeproj/*' \) -print -quit)"
+          test -z "$(find game -type l -print -quit)"
+          test -d game/game.xcodeproj
+          du -sh game
+      - name: Compile
+        script: |
+          set -euo pipefail
+          mkdir -p /tmp/xcodebuild_logs
+          cd game
+          # No secret in the environment of the only step that runs anything from the game's project.
+          env -u APP_STORE_CONNECT_PRIVATE_KEY -u CERTIFICATE_PRIVATE_KEY -u APP_STORE_CONNECT_KEY_IDENTIFIER -u APP_STORE_CONNECT_ISSUER_ID \
+            xcodebuild archive -project game.xcodeproj -scheme game -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$CM_BUILD_DIR/game.xcarchive" CODE_SIGNING_ALLOWED=NO > /tmp/xcodebuild_logs/archive.log 2>&1 \
+            || { grep -E "error:|\*\* ARCHIVE FAILED" /tmp/xcodebuild_logs/archive.log | tail -40; exit 1; }
+          tail -3 /tmp/xcodebuild_logs/archive.log
+      - name: Sign
+        script: |
+          set -euo pipefail
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --certificate-key=@env:CERTIFICATE_PRIVATE_KEY --create
+          keychain add-certificates
+          xcode-project use-profiles --project game/game.xcodeproj
+          xcodebuild -exportArchive -archivePath "$CM_BUILD_DIR/game.xcarchive" -exportPath "$CM_BUILD_DIR/build/ios/ipa" \
+            -exportOptionsPlist "$HOME/export_options.plist" > /tmp/xcodebuild_logs/export.log 2>&1 \
+            || { grep -E "error:|\*\* EXPORT FAILED" /tmp/xcodebuild_logs/export.log | tail -40; exit 1; }
+          ls -l "$CM_BUILD_DIR"/build/ios/ipa/*.ipa
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: false
+        submit_to_app_store: false

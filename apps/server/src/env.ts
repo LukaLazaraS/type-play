@@ -192,6 +192,12 @@ export const config = {
     /** Our watchdog after Codemagic started the build (its own max_build_duration is 60). */
     remoteTimeoutMin: num(env.IOS_REMOTE_TIMEOUT_MIN, 90),
     pollSeconds: num(env.IOS_POLL_SECONDS, 30),
+    /** Godot's iOS export template (its engine library is the check's reference, inspect.ts). */
+    templateZip:
+      env.IOS_TEMPLATE_ZIP ||
+      (process.platform === "win32"
+        ? join(env.APPDATA || join(homedir(), "AppData", "Roaming"), "Godot", "export_templates", `${env.GODOT_VERSION || "4.7.2"}.stable`, "ios.zip")
+        : join(homedir(), ".local", "share", "godot", "export_templates", `${env.GODOT_VERSION || "4.7.2"}.stable`, "ios.zip")),
   },
   /**
    * Notifications by Web Push (src/notify/push.service.ts, 2026-10-29): the VAPID key pair every push is signed with (RFC

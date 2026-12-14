@@ -37,6 +37,12 @@ async function make(source: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+/** A game with no picture yet: a plain 1024 RGB square in TypePlay's dark blue (Apple needs an icon to accept a build). */
+export async function iosPlaceholderIcon(): Promise<Buffer> {
+  const sharp = await library();
+  return sharp({ create: { width: IOS_ICON, height: IOS_ICON, channels: 3, background: { r: 24, g: 32, b: 64 } } }).png().toBuffer();
+}
+
 const cache = new Map<string, Buffer>();
 /** The 1024 RGB icon of one source picture, kept by the source's hash. Throws when the bytes aren't a picture. */
 export async function iosIcon(source: Buffer): Promise<Buffer> {
