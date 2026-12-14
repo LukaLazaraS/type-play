@@ -28,7 +28,11 @@ export function KeyStep({ account, now, onAccount }: { account: IosAccountState;
   const [replacing, setReplacing] = useState(false);
   const [forgotten, setForgotten] = useState(false);
   const form = !saved || replacing;
-  return (
+  // Once a key is saved, the how-to folds behind a link below the saved panel (at 320px and 200% text it was ~4 screens
+  // above it); without one, or while replacing it, it leads the step.
+  const folded = !!saved && !replacing;
+  const [howOpen, setHowOpen] = useState(false);
+  const how = (
     <>
       <section className="playwiz__part" aria-labelledby="asc-how">
         <h3 id="asc-how" className="playwiz__h3">
@@ -54,6 +58,11 @@ export function KeyStep({ account, now, onAccount }: { account: IosAccountState;
           ))}
         </ul>
       </section>
+    </>
+  );
+  return (
+    <>
+      {!folded && how}
 
       {saved && !replacing && (
         <SavedSecret
@@ -87,6 +96,18 @@ export function KeyStep({ account, now, onAccount }: { account: IosAccountState;
           }}
           onCancel={saved ? () => setReplacing(false) : undefined}
         />
+      )}
+      {folded && (
+        <>
+          <TextButton look="standalone" aria-expanded={howOpen} aria-controls="asc-how-more" onClick={() => setHowOpen((v) => !v)}>
+            {t.howShow}
+          </TextButton>
+          {howOpen && (
+            <div id="asc-how-more" className="playwiz__fold">
+              {how}
+            </div>
+          )}
+        </>
       )}
       <p className="field-hint">{t.secret}</p>
     </>

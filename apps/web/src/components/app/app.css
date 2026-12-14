@@ -5216,6 +5216,13 @@ body:has(main.play-gone) > .ground-band {
 .playwiz__part {
   margin-top: 6px;
 }
+/* A saved key's or token's how-to, folded below its saved panel (App Store wizard steps 2 and 3): its parts spaced as
+   the step's own. */
+.playwiz__fold {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
 .playwiz__h3 {
   margin: 0;
   font-size: 17px;

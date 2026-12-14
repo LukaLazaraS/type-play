@@ -28,7 +28,10 @@ export function CodemagicStep({ account, now, onAccount }: { account: IosAccount
   const saved = account.codemagic;
   const [replacing, setReplacing] = useState(false);
   const [forgotten, setForgotten] = useState(false);
-  return (
+  // Once a token is saved, the how-to and the minutes fold behind a link below the saved panel (KeyStep's rule).
+  const folded = !!saved && !replacing;
+  const [howOpen, setHowOpen] = useState(false);
+  const how = (
     <>
       <section className="playwiz__part" aria-labelledby="cm-how">
         <h3 id="cm-how" className="playwiz__h3">
@@ -56,6 +59,11 @@ export function CodemagicStep({ account, now, onAccount }: { account: IosAccount
         <h4 className="playwiz__h4">{t.whatTitle}</h4>
         <p className="playwiz__text">{t.what}</p>
       </section>
+    </>
+  );
+  return (
+    <>
+      {!folded && how}
 
       {saved && !replacing && (
         <SavedSecret
@@ -83,6 +91,18 @@ export function CodemagicStep({ account, now, onAccount }: { account: IosAccount
           }}
           onCancel={saved ? () => setReplacing(false) : undefined}
         />
+      )}
+      {folded && (
+        <>
+          <TextButton look="standalone" aria-expanded={howOpen} aria-controls="cm-how-more" onClick={() => setHowOpen((v) => !v)}>
+            {t.howShow}
+          </TextButton>
+          {howOpen && (
+            <div id="cm-how-more" className="playwiz__fold">
+              {how}
+            </div>
+          )}
+        </>
       )}
 
       <Certificate account={account} now={now} onAccount={onAccount} />

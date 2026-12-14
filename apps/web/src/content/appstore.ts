@@ -188,6 +188,7 @@ export const appstore = {
   key: {
     secret: "TypePlay keeps the key encrypted and never shows it again, not even to you: only the end of its Key ID shows here. You can revoke it in App Store Connect any time.",
     howTitle: "Make the key, in about 2 minutes",
+    howShow: "How to make a key",
     how: [
       "Open App Store Connect and sign in as the Account Holder or an Admin.",
       "Open Users and Access, then Integrations. App Store Connect API is already open.",
@@ -236,6 +237,7 @@ export const appstore = {
 
   codemagic: {
     howTitle: "Connect Codemagic, in about 2 minutes",
+    howShow: "How to connect Codemagic, and its minutes",
     how: [
       "Sign up at codemagic.io. It's free.",
       "Stay on your personal account, not a team: Codemagic gives free minutes to personal accounts only.",

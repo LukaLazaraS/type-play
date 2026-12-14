@@ -310,6 +310,13 @@ try {
   check("key: the form is gone, nothing of the key in the page", !(await page.locator("#asc-issuer").count()) && !(await page.content()).includes(P8_LINE) && !(await page.content()).includes(ISSUER));
   await page.getByText("Apple team FAKETEAM01.").waitFor({ timeout: 10_000 });
   await shot(page, "flow-02-key-saved");
+  // Saved: the how-to folds below the saved panel behind "How to make a key", and opens there.
+  const keyHowBtn = page.getByRole("button", { name: "How to make a key" });
+  check("key: once saved, the how-to is folded below the saved panel", !(await page.locator("#asc-how").count()) && (await keyHowBtn.getAttribute("aria-expanded")) === "false" && (await page.locator("#asc-key-saved").boundingBox()).y < (await keyHowBtn.boundingBox()).y);
+  await keyHowBtn.click();
+  check("key: How to make a key opens the how-to and the why", (await page.locator("#asc-how-more #asc-how").isVisible()) && (await page.locator("#asc-how-more #asc-why").isVisible()) && (await keyHowBtn.getAttribute("aria-expanded")) === "true");
+  await shot(page, "flow-02-key-saved-how");
+  await keyHowBtn.click();
   await page.getByRole("button", { name: "Check again" }).click();
   await page.waitForFunction(() => !document.querySelector('button[aria-busy="true"]'), null, { timeout: 30_000 });
   await page.getByRole("button", { name: "Forget it here" }).click();
@@ -336,6 +343,11 @@ try {
   await page.locator("#cm-token-saved").waitFor({ timeout: 30_000 });
   check("codemagic: saved shows only the token's end and the builder", (await page.locator("#cm-token-saved").innerText()) === `Saved. Token ends in ${TOKEN.slice(-4)}.` && (await page.getByText("TypePlay's builder is in your Codemagic account.").isVisible()));
   check("codemagic: the token's field is gone", !(await page.locator("#cm-token-field").count()) && !(await page.content()).includes(TOKEN));
+  const cmHowBtn = page.getByRole("button", { name: "How to connect Codemagic, and its minutes" });
+  check("codemagic: once saved, the how-to is folded below the saved panel", !(await page.locator("#cm-how").count()) && (await page.locator("#cm-token-saved").boundingBox()).y < (await cmHowBtn.boundingBox()).y);
+  await cmHowBtn.click();
+  check("codemagic: the fold opens the how-to and the minutes", (await page.locator("#cm-how-more #cm-how").isVisible()) && (await page.locator("#cm-how-more #cm-minutes").isVisible()));
+  await cmHowBtn.click();
   check("certificate: TypePlay's own, with the team's count", (await page.getByText(/one distribution certificate for your Apple team/).isVisible()) && (await page.getByText(/of Apple's 3 distribution certificates/).isVisible()));
   await page.getByRole("button", { name: "Use a certificate you already have" }).click();
   await pickFile(page, "#cert-own", "dist.pem", PEM);
