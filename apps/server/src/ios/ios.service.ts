@@ -835,11 +835,12 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
     return row;
   }
 
-  private async fail(row: IosBuild, code: IosFailCode, detail?: string) {
+  /** `extra`: what a failed remote build still has (its .ipa when only the upload failed, its minutes). */
+  private async fail(row: IosBuild, code: IosFailCode, detail?: string, extra: Prisma.IosBuildUpdateInput = {}) {
     const masked = detail ? maskSecrets(detail, await this.secretsOf(row.projectId)) : null;
     if (masked) this.appendLog(row.id, masked);
     const tail = masked ? masked.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "").slice(-4096) : (row.logTail ?? null);
-    const done = await this.set(row.id, { status: "failed", failCode: code, failMessage: FAIL[code], logTail: tail, step: null, finishedAt: new Date() });
+    const done = await this.set(row.id, { status: "failed", failCode: code, failMessage: FAIL[code], logTail: tail, step: null, finishedAt: new Date(), ...extra });
     this.log.warn(`ios ${row.id}: failed ${code}`);
     await this.cleanZip(done);
   }
@@ -1047,7 +1048,8 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
         const errs = log.split(/\r?\n/).filter((l) => /error|ERROR|failed|ITMS-|refused|denied/i.test(l)).slice(-40).join("\n");
         tail = `${tail}\n--- ${failedStep.name} ---\n${errs || log.slice(-3000)}`;
       }
-      return this.fail(row, this.failCodeOf(remote, tail), tail || `Codemagic: ${remote.raw}`);
+      const minutes = remote.startedAt && remote.finishedAt ? Math.max(1, Math.ceil((Date.parse(remote.finishedAt) - Date.parse(remote.startedAt)) / 60_000)) : null;
+      return this.fail(row, this.failCodeOf(remote, tail), tail || `Codemagic: ${remote.raw}`, { hasIpa: !!remote.ipa, minutes });
     }
     if (row.remoteStartedAt && Date.now() - row.remoteStartedAt.getTime() > config.ios.remoteTimeoutMin * 60_000) {
       await builder.cancel(row.codemagicBuildId!).catch(() => null);
