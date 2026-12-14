@@ -160,7 +160,9 @@ no user data and no secret, is ours (protected branch, signed tags), and one tag
 - **Secrets**: an app-level variable group `typeplay` in that builder app (`POST /api/v3/apps/{app_id}/variable-groups`),
   its variables written with `secure: true` (`POST /api/v3/variable-groups/{id}/variables`): `APP_STORE_CONNECT_PRIVATE_KEY`
   (the .p8) and `CERTIFICATE_PRIVATE_KEY` (the team's key, section 8). Codemagic stores them encrypted, never returns
-  them ("null for secure variables") and masks them in logs and the UI (M3). Written when the token is saved (if the
+  them ("null for secure variables") and masks them in logs and the UI (M3). The v3 routes live on `https://codemagic.io`
+  (the schema's `servers`), the legacy ones on `https://api.codemagic.io` (`api.codemagic.io/api/v3/…` answers
+  `404 NOT_FOUND`: the first real proof, 2026-12-14). Written when the token is saved (if the
   Apple key is there) and again whenever the key or the certificate key changes; before each build the api compares a
   hash of what it last wrote (kept on the credential row) and rewrites only on a change. The build names the group in
   `environment.groups`. Secrets never go in the build-start variables: those have no secure flag (M3).

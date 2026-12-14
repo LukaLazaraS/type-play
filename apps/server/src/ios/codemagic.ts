@@ -1,7 +1,8 @@
 // The cloud Mac, behind one interface (docs/ios-export-design.md §1, §6; research M1-M7). CodemagicClient talks to a
 // Codemagic account with its API token: the owner's own now (builder "own"), TypePlay's later ("typeplay"). Apps and
 // builds use the routes Black Hole Galaxy's store/ios-build.mjs proved (POST /apps, POST /builds, GET /builds/:id,
-// buildActions[].subactions[].logUrl); the secure variable group uses v3 (/api/v3/apps/:id/variable-groups, M3).
+// buildActions[].subactions[].logUrl) on api.codemagic.io; the secure variable group uses v3 (/api/v3/apps/:id/variable-groups,
+// M3), which lives on codemagic.io (the OpenAPI schema's `servers`; api.codemagic.io/api/v3/… answers 404 NOT_FOUND).
 // Errors carry the HTTP status and a short reason, never the token or a request body. src/ios/fake.ts answers the same
 // interface in IOS_FAKE mode.
 import { config } from "../env.js";
@@ -109,6 +110,7 @@ export class CodemagicClient implements BuilderApi {
   constructor(
     private readonly token: string,
     private readonly base = config.ios.codemagicUrl,
+    private readonly v3 = config.ios.codemagicV3Url,
   ) {}
 
   private async call<T>(method: string, path: string, body?: unknown, okStatuses: number[] = []): Promise<T> {
@@ -164,20 +166,20 @@ export class CodemagicClient implements BuilderApi {
 
   async writeSecrets(appId: string, group: string, values: Record<string, string>): Promise<string> {
     type Group = { id: string; name: string };
-    const listed = await this.call<{ data?: Group[] } | Group[]>("GET", `/api/v3/apps/${appId}/variable-groups`);
+    const listed = await this.call<{ data?: Group[] } | Group[]>("GET", `${this.v3}/api/v3/apps/${appId}/variable-groups`);
     const groups = Array.isArray(listed) ? listed : (listed.data ?? []);
     let g = groups.find((x) => x.name === group);
     if (!g) {
-      const made = await this.call<{ data?: Group } | Group>("POST", `/api/v3/apps/${appId}/variable-groups`, { name: group });
+      const made = await this.call<{ data?: Group } | Group>("POST", `${this.v3}/api/v3/apps/${appId}/variable-groups`, { name: group });
       g = "data" in made && made.data ? made.data : (made as Group);
     }
     // Replace: delete what is there, then write all values secure in one call.
     type Variable = { id: string; name: string };
-    const vars = await this.call<{ data?: Variable[] } | Variable[]>("GET", `/api/v3/variable-groups/${g.id}/variables`).catch(() => [] as Variable[]);
+    const vars = await this.call<{ data?: Variable[] } | Variable[]>("GET", `${this.v3}/api/v3/variable-groups/${g.id}/variables`).catch(() => [] as Variable[]);
     for (const v of Array.isArray(vars) ? vars : (vars.data ?? [])) {
-      if (v.name in values) await this.call("DELETE", `/api/v3/variable-groups/${g.id}/variables/${v.id}`, undefined, [404]);
+      if (v.name in values) await this.call("DELETE", `${this.v3}/api/v3/variable-groups/${g.id}/variables/${v.id}`, undefined, [404]);
     }
-    await this.call("POST", `/api/v3/variable-groups/${g.id}/variables`, { secure: true, variables: Object.entries(values).map(([name, value]) => ({ name, value })) });
+    await this.call("POST", `${this.v3}/api/v3/variable-groups/${g.id}/variables`, { secure: true, variables: Object.entries(values).map(([name, value]) => ({ name, value })) });
     return g.id;
   }
 

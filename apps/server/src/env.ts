@@ -183,6 +183,8 @@ export const config = {
     certMax: num(env.IOS_CERT_MAX, 3),
     /** Overrides for the mock servers of the tests; refused in production. */
     codemagicUrl: (env.CODEMAGIC_API_URL || "https://api.codemagic.io").replace(/\/+$/, ""),
+    /** Codemagic's v3 routes (/api/v3/…) live on codemagic.io, not api.codemagic.io (its OpenAPI `servers`); a mock serves both. */
+    codemagicV3Url: (env.CODEMAGIC_API_URL || "https://codemagic.io").replace(/\/+$/, ""),
     ascUrl: (env.ASC_API_URL || "https://api.appstoreconnect.apple.com").replace(/\/+$/, ""),
     /** Seconds each status lasts in IOS_FAKE mode (the e2e and the site's walk-through). */
     fakeStepSeconds: Math.max(0.2, num(env.IOS_FAKE_STEP_SECONDS, 2)),
