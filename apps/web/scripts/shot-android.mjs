@@ -385,11 +385,14 @@ export async function androidPart({ browser, base, apiBase, email, check, shot, 
 
     // "Use the game's picture": the tile goes back to the start screen, and a later visit asks the API for no icon at all.
     await page.locator(".droid__app").getByRole("button", { name: "Change" }).click();
-    await page.getByRole("button", { name: /^Use the game's (icon|picture)$/ }).click();
+    const back = page.getByRole("button", { name: /^Use the game's (icon|picture)$/ });
+    // A game with its own icon (the Share menu's Icon part) offers "Use the game's icon", and the card then names it.
+    const gameIcon = (await back.innerText()).includes("icon");
+    await back.click();
     await page.locator('.droid__app .icontile img[src*="/builds/"]').waitFor({ timeout: 5_000 });
     await page.getByRole("button", { name: "Save" }).click();
     await page.locator('.droid__app .droid__who .icontile img[src*="/builds/"]').waitFor({ timeout: 10_000 });
-    check("back to the game's picture: the tile shows the start screen, the card says so", /The game's start screen/.test(await page.locator(".droid__app").innerText()));
+    check("back to the game's picture: the tile shows the start screen (or the game's own icon), the card says so", (gameIcon ? /The game's icon/ : /The game's start screen/).test(await page.locator(".droid__app").innerText()));
     iconRequests.length = 0;
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.locator('.droid__app .droid__who .icontile img[src*="/builds/"]').waitFor({ timeout: 15_000 });
