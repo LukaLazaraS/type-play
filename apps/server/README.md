@@ -61,6 +61,9 @@ it starts inherit that.
   folder): section "Android export" below
 - The Google Play publish wizard: `PLAY_PRIVACY_PAGES` (`1`: the hosted privacy pages), `PLAY_PICTURES_TIMEOUT_MIN` (6),
   `SITE_URL` (the privacy page's address): section "The Google Play publish wizard" below
+- iOS export and the App Store wizard: `IOS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off), `IOS_KEY_MASTER`
+  (64 hex; `IOS_KEY_MASTER_PREV` while rotating), `IOS_BUILDER_REPO` / `IOS_BUILDER_REF`, `IOS_CERT_MAX` (3), and for
+  dev/tests only `IOS_FAKE=1`, `IOS_FAKE_STEP_SECONDS`, `CODEMAGIC_API_URL`, `ASC_API_URL`: section "iOS export" below
 - Notifications: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (the pair every push is signed with; both or neither),
   `VAPID_SUBJECT` (mailto:hello@typeplay.app), `PUSH_ALLOW_LOCAL=1` (tests only): section "Notifications" below
 - The Anthropic spend stop: `HQ_ALERT_URL` (live: the hq-heartbeat container's internal path, set in `deploy/api/compose.yaml`;
@@ -70,7 +73,7 @@ The game agent gets none of the `.env` keys (it runs shell commands) and never o
 PC it runs on the Claude Code login (Luka's Max); with `AGENT_AUTH=api` it gets the key proxy's
 address and a token for that run only.
 
-`GET /health` (no sign-in): `{ ok, runner, runs, agent, billing, android, inviteOnly, push }`, 503 when the runner doesn't answer.
+`GET /health` (no sign-in): `{ ok, runner, runs, agent, billing, android, ios, inviteOnly, push }`, 503 when the runner doesn't answer.
 `npm run r2:check -w @typeplay/server` puts a throwaway build on R2, reads it back from
 https://typeplay.dev and deletes it (passed 2026-10-17).
 
@@ -1676,6 +1679,58 @@ screenshots at 1920×1080 RGB, the feature graphic 1024×500 JPEG, the icon 512�
 picked shots, the texts and README, no key); no credit moved. Found there and fixed (7fca854): the feature graphic now
 carries the icon only when it is the owner's own PNG (a start-screen crop put a shrunken title panel on the banner).
 The live server stores in the folder; the R2 store is tested against a fake bucket only.
+
+## iOS export (2026-12-14)
+
+HQ job `typeplay-ios-export-20261212`. The design is `docs/ios-export-design.md`, the research
+`docs/research/ios-export-2026.md`, the contract the block "Added 2026-12-14" in `packages/shared/src/index.ts`. Owner
+only (another account: 404 on every route), the flag off: 503 `ios_off`; Free reads its state, every write is 403
+`plan_no_export`. No AI, no credits. Code: `src/ios/`.
+
+**The route, no Mac of ours:** the owner's own App Store Connect **Team key (Admin role)** and own **Codemagic token**,
+sealed at rest (AES-256-GCM under `IOS_KEY_MASTER`, AAD per user and kind, `crypto.ts`) and never in an answer, a log
+or `/me/export` (only their last 4). Saving the token adds TypePlay's public builder repo (`IOS_BUILDER_REPO`, default
+`https://github.com/LukaLazaraS/typeplay-ios-builder`) as an app in the owner's Codemagic account; the four secrets
+(issuer id, key id, the .p8, the certificate's private key) go into that app's secure variable group `typeplay`, never
+into a build's start request. A build: **exporting** (Godot writes the Xcode project, `job.ts`; then the Xcode project
+check) → **uploading** (a zip to R2 `typeplay-exports/ios/<projectId>/<buildId>.zip`, a 3-hour presigned link) →
+**building** / **signing** / **publishing** on the owner's Codemagic Mac (workflow `testflight` of the builder repo at
+the tag `IOS_BUILDER_REF`, polled every 30 s, stopped after 90 min) → **done**, then TestFlight `processing` → `ready` or
+`invalid` (read with the owner's key). One certificate per Apple team: the owner's own private key when they gave one
+(`PUT /me/ios/certificate`, checked against the team's certificates), else one we make (RSA 2048, sealed); a build is
+refused with 409 `ios_cert_limit` when the team has `IOS_CERT_MAX` (3) and none matches. The build number is
+`max(ours, Apple's highest) + 1`, atomically. Limits: 6 builds a game a day, 20 an account, one a game per 10 minutes, 20
+key or token saves an hour.
+
+**Fake mode (`IOS_FAKE=1`, refused in production)**: no Godot, Apple, Codemagic or R2; a build walks every status,
+`IOS_FAKE_STEP_SECONDS` (default 2) each, and TestFlight turns ready on the next poll. The `.p8` must still be a real EC
+P-256 key (any: `crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" })`). Every error has a trigger:
+
+| Where | Trigger | Answer |
+|---|---|---|
+| `PUT /me/ios/asc-key` | Key ID ending `FAIL` | 400 "Apple refused the key" |
+| | Key ID `AGREEMENT1` | 409 `ios_agreement` |
+| | Key ID `DEVELOPER1` | 400: the key can't make certificates (needs Admin) |
+| | Key ID `CERTLIMIT1` | saved; the team has 3 certificates, none ours: a build answers 409 `ios_cert_limit` |
+| `PUT /me/ios/certificate` | Key ID `NOMATCH001` or `CERTLIMIT1` | 400: none of the team's certificates has this key |
+| `PUT /me/ios/codemagic` | a token starting `fail` | 400 "Codemagic refused the token" |
+| | a token starting `nominutes` | saved; every build fails with `failCode: "minutes"` |
+| bundle id | contains `.taken` | register: 409 `name_taken` |
+| | contains `.norecord` | app-record and a build: 409 `ios_app_record` |
+| | contains `.apple7` | Apple's highest build is 7, so the next is 8 |
+| | contains `.invalid` | the build ends done, then TestFlight `invalid` |
+| app name | `#fail-<code>` | the next build fails with that `failCode` at its stage: `toolchain`, `game`, `check` (exporting), `upload` (uploading), `credentials`, `codemagic`, `timeout`, `agreement` (building), `signing`, `cert_limit` (signing), `publish`, `app_record` (publishing) |
+| restart | a build in exporting or uploading | failed `interrupted` |
+
+The fake `.ipa` link is `https://example.invalid/typeplay-fake/<id>.ipa`; the log route answers the build's log (the
+fake's own lines). `npm run test:ios:e2e -w @typeplay/server` runs all of it (after `npm run build`).
+
+**The App Store wizard** (`GET/PATCH /projects/:id/appstore`): the saved progress (strict PATCH, 400 `bad_request` naming
+the field), the drafts by code (`logic.ts`: name, subtitle, promo, description, keywords ≤ 100 bytes, category by genre,
+copyright, review notes, privacy text, the age-rating answers by genre), the 7 steps and the checks; pictures
+(`POST …/appstore/pictures`, 202): the Play wizard's store job with `--device iphone` (`store-shots.mjs`: 1206×2622 or
+2622×1206, App Store Connect's required iPhone class), the icon 1024×1024 without alpha (`icon.ts`) from the same
+source as Android's; `listing.zip` holds the texts, the icon, the shots and a README in App Store Connect's order.
 
 ## Admin panel (2026-12-11)
 

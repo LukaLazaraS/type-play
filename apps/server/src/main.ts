@@ -8,6 +8,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Express } from "express";
 import { AndroidService } from "./android/android.service.js";
+import { IosService } from "./ios/ios.service.js";
 import { AppModule } from "./app.module.js";
 import { MAX_IMAGE_BYTES } from "./attachments/limits.js";
 import { InboxService } from "./billing/inbox.service.js";
@@ -57,6 +58,7 @@ const registry = app.get(RunRegistry);
 const paddle = app.get(PaddleService);
 const inbox = app.get(InboxService);
 const android = app.get(AndroidService);
+const ios = app.get(IosService);
 const push = app.get(PushService);
 (app.getHttpAdapter().getInstance() as Express).get("/health", async (_req, res) => {
   const runner = config.runnerSocket ? await runnerHealthy() : true;
@@ -71,6 +73,8 @@ const push = app.get(PushService);
     agent: config.agentFake ? "fake" : config.agentAuth,
     billing,
     android: { enabled: android.enabled, running: android.runningCount },
+    // `ios.exporting`: Xcode exports going on this server; `remote`: builds on the owners' Codemagic Macs.
+    ios: await ios.health().catch(() => ({ error: "ios stats failed" })),
     inviteOnly: config.betaInviteOnly,
     push: push.on,
   });

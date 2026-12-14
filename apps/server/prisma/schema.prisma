@@ -218,6 +218,9 @@ model User {
   refunds               Refund[]
   feedback              Feedback[]
   pushSubscriptions     PushSubscription[]
+  /// iOS export (2026-12-14): the account's App Store Connect key and Codemagic token, and one certificate key per Apple team.
+  iosCredentials        IosCredential[]
+  iosCertKeys           IosCertKey[]
   attachments           Attachment[]
   /// Pair developing (2026-11-04): the games this account builds with their owners, and the messages it sent there.
   memberships           ProjectMember[]
@@ -315,6 +318,9 @@ model Project {
   android        AndroidApp?
   /// The Google Play publish wizard's saved progress and store pictures (2026-11-22).
   playListing    PlayListing?
+  /// iOS export and the App Store wizard (2026-12-14).
+  ios            IosApp?
+  appStoreListing AppStoreListing?
   plays          PlayCount[]
   reports        GameReport[]
   feedback       Feedback[]
@@ -1014,4 +1020,159 @@ model ClosedAccount {
   closedAt  DateTime @default(now())
 
   @@index([emailHash])
+}
+
+// ---- iOS export to TestFlight and the App Store wizard (2026-12-14; docs/ios-export-design.md §10) ----------------
+
+enum IosCredentialKind {
+  asc
+  codemagic
+}
+
+enum IosBuildStatus {
+  queued
+  exporting
+  uploading
+  building
+  signing
+  publishing
+  done
+  failed
+  cancelled
+}
+
+/// A user's App Store Connect API key or Codemagic token, encrypted under IOS_KEY_MASTER (src/ios/crypto.ts; AAD
+/// "ios:<kind>:<userId>"). Only endsIn and the last check ever leave the API.
+model IosCredential {
+  userId         String
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           IosCredentialKind
+  /// keyId(1) | nonce(12) | tag(16) | AES-256-GCM(JSON): asc { issuerId, keyId, p8 }, codemagic { token }.
+  blob           Bytes
+  keyId          Int               @default(1)
+  /// The key id's or token's last 4 characters.
+  endsIn         String
+  /// asc: the Apple team, learned through the API.
+  teamId         String?
+  /// asc: the key may make certificates and profiles (null: not known).
+  canProvision   Boolean?
+  /// asc: the team's distribution certificates at the last check.
+  teamCertCount  Int?
+  /// codemagic: TypePlay's builder app in that account, and a hash of what was last written to its secure group.
+  codemagicAppId String?
+  groupId        String?
+  secretsHash    String?
+  checkOk        Boolean?
+  checkText      String?
+  checkedAt      DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@id([userId, kind])
+}
+
+/// The private key the builds of one Apple team sign with (ours: made here; own: the owner's existing certificate's),
+/// encrypted under IOS_KEY_MASTER (AAD "ios:cert:<userId>:<teamId>"). One certificate per team, reused by every build.
+model IosCertKey {
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId    String
+  blob      Bytes
+  keyId     Int       @default(1)
+  /// ours | own.
+  source    String    @default("ours")
+  /// Apple's id of the certificate that matches the key, and its end, once seen.
+  certId    String?
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@id([userId, teamId])
+}
+
+/// A game's iOS identity (set up once per game).
+model IosApp {
+  projectId          String     @id
+  project            Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Letters, digits, hyphens and dots; unique across TypePlay; permanent once a build is in App Store Connect.
+  bundleId           String     @unique
+  /// The name under the icon on the phone (≤ 30).
+  appName            String
+  /// What players see as the version, e.g. "1.0"; only goes up.
+  version            String     @default("1.0")
+  /// The last build number given out; the next is above this and above Apple's highest.
+  buildNumber        Int        @default(0)
+  teamId             String?
+  bundleRegisteredAt DateTime?
+  /// The App Store Connect app record (its numeric id and name), once found by bundle id.
+  ascAppId           String?
+  ascAppName         String?
+  bundleLockedAt     DateTime?
+  createdAt          DateTime   @default(now())
+  builds             IosBuild[]
+}
+
+/// One iOS build: a version's commit exported by Godot, checked, zipped to R2, built, signed and uploaded by Codemagic.
+model IosBuild {
+  /// "<projectId>-i<buildNumber>".
+  id               String         @id
+  projectId        String
+  app              IosApp         @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  versionN         Int
+  commit           String
+  version          String
+  buildNumber      Int
+  status           IosBuildStatus @default(queued)
+  /// What happens now, a few plain words.
+  step             String?
+  failCode         String?
+  failMessage      String?
+  /// The last 4 KB of the output, secrets masked.
+  logTail          String?
+  /// own | typeplay.
+  builder          String         @default("own")
+  builderRef       String
+  codemagicAppId   String?
+  codemagicBuildId String?
+  /// The project zip in R2 ("ios/<projectId>/<id>.zip"), deleted when the build ends.
+  zipKey           String?
+  zipBytes         Int?
+  zipSha256        String?
+  /// [{ id, ok, text }]: the Xcode project check, then the upload.
+  checks           Json?
+  hasIpa           Boolean        @default(false)
+  /// processing | ready | invalid, after done.
+  testflight       String?
+  ascBuildId       String?
+  minutes          Int?
+  godotVersion     String
+  queuedAt         DateTime       @default(now())
+  startedAt        DateTime?
+  remoteStartedAt  DateTime?
+  finishedAt       DateTime?
+
+  @@index([projectId, queuedAt])
+  @@index([status])
+}
+
+/// The App Store wizard (2026-12-14): one row per game, made at the owner's first change. AppStoreProgress as JSON
+/// (checked by src/ios/logic.ts) and the iPhone screenshots set (the store job, like PlayListing's).
+model AppStoreListing {
+  projectId      String        @id
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  progress       Json
+  privacyAt      DateTime?
+  setStatus      PlaySetStatus @default(none)
+  makingId       String?
+  makingAt       DateTime?
+  setId          String?
+  setVersionN    Int?
+  setCommit      String?
+  setOrientation Orientation?
+  setFiles       Json?
+  setMadeAt      DateTime?
+  setFailMessage String?
+  setStarts      DateTime[]    @default([])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }

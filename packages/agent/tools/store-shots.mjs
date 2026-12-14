@@ -40,6 +40,8 @@ import { openPage, serve, sleep } from './web.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const FONT_FILE = join(HERE, 'fonts', 'LilitaOne-Regular.ttf');
 export const SIZES = { portrait: { width: 1080, height: 1920 }, landscape: { width: 1920, height: 1080 } };
+/** --device iphone: App Store Connect's required class, the iPhone 6.9" display (1206×2622 or its landscape). */
+export const IPHONE = { portrait: { width: 1206, height: 2622 }, landscape: { width: 2622, height: 1206 } };
 export const FEATURE = { width: 1024, height: 500 };
 export const MAX_SHOT_BYTES = 8 * 1024 * 1024; // Play: "up to 8 MB each"
 export const MAX_ICON_BYTES = 1024 * 1024;
@@ -54,26 +56,27 @@ const TOTAL_TIMEOUT_MS = 170_000;
 
 /** The CLI's options, or an Error with one plain sentence. Paths come back absolute. */
 export function parseArgs(argv) {
-  const known = new Set(['web', 'out', 'orientation', 'name', 'icon', 'genre']);
+  const known = new Set(['web', 'out', 'orientation', 'name', 'icon', 'genre', 'device']);
   const o = {};
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i];
-    if (!flag.startsWith('--')) throw new StoreError(`Unexpected argument "${flag}": options are --web, --out, --orientation, --name, --icon and --genre.`);
+    if (!flag.startsWith('--')) throw new StoreError(`Unexpected argument "${flag}": options are --web, --out, --orientation, --name, --icon, --genre and --device.`);
     const key = flag.slice(2);
-    if (!known.has(key)) throw new StoreError(`Unknown option ${flag}: options are --web, --out, --orientation, --name, --icon and --genre.`);
+    if (!known.has(key)) throw new StoreError(`Unknown option ${flag}: options are --web, --out, --orientation, --name, --icon, --genre and --device.`);
     if (argv[i + 1] === undefined) throw new StoreError(`${flag} needs a value.`);
     o[key] = argv[i + 1];
   }
   if (!o.web) throw new StoreError("--web is required: the folder with the game's web export (index.html).");
   if (!o.out) throw new StoreError('--out is required: the folder the pictures go into.');
   if (o.orientation !== 'portrait' && o.orientation !== 'landscape') throw new StoreError('--orientation must be portrait or landscape.');
+  if (o.device !== undefined && o.device !== 'android' && o.device !== 'iphone') throw new StoreError('--device must be android or iphone.');
   const name = String(o.name ?? '').trim().replace(/\s+/g, ' ');
   if (!name) throw new StoreError('--name is required: the app name the feature graphic shows.');
   const length = [...name].length;
   if (length > NAME_MAX) throw new StoreError(`The app name is ${length} characters long, and Google Play allows at most ${NAME_MAX}.`);
   return {
     web: resolve(o.web), out: resolve(o.out), orientation: o.orientation, name,
-    icon: o.icon ? resolve(o.icon) : null, genre: o.genre ?? null, kind: genreKind(o.genre),
+    icon: o.icon ? resolve(o.icon) : null, genre: o.genre ?? null, kind: genreKind(o.genre), device: o.device ?? 'android',
   };
 }
 
@@ -766,7 +769,7 @@ window.__composeReady = true;
 export const LAYOUT = { maxWidth: 800, maxHeight: 250, maxSize: 112, lineHeight: 1.04, icon: 176, gap: 34, dy: -6, glowSquash: 0.62 };
 
 async function run(opts, t0) {
-  const size = SIZES[opts.orientation];
+  const size = (opts.device === 'iphone' ? IPHONE : SIZES)[opts.orientation];
   if (!existsSync(join(opts.web, 'index.html'))) throw new StoreError("The game's web export has no index.html, so there is nothing to take pictures of.");
   if (!existsSync(FONT_FILE)) throw new StoreError('The feature graphic font (tools/fonts/LilitaOne-Regular.ttf) is missing.');
   if (opts.icon) {

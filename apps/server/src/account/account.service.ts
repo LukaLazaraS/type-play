@@ -4,6 +4,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import type { AccountExport, PlanId } from "@typeplay/shared";
 import { PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
+import { IosService } from "../ios/ios.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import { AuthService } from "../auth/auth.service.js";
 import { BillingService } from "../billing/billing.service.js";
@@ -31,6 +32,7 @@ export class AccountService {
     private readonly views: ProjectViews,
     private readonly billing: BillingService,
     private readonly android: AndroidService,
+    private readonly ios: IosService,
     private readonly push: PushService,
     private readonly attachments: AttachmentsService,
     private readonly members: MembersService,
@@ -42,7 +44,8 @@ export class AccountService {
     const games: AccountExport["games"] = [];
     for (const { id } of ids) {
       const android = await this.android.exportFor(id);
-      games.push({ ...(await this.views.full(id, user.id)), ...(android ? { android } : {}) });
+      const ios = await this.ios.exportFor(id);
+      games.push({ ...(await this.views.full(id, user.id)), ...(android ? { android } : {}), ...(ios ? { ios } : {}) });
     }
     // The games others own that this account builds with them (pair developing): its own part of each.
     const memberships = await this.prisma.projectMember.findMany({
@@ -68,6 +71,7 @@ export class AccountService {
       messages: m.project.messages.map((x) => ({ at: x.createdAt.toISOString(), text: x.text })),
     }));
     const feedback = await this.prisma.feedback.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+    const ios = await this.ios.accountExport(user.id);
     return {
       exportedAt: new Date().toISOString(),
       account: {
@@ -80,6 +84,7 @@ export class AccountService {
       },
       credits: { available: (await this.credits.balance(user)).available, entries: await this.credits.all(user) },
       games,
+      ...(ios ? { ios } : {}),
       payments: await this.billing.exportPayments(user.id),
       billing: user.paddleSubscriptionId
         ? { subscriptionStatus: user.subscriptionStatus, periodEndsAt: user.periodEndsAt?.toISOString() ?? null, cancelsAt: user.cancelsAt?.toISOString() ?? null, paymentMethod: user.paymentMethod }
@@ -126,6 +131,8 @@ export class AccountService {
     try {
       const ids = await this.prisma.project.findMany({ where: { ownerId: user.id }, select: { id: true } });
       for (const { id } of ids) await this.projects.removeGame(id);
+      // TypePlay's builder app leaves the owner's Codemagic account while the token still works (the rows cascade).
+      await this.ios.forgetUser(user.id);
       // The games others own that it builds with them (pair developing): a build it asked for that is still going or
       // waiting stops (their owners would pay for it), before the membership goes with the user row.
       const memberships = await this.prisma.projectMember.findMany({ where: { userId: user.id }, select: { projectId: true } });

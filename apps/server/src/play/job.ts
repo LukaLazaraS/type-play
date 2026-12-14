@@ -23,6 +23,8 @@ export interface StoreJob {
   /** The app's name (≤ 30), for the feature graphic. */
   name: string;
   genre: Genre | null;
+  /** iphone: App Store sizes (1206×2622, the iOS wizard); Google Play's otherwise. */
+  device?: "android" | "iphone";
   /** The 512 store icon (PNG, ≤ 1 MB), for the feature graphic; null when the game has no picture yet. */
   icon: Buffer | null;
   logFile: string;
@@ -39,9 +41,9 @@ export const STORE_SHOTS = join(ROOT, "packages/agent/tools/store-shots.mjs");
 const PICTURE = /^(shot-[1-8]\.png|feature\.(jpg|png))$/;
 
 /** The flags the runner (or the local steps) take; each is checked again by the runner (`storeArgs`). */
-export function storeArgsOf(j: Pick<StoreJob, "commit" | "orientation" | "name" | "setId" | "genre">): string[] {
+export function storeArgsOf(j: Pick<StoreJob, "commit" | "orientation" | "name" | "setId" | "genre" | "device">): string[] {
   const name = [...j.name.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/^[\s-]+/, "").trim()].slice(0, 30).join("").trim() || "Game";
-  return ["--commit", j.commit, "--orientation", j.orientation, "--name", name, "--build-id", j.setId, ...(j.genre ? ["--genre", j.genre] : [])];
+  return ["--commit", j.commit, "--orientation", j.orientation, "--name", name, "--build-id", j.setId, ...(j.genre ? ["--genre", j.genre] : []), ...(j.device === "iphone" ? ["--device", "iphone"] : [])];
 }
 
 type Step = { cmd: string; args: string[]; cwd: string; pipeTo?: { cmd: string; args: string[]; cwd: string } } | { run: () => void };
@@ -75,7 +77,7 @@ function startLocal(j: StoreJob, onLine: (l: string) => void, onStderr: (t: stri
     godot("--export-release", "Web", join(game, "export", "web", "index.html")),
     {
       cmd: process.execPath,
-      args: [STORE_SHOTS, "--web", join(game, "export", "web"), "--out", out, "--orientation", j.orientation, "--name", flag("--name"), ...(icon ? ["--icon", icon] : []), ...(j.genre ? ["--genre", j.genre] : [])],
+      args: [STORE_SHOTS, "--web", join(game, "export", "web"), "--out", out, "--orientation", j.orientation, "--name", flag("--name"), ...(icon ? ["--icon", icon] : []), ...(j.genre ? ["--genre", j.genre] : []), ...(j.device === "iphone" ? ["--device", "iphone"] : [])],
       cwd: scratch,
     },
   ];

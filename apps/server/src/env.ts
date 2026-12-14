@@ -166,6 +166,34 @@ export const config = {
     templates: resolve(env.GODOT_TEMPLATES || join(process.env.APPDATA || ROOT, "Godot", "export_templates")),
   },
   /**
+   * iOS export to TestFlight (docs/ios-export-design.md; apps/server/README.md "iOS export"). IOS_EXPORT=1 for everyone on
+   * a paid plan, IOS_EXPORT=admins for ADMIN_EMAILS only (a live trial), unset = off (503 ios_off). Needs IOS_KEY_MASTER
+   * (64 hex). IOS_FAKE=1 (dev and tests only): no Godot, Apple or Codemagic: recorded answers and a build that walks every
+   * status in seconds (src/ios/fake.ts lists the triggers).
+   */
+  ios: {
+    mode: (env.IOS_EXPORT === "1" ? "all" : env.IOS_EXPORT === "admins" ? "admins" : "off") as "all" | "admins" | "off",
+    fake: env.IOS_FAKE === "1",
+    masterKey: env.IOS_KEY_MASTER || "",
+    masterKeyPrev: env.IOS_KEY_MASTER_PREV || "",
+    /** The public builder repo every user's Codemagic account builds (only a codemagic.yaml), and the tag builds use. */
+    builderRepo: env.IOS_BUILDER_REPO || "https://github.com/LukaLazaraS/typeplay-ios-builder",
+    builderRef: env.IOS_BUILDER_REF || "v1",
+    /** Apple's limit of Apple Distribution certificates per team (Codemagic's figure; Apple's page prints none). */
+    certMax: num(env.IOS_CERT_MAX, 3),
+    /** Overrides for the mock servers of the tests; refused in production. */
+    codemagicUrl: (env.CODEMAGIC_API_URL || "https://api.codemagic.io").replace(/\/+$/, ""),
+    ascUrl: (env.ASC_API_URL || "https://api.appstoreconnect.apple.com").replace(/\/+$/, ""),
+    /** Seconds each status lasts in IOS_FAKE mode (the e2e and the site's walk-through). */
+    fakeStepSeconds: Math.max(0.2, num(env.IOS_FAKE_STEP_SECONDS, 2)),
+    /** How long the presigned link to a build's Xcode project zip lives (a free Codemagic account may queue a while). */
+    zipLinkSeconds: num(env.IOS_ZIP_LINK_SECONDS, 3 * 3600),
+    exportTimeoutMin: num(env.IOS_EXPORT_TIMEOUT_MIN, 5),
+    /** Our watchdog after Codemagic started the build (its own max_build_duration is 60). */
+    remoteTimeoutMin: num(env.IOS_REMOTE_TIMEOUT_MIN, 90),
+    pollSeconds: num(env.IOS_POLL_SECONDS, 30),
+  },
+  /**
    * Notifications by Web Push (src/notify/push.service.ts, 2026-10-29): the VAPID key pair every push is signed with (RFC
    * 8292). The public key is also the site's NEXT_PUBLIC_VAPID_PUBLIC_KEY, which browsers subscribe with; the private key
    * is only in the API's git-ignored env files (this PC: .env.local for dev, .env.autotest.local for the tests; live: the
@@ -250,6 +278,7 @@ export function assertSafeConfig() {
   }
   assertPaddleConfig();
   assertAndroidConfig();
+  assertIosConfig();
   assertPushConfig();
   if (!config.production) return;
 
@@ -267,6 +296,24 @@ export function assertSafeConfig() {
     throw new Error("NODE_ENV=production needs RUNNER_SOCKET: game agent runs happen only in the runner container.");
   }
   if (config.gamesPublish !== "r2") throw new Error("NODE_ENV=production needs GAMES_PUBLISH=r2.");
+}
+
+/**
+ * The iOS guards: IOS_EXPORT on needs a 64-hex IOS_KEY_MASTER (and _PREV, when set, the same shape and different);
+ * production refuses IOS_FAKE and the mock-server overrides (a user's Apple key must only ever go to Apple).
+ */
+export function assertIosConfig() {
+  const i = config.ios;
+  if (i.mode === "off") return;
+  const hex64 = (k: string) => /^[0-9a-f]{64}$/i.test(k);
+  if (!hex64(i.masterKey)) throw new Error("IOS_EXPORT needs IOS_KEY_MASTER (64 hex chars): `node deploy/deploy.mjs ios-key` makes one.");
+  if (i.masterKeyPrev && !hex64(i.masterKeyPrev)) throw new Error("IOS_KEY_MASTER_PREV must be 64 hex chars (or unset).");
+  if (i.masterKeyPrev && i.masterKeyPrev.toLowerCase() === i.masterKey.toLowerCase()) throw new Error("IOS_KEY_MASTER_PREV is the same as IOS_KEY_MASTER: refusing to start.");
+  if (!config.production) return;
+  if (i.fake) throw new Error("IOS_FAKE=1 is not allowed with NODE_ENV=production: refusing to start.");
+  if (i.codemagicUrl !== "https://api.codemagic.io" || i.ascUrl !== "https://api.appstoreconnect.apple.com") {
+    throw new Error("CODEMAGIC_API_URL / ASC_API_URL are for the tests' mock servers: not allowed with NODE_ENV=production.");
+  }
 }
 
 /**

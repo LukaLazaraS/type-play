@@ -8,6 +8,8 @@ import { AdminGuard } from "./admin/admin.guard.js";
 import { AdminService } from "./admin/admin.service.js";
 import { AndroidController } from "./android/android.controller.js";
 import { AndroidService } from "./android/android.service.js";
+import { IosController } from "./ios/ios.controller.js";
+import { IosService } from "./ios/ios.service.js";
 import { AssetsController } from "./assets/assets.controller.js";
 import { AssetsService } from "./assets/assets.service.js";
 import { AttachmentsController } from "./attachments/attachments.controller.js";
@@ -64,6 +66,7 @@ import { RunsService } from "./runs/runs.service.js";
     BillingController,
     AndroidController,
     PlayController,
+    IosController,
     FeedbackController,
     BetaCodeController,
     WaitlistController,
@@ -102,6 +105,7 @@ import { RunsService } from "./runs/runs.service.js";
     BuildQueue,
     AndroidService,
     PlayService,
+    IosService,
     ProjectsService,
     TuningService,
     MembersService,

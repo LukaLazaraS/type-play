@@ -9,6 +9,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import type { Effort, Genre, ModelChoice, PlanId, Platform, Project as ProjectView, ProjectSummary } from "@typeplay/shared";
 import { AccessService, ownerOnly, payerOf, PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
+import { IosService } from "../ios/ios.service.js";
 import { PlayService } from "../play/play.service.js";
 import { removeGameAssets } from "../assets/store.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
@@ -112,6 +113,7 @@ export class ProjectsService {
     private readonly views: ProjectViews,
     private readonly credits: CreditsService,
     private readonly android: AndroidService,
+    private readonly ios: IosService,
     private readonly play: PlayService,
     private readonly attachments: AttachmentsService,
     private readonly access: AccessService,
@@ -451,6 +453,7 @@ export class ProjectsService {
     await this.runs.cancel(id); // waits until the folder is back at its last version
     await this.android.cancelAll(id); // an Android build going or queued: stopped (it holds the project while it runs)
     await this.play.cancel(id); // a store pictures job going: stopped (it holds the project too)
+    await this.ios.removeProject(id); // an iOS build: stopped here and on Codemagic, its zip and App Store pictures gone
     const release = this.registry.reserve(id, "delete");
     try {
       const versions = await this.prisma.version.findMany({ where: { projectId: id }, select: { buildId: true } });
@@ -471,10 +474,11 @@ export class ProjectsService {
       }
       await unpublishOwnerIcon(project?.ownerIcon).catch((e) => this.log.error(`unpublish icon ${id}: ${e}`));
       const logs = join(config.dataDir, "logs");
-      // The run logs (<id>-…), the Android build logs (android-<id>-a<n>.log) and the pictures jobs' (play-<id>-<setId>.log).
+      // The run logs (<id>-…), the Android build logs (android-<id>-a<n>.log), the pictures jobs' (play-<id>-<setId>.log,
+      // appstore-<id>-<setId>.log) and the iOS builds' (ios-<id>-i<n>.log).
       if (existsSync(logs)) {
         for (const f of readdirSync(logs)) {
-          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`) || f.startsWith(`play-${id}-`)) rmSync(join(logs, f), { force: true });
+          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`) || f.startsWith(`play-${id}-`) || f.startsWith(`appstore-${id}-`) || f.startsWith(`ios-${id}-i`)) rmSync(join(logs, f), { force: true });
         }
       }
     } finally {

@@ -422,7 +422,7 @@ function plan(job, dir, uid, home) {
     // Committed files only, as for Android; then the export folder Godot writes into, gdignored.
     const archive = { cmd: '/bin/sh', args: ['-c', `mkdir -p "$HOME/build/game" "$HOME/build/out" && git -c safe.directory='*' -C "${dir}" archive --format=tar ${a.commit} | tar -x -C "$HOME/build/game" && mkdir -p "$HOME/build/game/export/web" && : > "$HOME/build/game/export/.gdignore"`], cwd: dir };
     const shots = { cmd: process.execPath, args: [STORE_SHOTS, '--web', join(game, 'export', 'web'), '--out', out, '--orientation', a.orientation, '--name', a.name,
-      ...(icon ? ['--icon', icon] : []), ...(a.genre ? ['--genre', a.genre] : [])], cwd: build };
+      ...(icon ? ['--icon', icon] : []), ...(a.genre ? ['--genre', a.genre] : []), ...(a.device ? ['--device', a.device] : [])], cwd: build };
     // The pictures go into the game's gdignored export/store/<setId>/, where the API reads them (readGameFile) and removes them.
     const target = `${dir}/export/store/${a.buildId}`;
     const deliver = { cmd: '/bin/sh', args: ['-c', `rm -rf "${target}" && mkdir -p "${target}" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${out}"/shot-*.png "${out}"/feature.* "${target}/"`], cwd: dir };
@@ -519,8 +519,8 @@ function takeIcon(job, home, uid) {
  * except the commit and the set id, whose patterns leave nothing a shell would read.
  */
 function storeArgs(args) {
-  const allowed = ['--commit', '--orientation', '--name', '--build-id', '--genre'];
-  if (args.length % 2 || args.length > 10) throw new JobError('bad store args');
+  const allowed = ['--commit', '--orientation', '--name', '--build-id', '--genre', '--device'];
+  if (args.length % 2 || args.length > 12) throw new JobError('bad store args');
   const a = {};
   for (let i = 0; i < args.length; i += 2) {
     const k = args[i];
@@ -533,7 +533,8 @@ function storeArgs(args) {
   if (!name.trim() || [...name].length > 30 || /[\p{Cc}\p{Cf}]/u.test(name) || name.startsWith('-')) throw new JobError('bad app name');
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(a['build-id'] ?? '')) throw new JobError('bad build id');
   if (a.genre !== undefined && !GENRES.includes(a.genre)) throw new JobError('bad genre');
-  return { commit: a.commit, orientation: a.orientation, name, buildId: a['build-id'], genre: a.genre ?? '' };
+  if (a.device !== undefined && a.device !== 'android' && a.device !== 'iphone') throw new JobError('bad device');
+  return { commit: a.commit, orientation: a.orientation, name, buildId: a['build-id'], genre: a.genre ?? '', device: a.device ?? '' };
 }
 
 /** The Android job's flags, each checked: nothing from them reaches a shell unchecked. */
