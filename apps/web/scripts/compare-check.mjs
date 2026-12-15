@@ -31,7 +31,7 @@ export async function resolve(spec, ctx, next) {
 }`;
 register(`data:text/javascript,${encodeURIComponent(hook)}`);
 
-const { ours, rivals, topics } = await import("../src/content/compare.ts");
+const { moving, ours, questions, rivals, topics } = await import("../src/content/compare.ts");
 const { llmsText } = await import("../src/content/llms.ts");
 const { credits, plans, site } = await import("../src/content/site.ts");
 const { rivalTitle, alternativesTitle, alternativesDescription, TITLE_MAX, DESCRIPTION_MAX } = await import("../src/content/seo.ts");
@@ -71,7 +71,7 @@ function words(file) {
 }
 const line = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
 
-const PAGE_FILES = ["src/app/alternatives/page.tsx", "src/app/alternatives/[rival]/page.tsx", "src/components/ui/CompareTable.tsx", "src/app/llms.txt/route.ts", "src/content/llms.ts"];
+const PAGE_FILES = ["src/app/alternatives/page.tsx", "src/app/alternatives/[rival]/page.tsx", "src/components/ui/CompareTable.tsx", "src/components/ui/Faq.tsx", "src/app/llms.txt/route.ts", "src/content/llms.ts"];
 for (const file of PAGE_FILES) {
   const { sf, found } = words(file);
   const typed = found.filter((w) => hasNumber(w.text)).map((w) => `line ${line(sf, w.node)} "${w.text.trim().slice(0, 50)}"`);
@@ -104,7 +104,11 @@ const today = new Date().toISOString().slice(0, 10);
 const stale = [];
 for (const r of rivals) {
   const hosts = [r.domain, ...(r.hosts ?? [])];
-  const facts = [...topics.map((t) => [t.id, r.facts[t.id]]), ...r.ahead.map((f, i) => [`ahead ${i + 1}`, f])];
+  const facts = [
+    ...topics.map((t) => [t.id, r.facts[t.id]]),
+    ...r.ahead.map((f, i) => [`ahead ${i + 1}`, f]),
+    ...Object.entries(r.more ?? {}).flatMap(([q, fs]) => fs.map((f, i) => [`question ${q} ${i + 1}`, f])),
+  ];
   const bad = [];
   for (const [id, f] of facts) {
     if (!f || typeof f.text !== "string" || !f.text.trim()) {
@@ -125,6 +129,13 @@ for (const r of rivals) {
   ok(bad.length === 0, `${r.name}: all ${facts.length} facts have their own page and the day read`, bad.join("; "));
   ok(r.ahead.length > 0 && r.behind.length > 0, `${r.name}: says where it is ahead and where TypePlay is`, `${r.ahead.length} / ${r.behind.length}`);
   ok(/^[a-z0-9-]+$/.test(r.slug), `${r.name}: address /alternatives/${r.slug}`, r.slug);
+  // Its questions: 3 to 5, each answered by TypePlay, and every fact of its answer one of its sourced facts above (the
+  // same object, so the same page and day), never words of their own.
+  const qs = questions(r);
+  const sourced = new Set(facts.map(([, f]) => f));
+  const strays = qs.flatMap((q) => q.them.filter((f) => !sourced.has(f) && !(f.on && Object.values(r.facts).some((x) => x.text === f.text && x.url === f.url && x.read === f.read))).map((f) => `${q.id}: ${f.text.slice(0, 40)}`));
+  ok(qs.length >= 3 && qs.length <= 5 && qs.every((q) => q.us.length > 0), `${r.name}: ${qs.length} questions, each answered for TypePlay too`, String(qs.length));
+  ok(strays.length === 0, `${r.name}: every answer's fact is a sourced fact of ${r.name}'s`, strays.join("; "));
 }
 ok(new Set(rivals.map((r) => r.slug)).size === rivals.length, `${rivals.length} rivals, each its own address`, rivals.map((r) => r.slug).join(", "));
 ok(topics.every((t) => ours[t.id]?.text), "TypePlay's column has every topic", topics.filter((t) => !ours[t.id]?.text).map((t) => t.id).join(", "));
@@ -155,7 +166,11 @@ const ourTexts = [
     [`${r.name} kind`, r.kind],
     [`${r.name} pick`, `${r.pickThem} ${r.pickUs}`],
     ...r.behind.map((b, i) => [`${r.name} TypePlay ahead ${i + 1}`, b]),
+    // Its questions and TypePlay's answers (a rival's part is its sourced facts, checked above).
+    ...questions(r).flatMap((q) => [[`${r.name} question ${q.id}`, q.q], ...q.us.map((o, i) => [`${r.name} answer ${q.id} ${i + 1}`, o.text])]),
+    [`${r.name} moving`, `${moving.title(r.name)} ${moving.lead(r.name)}`],
   ]),
+  ...moving.steps.map((t, i) => [`moving step ${i + 1}`, t]),
   ["hub description", alternativesDescription],
   // llms.txt without its gallery lines (players' game names are theirs, not prices).
   ["llms.txt", llms.split("\n").filter((l) => !l.includes("/play/")).join("\n")],

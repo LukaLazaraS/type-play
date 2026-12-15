@@ -2214,7 +2214,7 @@ q {
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 18px;
 }
-.faq div {
+.faq > div {
   padding: 24px 26px;
 }
 .faq b {
@@ -2725,6 +2725,8 @@ q {
 /* A list of facts, each over its source (ui/CompareTable.tsx FactList). */
 .factlist {
   display: grid;
+  /* One column no wider than the list: a long word at 200% text wraps in its line instead of widening the track. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin: 0;
   padding-left: 1.2em;
@@ -2736,13 +2738,53 @@ q {
   color: var(--on-paper);
   overflow-wrap: break-word;
 }
+.factlist--ordered {
+  list-style: decimal;
+}
+.factlist--ordered li::marker {
+  font-weight: 700;
+}
 
 /* The comparison pages (/alternatives, /alternatives/<rival>): layout only; the pieces are ui's. */
+.compare-page {
+  container: comparepage / inline-size;
+}
+/* Large text on a phone (the page under 15em: 17.5em at 280px with normal text, 13.4em at 430px with 200%): the big
+   headings by zoom, so the reader's own scale still counts and a rival's name or "comparisons." stays whole on its line
+   (validation r1: "Roseb / ud AI", "other / s" at 200%). A step smaller on the narrowest phones. */
+@container comparepage (max-width: 15em) {
+  .compare-page .display--page,
+  .compare-page .section > h2.title {
+    zoom: 0.7;
+  }
+}
+@container comparepage (max-width: 11em) {
+  .compare-page .display--page,
+  .compare-page .section > h2.title {
+    zoom: 0.58;
+  }
+}
+@container comparepage (max-width: 9.5em) {
+  .compare-page .display--page,
+  .compare-page .section > h2.title {
+    zoom: 0.5;
+  }
+}
 .compare-page__title {
   overflow-wrap: break-word;
 }
 .compare-page__end {
   white-space: nowrap;
+}
+/* "Rosebud AI's facts checked … on 15 December 2026" under the lead: the date the reader weighs the page by, up top. */
+.section > p.compare-page__checked {
+  max-width: 60ch;
+  margin: -8px 0 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--on-sky);
+  overflow-wrap: break-word;
 }
 .compare-page__acts {
   display: flex;

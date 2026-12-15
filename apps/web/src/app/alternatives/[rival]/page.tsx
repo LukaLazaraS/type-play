@@ -4,8 +4,9 @@ import { JsonLd } from "@/components/JsonLd";
 import { Address } from "@/components/ui/Address";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { CompareTable, FactList, type CompareRow } from "@/components/ui/CompareTable";
+import { Faq } from "@/components/ui/Faq";
 import { TextLink } from "@/components/ui/TextLink";
-import { ours, readOn, rivalBySlug, rivalRead, rivals, sourceLabel, topics, type Fact, type Rival } from "@/content/compare";
+import { answerLines, moving, ours, questions, readOn, rivalBySlug, rivalRead, rivals, sourceLabel, topics, type Fact, type Rival } from "@/content/compare";
 import { rivalStructuredData, rivalTitle, siteImage } from "@/content/seo";
 import { site } from "@/content/site";
 
@@ -63,6 +64,9 @@ export default async function RivalPage({ params }: Props) {
           </em>
         </h1>
         <p className="lead">{r.lead}</p>
+        <p className="compare-page__checked">
+          {r.name}&apos;s facts checked on its own pages on {read}, each with its source.
+        </p>
         <div className="compare-page__acts">
           <ButtonLink href="/create">Make a game free</ButtonLink>
           <ButtonLink href="/pricing" look="quiet">
@@ -98,6 +102,29 @@ export default async function RivalPage({ params }: Props) {
           Prices are in US dollars, before tax.
         </p>
         <CompareTable id="compare" caption={`TypePlay and ${r.name}, topic by topic, each fact with its source`} columns={[site.name, r.name]} rows={rows(r)} />
+      </section>
+
+      <section className="section" aria-labelledby="move-title">
+        <h2 id="move-title" className="title">
+          {moving.title(r.name)}
+        </h2>
+        <p className="lead">{moving.lead(r.name)}</p>
+        <div className="widget compare-page__card">
+          <FactList ordered items={moving.steps.map((text) => ({ text }))} />
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="faq-title">
+        <h2 id="faq-title" className="title">
+          Questions.
+        </h2>
+        <Faq
+          blocks
+          items={questions(r).map((q) => ({
+            q: q.q,
+            a: <FactList items={answerLines(r, q).map((l) => ({ text: l.text, source: l.fact ? source(l.fact) : ourSource(l.ours?.href) }))} />,
+          }))}
+        />
       </section>
 
       <section className="section" aria-labelledby="start-title">

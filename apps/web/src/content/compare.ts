@@ -47,7 +47,15 @@ export type Rival = {
   behind: string[];
   pickThem: string;
   pickUs: string;
+  /** More of its own facts for a question on its page (its FAQ), each with its page; the rest come from `facts`. */
+  more?: Partial<Record<QuestionId, Fact[]>>;
 };
+
+/** The questions every rival's page answers (its FAQ, and FAQPage in its JSON-LD), in this order. */
+export type QuestionId = "move" | "free" | "sell" | "export";
+/** A question and its answer: the rival's part from its own facts (each with its page and day; `on`: what it is about,
+ * when the question asks about more than one thing), then ours. */
+export type Question = { id: QuestionId; q: string; them: (Fact & { on?: string })[]; us: Ours[] };
 
 const free = plans.find((p) => p.id === "free")!;
 const medium = plans.find((p) => p.id === "medium")!;
@@ -91,6 +99,54 @@ const edge = {
   games: "Made for games only: each build is a real game in the Godot engine, test-run before you get it.",
 };
 
+/** How a game comes over from another maker, the same on every page ("Moving from Rosebud AI"): TypePlay builds it again
+ * from its description (it doesn't open another maker's project files), each step something the live site does. */
+export const moving = {
+  title: (name: string) => `Moving from ${name}.`,
+  lead: (name: string) =>
+    `There's no import of ${name}'s project files: TypePlay builds your game again, as a new game in the Godot engine, from what you tell it.`,
+  steps: [
+    "Describe your game in one sentence on TypePlay: what you do in it, how you win and how it looks.",
+    "It builds the game and test-runs it, and it plays in your browser the moment it's built.",
+    "Change it by chat until it plays like yours. In the chat, a message can carry screenshots of your old game, so the AI sees how it looked.",
+    "Tune its numbers (speed, gravity, spawn rate) with the sliders, with no AI and no credits.",
+    `A Smart new game usually takes ${credits.typical.smartGame} credits, and the estimate shows before it runs.`,
+  ],
+};
+
+/** TypePlay's part of the answers, from the same words as its column (the move answer is `moving`'s, with the rival's name). */
+const ourAnswer: Record<Exclude<QuestionId, "move">, Ours[]> = {
+  free: [ours.free],
+  sell: [ours.sell, { text: "The game is yours: the terms give you the code and art made for it and the exported builds.", href: ours.owns.href }],
+  export: [ours.android, { text: "An iPhone app and a desktop or Steam build: not yet." }],
+};
+
+/** A rival's questions and answers, in `QuestionId` order: its facts first, then ours. */
+export function questions(r: Rival): Question[] {
+  const more = (id: QuestionId) => r.more?.[id] ?? [];
+  const { android, ios } = r.facts;
+  const stores = android.text === ios.text ? [{ ...android, on: "Android and iPhone" }] : [{ ...android, on: "Android" }, { ...ios, on: "iPhone" }];
+  return [
+    { id: "move", q: `Can I bring my ${r.name} game to TypePlay?`, them: more("move"), us: [{ text: `${moving.lead(r.name)} ${moving.steps[2]}` }] },
+    { id: "free", q: `Is ${r.name} free? Is TypePlay?`, them: [r.facts.free, ...more("free")], us: ourAnswer.free },
+    { id: "sell", q: "Can I sell a game I make?", them: [r.facts.sell, ...more("sell")], us: ourAnswer.sell },
+    { id: "export", q: "Can I put my game on Google Play or the App Store?", them: [...stores, ...more("export")], us: ourAnswer.export },
+  ];
+}
+
+/** An answer's lines as the page shows them and FAQPage says them ("Rosebud AI, on Android: …", "TypePlay: …"), each
+ * with its fact (a rival's, for its page and day) or ours (for our page). */
+export const answerLines = (r: Rival, q: Question) => [
+  ...q.them.map((f) => ({ text: `${r.name}${f.on ? `, on ${f.on}` : ""}: ${f.text}`, fact: f as Fact, ours: undefined })),
+  ...q.us.map((o) => ({ text: `TypePlay: ${o.text}`, fact: undefined, ours: o })),
+];
+
+/** An answer as one plain text (FAQPage's `acceptedAnswer`): the same words the page shows. */
+export const answerText = (r: Rival, q: Question) =>
+  answerLines(r, q)
+    .map((l) => l.text)
+    .join(" ");
+
 const R = "2026-12-15";
 
 export const rivals: Rival[] = [
@@ -108,7 +164,7 @@ export const rivals: Rival[] = [
       units: { text: "Credits: an edit with Rosie, its default AI, about 2,000; with a premium model about 20,000.", url: "https://rosebud.ai/pricing", read: R },
       web: { text: "A hosted page for every game; without Rosebud branding from 10x Dev.", url: "https://rosebud.ai/pricing", read: R },
       android: { text: "No build of its own: its guide wraps the game's web link in a FlutterFlow app.", url: "https://lab.rosebud.ai/blog/publish-mobile-game-with-ai", read: R },
-      ios: { text: "The same: its guide wraps the game's web link in a FlutterFlow app.", url: "https://lab.rosebud.ai/blog/publish-mobile-game-with-ai", read: R },
+      ios: { text: "No build of its own either: its guide wraps the game's web link in a FlutterFlow app, as for Android.", url: "https://lab.rosebud.ai/blog/publish-mobile-game-with-ai", read: R },
       desktop: { text: "A Windows build you can publish on Steam, on Pro and higher.", url: "https://rosebud.ai/pricing", read: R },
       owns: { text: "Its terms say Rosebud owns the code, artwork and other content made from your prompts, with no opt-out from its use of your content as data.", url: "https://rosebud.ai/terms-of-service", read: R },
       sell: { text: "Its terms: free-plan games are for personal, non-commercial use only; paid-plan games may be used commercially.", url: "https://rosebud.ai/terms-of-service", read: R },
@@ -121,6 +177,10 @@ export const rivals: Rival[] = [
     behind: [edge.yours, edge.android, edge.cost, edge.sliders],
     pickThem: "Pick Rosebud AI if you want art, sound and 3D models made for you, or a Windows build for Steam today.",
     pickUs: "Pick TypePlay if you want to own your game outright and put it on Google Play.",
+    more: {
+      move: [{ text: "Pro and higher download the project's code.", url: "https://rosebud.ai/pricing", read: R }],
+      sell: [{ text: "Its pricing page lists “complete commercial rights to your games” from 10x Dev up.", url: "https://rosebud.ai/pricing", read: R }],
+    },
   },
   {
     slug: "astrocade",
@@ -209,6 +269,9 @@ export const rivals: Rival[] = [
     behind: [edge.games, edge.android, edge.sliders, edge.play],
     pickThem: "Pick Lovable for a website or a web app with accounts and a database.",
     pickUs: "Pick TypePlay for a game: made for play, test-run, and ready for Android.",
+    more: {
+      move: [{ text: "Git sync on every plan and a code download from Pro.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R }],
+    },
   },
   {
     slug: "bolt",
@@ -256,7 +319,7 @@ export const sourceLabel = (url: string) => url.replace(/^https:\/\/(www\.)?/, "
 
 /** The latest day a rival's facts were read: its page's date. */
 export const rivalRead = (r: Rival) =>
-  [...Object.values(r.facts), ...r.ahead]
+  [...Object.values(r.facts), ...r.ahead, ...Object.values(r.more ?? {}).flat()]
     .map((f) => f.read)
     .sort()
     .at(-1)!;

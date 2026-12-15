@@ -4,6 +4,7 @@ import { Check } from "@phosphor-icons/react/dist/ssr";
 import { CreditsTable, mediumPerCredit } from "@/components/CreditsTable";
 import { Ownership } from "@/components/Ownership";
 import { ButtonLink } from "@/components/ui/ButtonLink";
+import { Faq, type FaqItem } from "@/components/ui/Faq";
 import { TextLink } from "@/components/ui/TextLink";
 import { pricingSale, sale } from "@/content/billing";
 import { credits, plans, site, type Plan } from "@/content/site";
@@ -55,7 +56,7 @@ function PlanCard({ p }: { p: Plan }) {
 }
 
 const t = credits.typical;
-const faq: { q: string; a: ReactNode; wide?: boolean }[] = [
+const faq: FaqItem[] = [
   {
     q: "What is a credit?",
     a: (
@@ -179,14 +180,7 @@ export default function Pricing() {
         <h2 id="faq-title" className="title">
           Good to know.
         </h2>
-        <div className="faq">
-          {faq.map((f) => (
-            <div key={f.q} className={`widget${f.wide ? " faq__wide" : ""}`}>
-              <b>{f.q}</b>
-              <p>{f.a}</p>
-            </div>
-          ))}
-        </div>
+        <Faq items={faq} />
       </section>
     </main>
   );

@@ -77,6 +77,18 @@ try {
       const sources = (html.match(/Checked <!-- -->|Checked /g) ?? []).length;
       check(`${p.path}: a source under every fact (${sources})`, sources >= 10 + 2, String(sources));
       check(`${p.path}: links to /create`, html.includes('href="/create"'));
+      // Its questions: FAQPage in the structured data, every question and answer also on the page (Google's rule).
+      const faq = ld.flatMap((d) => d?.["@graph"] ?? [d]).find((n) => n?.["@type"] === "FAQPage");
+      const qs = faq?.mainEntity ?? [];
+      const text = decode(html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ");
+      const flat = (t) => t.replace(/\s+/g, " ");
+      check(`${p.path}: FAQPage with 3 to 5 questions (${qs.length})`, qs.length >= 3 && qs.length <= 5, String(qs.length));
+      const esc = p.rival.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const parts = (a) => a.split(new RegExp(` (?=(?:TypePlay|${esc})(?:, on [^:]+)?: )`));
+      const unseen = qs.filter((q) => !text.includes(flat(q.name)) || !parts(q.acceptedAnswer.text).every((part) => text.includes(flat(part))));
+      check(`${p.path}: every FAQ question and answer is on the page`, unseen.length === 0, unseen.map((q) => q.name).join("; "));
+      check(`${p.path}: "Moving from ${p.rival.name}." section`, text.includes(`Moving from ${p.rival.name}.`));
+      check(`${p.path}: the checked date in the lead`, /class="compare-page__checked"/.test(html));
     } else {
       check(`${p.path}: links every comparison`, RIVALS.every((r) => html.includes(`href="/alternatives/${r.slug}"`)), "");
     }
@@ -137,7 +149,9 @@ try {
           const tag = `${label}-${large ? 200 : 100}-${p.name}-${state}`;
           const wide = await wideParts(page);
           check(`${tag}: nothing wider than the screen`, wide.width <= wide.screen && !wide.parts.length, `${wide.width}px: ${wide.parts.join(", ")}`);
-          const broken = (await brokenWords(page)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)"));
+          // A heading's word never split, even one longer than its line (validation r1: "Roseb / ud AI" at 200% text): the
+          // headings shrink for large text instead (globals.css "comparepage"). The worst case's 20-letter word may.
+          const broken = (await brokenWords(page)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)") || (state === "real" && /" in h[1-3](?:[.\s]|$)/.test(w)));
           check(`${tag}: no word broken inside, no punctuation alone`, broken.length === 0, broken.join(", "));
           // The table's header row reads down as screen-reader-only words on a phone (clipped on purpose, as .sr-only).
           const cut = await cutParts(page, "main", "svg, .compare__head");

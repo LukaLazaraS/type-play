@@ -73,16 +73,18 @@ export function SourceLine({ source, className }: { source: CompareSource; class
   );
 }
 
-/** A list of facts, each with its source under it ("Where Rosebud AI is ahead"). */
-export function FactList({ items }: { items: readonly { text: ReactNode; source?: CompareSource }[] }) {
+/** A list of facts, each with its source under it ("Where Rosebud AI is ahead"); `ordered`: steps, numbered ("Moving
+ * from Rosebud AI"). */
+export function FactList({ items, ordered = false }: { items: readonly { text: ReactNode; source?: CompareSource }[]; ordered?: boolean }) {
+  const List = ordered ? "ol" : "ul";
   return (
-    <ul className="factlist">
+    <List className={cx("factlist", ordered && "factlist--ordered")}>
       {items.map((item, i) => (
         <li key={i}>
           <span>{item.text}</span>
           {item.source && <SourceLine source={item.source} />}
         </li>
       ))}
-    </ul>
+    </List>
   );
 }

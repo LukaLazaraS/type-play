@@ -2,7 +2,7 @@
 // Prices and names come from site.ts, so a pricing change updates these too.
 import type { GalleryGame, Genre, PublicGame } from "@typeplay/shared";
 import { genreName } from "./gallery";
-import { lastRead, rivalRead, rivals, type Rival } from "./compare";
+import { answerText, lastRead, questions, rivalRead, rivals, type Rival } from "./compare";
 import { plans, site } from "./site";
 
 export const siteUrl = `https://${site.domain}`;
@@ -267,6 +267,12 @@ export function rivalStructuredData(r: Rival) {
           { "@type": "ListItem", position: 2, name: alternativesTitle, item: `${siteUrl}/alternatives` },
           { "@type": "ListItem", position: 3, name: `TypePlay vs ${r.name}`, item: url },
         ],
+      },
+      // The page's questions, in the words it shows them (content/compare.ts questions).
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#questions`,
+        mainEntity: questions(r).map((q) => ({ "@type": "Question", name: q.q, acceptedAnswer: { "@type": "Answer", text: answerText(r, q) } })),
       },
     ],
   };
