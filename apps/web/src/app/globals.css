@@ -2612,3 +2612,199 @@ q {
     margin-left: 0.25em;
   }
 }
+
+/* Compare table (ui/CompareTable.tsx, the comparison pages): a topic a row, TypePlay and one other across, each fact over
+   its source, rows parted like the credits table's. Narrower than 34em in the widget's own em (a phone; 200% text on a
+   tablet) each row reads down: the topic, then each fact under its product's name; the header row stays for screen
+   readers, out of sight. */
+.compare {
+  container: compare / inline-size;
+  padding: 6px 0;
+  /* The sticky head's square corners stay inside the widget's round ones; clip, not hidden, keeps the head sticky. */
+  overflow: clip;
+}
+.compare__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.compare__table th,
+.compare__table td {
+  padding: 20px 28px;
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+  overflow-wrap: break-word;
+}
+.compare__table tr + tr {
+  border-top: 1px solid var(--field);
+}
+.compare__corner {
+  width: 22%;
+}
+/* The products' names stay in sight while the rows scroll by on a wide screen (the bar above isn't sticky). */
+.compare__table .compare__col,
+.compare__table .compare__corner {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  border-bottom: 1px solid var(--field);
+  padding-block: 22px 14px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--on-paper);
+}
+.compare__table .compare__topic {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--on-paper);
+}
+.compare__text {
+  display: block;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--on-paper);
+}
+.compare__source {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+}
+.compare__who {
+  display: none;
+}
+@container compare (max-width: 34em) {
+  .compare__table,
+  .compare__table thead,
+  .compare__table tbody,
+  .compare__table tr,
+  .compare__table th,
+  .compare__table td {
+    display: block;
+  }
+  .compare__table .compare__col,
+  .compare__table .compare__corner {
+    position: static;
+  }
+  .compare__table tr.compare__head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .compare__table tr {
+    padding: 18px 20px;
+  }
+  .compare__table th,
+  .compare__table td {
+    padding: 0;
+  }
+  .compare__table .compare__topic {
+    margin-bottom: 10px;
+    font-size: 17px;
+  }
+  .compare__cell + .compare__cell {
+    margin-top: 14px;
+  }
+  .compare__who {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--on-paper-muted);
+  }
+}
+/* A list of facts, each over its source (ui/CompareTable.tsx FactList). */
+.factlist {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.factlist li {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--on-paper);
+  overflow-wrap: break-word;
+}
+
+/* The comparison pages (/alternatives, /alternatives/<rival>): layout only; the pieces are ui's. */
+.compare-page__title {
+  overflow-wrap: break-word;
+}
+.compare-page__end {
+  white-space: nowrap;
+}
+.compare-page__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.compare-page__picks,
+.compare-page__hub {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 18px;
+}
+.compare-page__card {
+  display: grid;
+  /* One column no wider than the card: a long unbroken word (a rival's name at 200% text) breaks inside its line instead
+     of widening the column past the card. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  /* Each piece as wide as its words (a link's tap area is its words, not the card's width); text still wraps in the card. */
+  justify-items: start;
+  gap: 14px;
+  padding: 28px 32px;
+  min-width: 0;
+}
+/* No piece wider than the card: a word longer than the line (a long name at 200% text) breaks inside it instead. */
+.compare-page__card > * {
+  max-width: 100%;
+}
+.section .compare-page__card h2,
+.compare-page__card h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--on-paper);
+  overflow-wrap: break-word;
+}
+.compare-page__card p {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+}
+.compare-page__card .compare-page__pick,
+.compare-page__card .compare-page__kind {
+  font-weight: 600;
+  color: var(--on-paper);
+}
+.compare-page__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--on-sky);
+}
+@media (max-width: 640px) {
+  .compare-page__card {
+    padding: 22px 20px;
+    border-radius: 32px;
+  }
+}

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { app } from "@/content/app";
+import { lastRead, rivalRead, rivals } from "@/content/compare";
 import { siteUrl, sitemapDate } from "@/content/seo";
 import { site } from "@/content/site";
 import { gallerySitemap } from "@/lib/public";
@@ -19,6 +20,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/terms`, lastModified: legal },
     { url: `${siteUrl}/privacy`, lastModified: legal },
     { url: `${siteUrl}/refunds`, lastModified: legal },
+    // The comparisons: the day their rivals' facts were last read on the rivals' own pages (content/compare.ts).
+    { url: `${siteUrl}/alternatives`, lastModified: new Date(`${lastRead}T00:00:00Z`) },
+    ...rivals.map((r) => ({
+      url: `${siteUrl}/alternatives/${r.slug}`,
+      lastModified: new Date(`${rivalRead(r)}T00:00:00Z`),
+    })),
   ];
   if (!app.enabled) return pages;
   const games = (await gallerySitemap()) ?? [];

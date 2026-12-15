@@ -2,6 +2,7 @@
 // Prices and names come from site.ts, so a pricing change updates these too.
 import type { GalleryGame, Genre, PublicGame } from "@typeplay/shared";
 import { genreName } from "./gallery";
+import { lastRead, rivalRead, rivals, type Rival } from "./compare";
 import { plans, site } from "./site";
 
 export const siteUrl = `https://${site.domain}`;
@@ -217,5 +218,89 @@ export function galleryStructuredData(games: Pick<GalleryGame, "id" | "name">[],
       numberOfItems: total,
       itemListElement: games.map((g, i) => ({ "@type": "ListItem", position: i + 1, url: `${siteUrl}/play/${g.id}`, name: g.name })),
     },
+  };
+}
+
+// ---- The comparison pages (/alternatives, /alternatives/<rival>) -----------------------------------------------------
+// Words written for the searches people make ("<rival> alternative", "TypePlay vs <rival>"); facts from content/compare.ts.
+
+/** The site's own link-preview pictures (app/opengraph-image.png, twitter-image.png), for a page that sets its own
+ * openGraph or twitter words: a page's own openGraph replaces the files' pictures it would otherwise inherit. */
+export const siteImage = {
+  og: { url: "/opengraph-image.png", width: 1200, height: 630, alt: "TypePlay: type a game in one sentence, then play it in your browser." },
+  twitter: { url: "/twitter-image.png", width: 1200, height: 630, alt: "TypePlay: type a game in one sentence, then play it in your browser." },
+};
+
+export const alternativesTitle = "AI game maker alternatives, compared";
+export const alternativesDescription = `TypePlay vs ${rivals
+  .map((r) => r.name)
+  .join(", ")
+  .replace(/, ([^,]*)$/, " and $1")}: prices, exports and who owns your game, side by side, each fact sourced and dated.`;
+/** The rival page's title as search shows it, whole (no "| TypePlay" after it: TypePlay is in it already). */
+export const rivalTitle = (r: Rival) => `${r.name} alternative: TypePlay vs ${r.name}`;
+
+/** Schema.org for /alternatives/<rival>: the page (with the day its facts were read) inside the site, and where it sits. */
+export function rivalStructuredData(r: Rival) {
+  const url = `${siteUrl}/alternatives/${r.slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${url}#page`,
+        name: rivalTitle(r),
+        url,
+        description: r.description,
+        dateModified: rivalRead(r),
+        inLanguage: "en",
+        isPartOf: { "@id": `${siteUrl}/#website` },
+        about: [
+          { "@type": "SoftwareApplication", name: site.name, url: siteUrl, applicationCategory: "GameApplication" },
+          { "@type": "SoftwareApplication", name: r.name, url: `https://${r.domain}` },
+        ],
+        publisher,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: site.name, item: `${siteUrl}/` },
+          { "@type": "ListItem", position: 2, name: alternativesTitle, item: `${siteUrl}/alternatives` },
+          { "@type": "ListItem", position: 3, name: `TypePlay vs ${r.name}`, item: url },
+        ],
+      },
+    ],
+  };
+}
+
+/** Schema.org for /alternatives: a CollectionPage listing each comparison. */
+export function alternativesStructuredData() {
+  const url = `${siteUrl}/alternatives`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        "@id": `${url}#page`,
+        name: alternativesTitle,
+        url,
+        description: alternativesDescription,
+        dateModified: lastRead,
+        inLanguage: "en",
+        isPartOf: { "@id": `${siteUrl}/#website` },
+        publisher,
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: rivals.length,
+          itemListElement: rivals.map((r, i) => ({ "@type": "ListItem", position: i + 1, url: `${siteUrl}/alternatives/${r.slug}`, name: `TypePlay vs ${r.name}` })),
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: site.name, item: `${siteUrl}/` },
+          { "@type": "ListItem", position: 2, name: alternativesTitle, item: url },
+        ],
+      },
+    ],
   };
 }

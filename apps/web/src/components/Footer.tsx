@@ -14,6 +14,7 @@ export function Footer() {
       </div>
       <nav aria-label="Legal">
         <Link href="/pricing">Pricing</Link>
+        <Link href="/alternatives">Compare</Link>
         <Link href="/terms">Terms</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/refunds">Refunds</Link>
