@@ -12,7 +12,8 @@
     "shots": "node scripts/shot.mjs",
     "posters": "node scripts/posters.mjs",
     "test:links": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/safe-next-check.mjs",
-    "test:frame": "node ../../packages/agent/tools/cpu.mjs node scripts/frame-sandbox-test.mjs"
+    "test:frame": "node ../../packages/agent/tools/cpu.mjs node scripts/frame-sandbox-test.mjs",
+    "shot:steam": "node ../../packages/agent/tools/cpu.mjs node scripts/shot-steam.mjs"
   },
   "dependencies": {
     "@google/model-viewer": "4.4.0",
