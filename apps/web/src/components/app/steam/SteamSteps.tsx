@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { SteamPicture, SteamState } from "@typeplay/shared";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Address, withAddresses } from "@/components/ui/Address";
@@ -21,22 +21,6 @@ import type { SteamSave } from "./useSteamSave";
 /** A line with folder paths in it ("tools/ContentBuilder"): each path whole while it fits, else broken after a "/" (ui/Address),
  * never inside a folder's name. */
 const withPaths = (line: string) => line.split(/(\s+)/).map((w, i) => (/\w\/\w/.test(w) ? <Address key={i} value={w} /> : w));
-
-/** A line with "SmartScreen" in it: the name may break between its halves ("Smart" / "Screen"), never inside one
- * (P4: at 280 px and 200% text it broke as "SmartScre / en"). */
-const withSmartScreen = (line: string) =>
-  line.split("SmartScreen").map((piece, i) => (
-    <Fragment key={i}>
-      {i > 0 && (
-        <>
-          Smart
-          <wbr />
-          Screen
-        </>
-      )}
-      {withAddresses(piece)}
-    </Fragment>
-  ));
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const dayOk = (v: string) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2013-01-01" && v <= todayIso());
@@ -140,7 +124,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
         </h3>
         {t.smart.map((line) => (
           <p key={line} className="playwiz__text">
-            {withSmartScreen(line)}
+            {withAddresses(line)}
           </p>
         ))}
         <p className="playwiz__text">{t.keys}</p>

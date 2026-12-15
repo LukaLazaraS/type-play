@@ -5696,6 +5696,11 @@ body:has(main.play-gone) > .ground-band {
   .steamwiz .playwiz__step .checkbox > span {
     zoom: 0.8;
   }
+  /* The SmartScreen box's words at 9/10, so "SmartScreen:" stays whole with its colon (re-check r2 item 10: a <wbr> split
+     it "Smart / Screen", and without one the colon went alone). */
+  .steamwiz__smart .playwiz__text {
+    zoom: 0.9;
+  }
 }
 @container playstep (max-width: 30em) {
   .playwiz__answers > div {
