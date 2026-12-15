@@ -395,6 +395,19 @@ export function draftsFor(g: GameFacts, f: ReturnType<typeof aiFactsOf>): SteamD
   return { short, about, steamAi: steamAiText(name, f), itchAi: itchAiText(name, f), facts };
 }
 
+/** A failed build's output as the owner sees it behind "Details": colour codes and the job's own "@@" lines (the icon
+ * report, the result line) taken out, the last `max` letters, "…" first when cut. */
+export function logTailOf(text: string, max: number): string {
+  const lines = text
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, "")
+    .split(/\r?\n/)
+    .filter((l) => !l.startsWith("@@"))
+    .join("\n")
+    .trimEnd();
+  return lines.length > max ? `…${lines.slice(-(max - 1))}` : lines;
+}
+
 /** Network classes a game's code names (a Windows build has no permission list to read): Godot's own. */
 export const NETWORK_CLASSES = /\b(HTTPRequest|HTTPClient|WebSocketPeer|WebSocketMultiplayerPeer|StreamPeerTCP|TCPServer|PacketPeerUDP|UDPServer|ENetMultiplayerPeer|WebRTCPeerConnection|JavaScriptBridge)\b/g;
 export function networkIn(source: string): string[] {

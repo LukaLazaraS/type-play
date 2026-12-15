@@ -40,6 +40,7 @@ import {
   fileVersion,
   KEEP_DAYS,
   leftToday,
+  logTailOf,
   networkIn,
   readProgress,
   SETS_A_DAY,
@@ -433,7 +434,7 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
     const r = await handle.done.finally(() => clearTimeout(timer));
     let tail = "";
     try {
-      tail = readFileSync(logFile, "utf8").slice(-LOG_TAIL);
+      tail = logTailOf(readFileSync(logFile, "utf8"), LOG_TAIL);
     } catch {
       // no log
     }

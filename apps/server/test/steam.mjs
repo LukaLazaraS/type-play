@@ -276,5 +276,11 @@ ok(parsed?.ok && parsed.capsules.length === 7 && parsed.capsules[0].name === "ca
 ok(parseStoreLine(line.replace("capsule-header.jpg", "../evil.jpg")) === null && parseStoreLine(line.replace('"library_hero"', '"x y"')) === null, "a capsule with a bad name or role refuses the line");
 ok(parseStoreLine(line.replace(/,"capsules":\[[^\]]*\]/, ""))?.capsules === undefined, "a Play line has no capsules");
 
+// A failed build's Details: no colour codes, none of the job's own @@ lines, the last letters with "…" when cut.
+const tail = L.logTailOf("\x1b[31mSCRIPT ERROR: Parse Error\x1b[0m\n@@icon own\n   at: GDScript::reload (res://main.gd:1)\n@@windows {\"ok\":false}\n", 4096);
+ok(tail === "SCRIPT ERROR: Parse Error\n   at: GDScript::reload (res://main.gd:1)", "log tail: colour codes and @@ lines out");
+const cut = L.logTailOf(`${"x".repeat(5000)}\nlast line`, 100);
+ok(cut.length === 100 && cut.startsWith("…") && cut.endsWith("last line"), "log tail: the last letters, … first when cut");
+
 console.log(`\n${passed} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
