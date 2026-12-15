@@ -111,7 +111,7 @@ export const rivals: Rival[] = [
       ios: { text: "The same: its guide wraps the game's web link in a FlutterFlow app.", url: "https://lab.rosebud.ai/blog/publish-mobile-game-with-ai", read: R },
       desktop: { text: "A Windows build you can publish on Steam, on Pro and higher.", url: "https://rosebud.ai/pricing", read: R },
       owns: { text: "Its terms say Rosebud owns the code, artwork and other content made from your prompts, with no opt-out from its use of your content as data.", url: "https://rosebud.ai/terms-of-service", read: R },
-      sell: { text: "Its terms: free-plan games are for personal, non-commercial use only; paid-plan games may be used commercially. Its pricing page says full commercial rights come with 10x Dev and higher.", url: "https://rosebud.ai/terms-of-service", read: R },
+      sell: { text: "Its terms: free-plan games are for personal, non-commercial use only; paid-plan games may be used commercially.", url: "https://rosebud.ai/terms-of-service", read: R },
     },
     ahead: [
       { text: "It makes images, sprite animations, sounds, skyboxes and 3D models for your game on request.", url: "https://rosebud.ai/pricing", read: R },
@@ -139,7 +139,7 @@ export const rivals: Rival[] = [
       ios: { text: "No export of your game named on its pages; games play on Astrocade.", url: "https://www.astrocade.com/blog/why-should-you-create-games-on-astrocade", read: R },
       desktop: { text: "No export of your game named on its pages.", url: "https://www.astrocade.com/blog/why-should-you-create-games-on-astrocade", read: R },
       owns: { text: "You own your content and games, except Astrocade's own parts, and give it a perpetual, irrevocable licence to them.", url: "https://www.astrocade.com/terms-of-service", read: R },
-      sell: { text: "Its terms: you may use the service “for your personal, non-commercial use only”. Creators can earn from its rewards program.", url: "https://www.astrocade.com/terms-of-service", read: R },
+      sell: { text: "Its terms: you may use the service “for your personal, non-commercial use only”.", url: "https://www.astrocade.com/terms-of-service", read: R },
     },
     ahead: [
       { text: "A big audience: more than 15 million people played monthly by October 2026, it says.", url: "https://www.astrocade.com/blog/astrocade-125-million-funding", read: R },
@@ -155,7 +155,7 @@ export const rivals: Rival[] = [
     name: "Rork",
     domain: "rork.com",
     kind: "an AI app builder for iPhone and Android",
-    lead: "Rork builds native apps, games among them, and sends them to the App Store and Google Play from inside the product. TypePlay is made for games alone: each one plays in your browser the moment it's built, the free plan makes real games, and every message shows its cost before it runs.",
+    lead: "Rork builds native apps, games among them, submits them to the App Store for review and sends Android builds to Google Play's internal testing from inside the product. TypePlay is made for games alone: each one plays in your browser the moment it's built, the free plan makes real games, and every message shows its cost before it runs.",
     description: "Looking for a Rork alternative for games? TypePlay vs Rork side by side: prices, App Store and Google Play, and the free plan, each fact sourced and dated.",
     facts: {
       makes: { text: "Apps for iPhone, iPad, Android and the web, games among them.", url: "https://rork.com/pricing", read: R },
@@ -194,7 +194,7 @@ export const rivals: Rival[] = [
       free: { text: "5 build credits a day, up to 30 a month, plus 20 Cloud credits a month.", url: "https://lovable.dev/pricing", read: R },
       paid: { text: "Pro from $25 a month (100 credits); Business from $50 a month (100 credits).", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
       units: { text: "Credits: “Make the button gray” 0.50, “Build me a landing page, use images” 1.70, its pricing page says.", url: "https://lovable.dev/pricing", read: R },
-      web: { text: "Hosting on every plan; your own domain and code download from Pro.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
+      web: { text: "Your own domain and a code download from Pro; not on Free.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
       android: { text: "No mobile or app store export named on its plans page.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
       ios: { text: "No mobile or app store export named on its plans page.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
       desktop: { text: "Not named on its plans page.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
@@ -202,7 +202,7 @@ export const rivals: Rival[] = [
       sell: { text: "Yes: you own what you build.", url: "https://lovable.dev/terms", read: R },
     },
     ahead: [
-      { text: "A built-in backend: a database, storage, sign-in, realtime and functions.", url: "https://docs.lovable.dev/integrations/cloud", read: R },
+      { text: "A built-in backend: a database, storage, sign-in, realtime and functions, and hosting your published app is free.", url: "https://docs.lovable.dev/integrations/cloud", read: R },
       { text: "Git sync on every plan and a code download from Pro.", url: "https://docs.lovable.dev/introduction/subscription-plans", read: R },
       { text: "It builds any website or web app, not only games.", url: "https://lovable.dev/pricing", read: R },
     ],
@@ -220,7 +220,7 @@ export const rivals: Rival[] = [
     description: "Looking for a Bolt alternative for games? TypePlay vs Bolt side by side: what each makes, prices, Android and who owns it, each fact sourced and dated.",
     facts: {
       makes: { text: "Websites and web apps, and phone apps through Expo.", url: "https://support.bolt.new/integrations/expo", read: R },
-      free: { text: "1M tokens a month, at most 300K a day, with Bolt branding on websites. No card.", url: "https://bolt.new/pricing", read: R },
+      free: { text: "1M tokens a month, at most 300K a day, with Bolt branding on websites.", url: "https://bolt.new/pricing", read: R },
       paid: { text: "Pro $25 a month (from 10M tokens, no daily limit); Teams $30 a seat a month.", url: "https://bolt.new/pricing", read: R },
       units: { text: "Tokens: “how Bolt measures the work it does on your project.”", url: "https://bolt.new/pricing", read: R },
       web: { text: "Website hosting on every plan; your own domain on Pro.", url: "https://bolt.new/pricing", read: R },
