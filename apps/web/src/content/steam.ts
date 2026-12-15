@@ -1,0 +1,219 @@
+// The Windows build and Steam guide's words (2026-12-15): /games/<id>/steam. Every Steam and itch.io rule the guide
+// states is in STEAM_RULES below with the page it comes from and the day it was read; the page's words quote only these.
+// A rule Valve changes is changed here. A rule we could not find on Valve's own pages is not stated (the store texts'
+// length limits; the "30 days before the first release" some guides repeat: Valve's onboarding page says 21).
+// TypePlay never uploads to Steam: the owner uses their own Steamworks account, pays Valve's fee and accepts Valve's
+// terms themselves.
+import type { SteamCapsuleRole, SteamStepId } from "@typeplay/shared";
+import { android } from "./android";
+
+export const STEP_ORDER: SteamStepId[] = ["build", "account", "upload", "pictures", "texts", "release"];
+/** The read date of every rule below. */
+export const RULES_READ = "2026-12-15";
+
+const FEE = "https://partner.steamgames.com/doc/gettingstarted/appfee";
+const ONBOARDING = "https://partner.steamgames.com/doc/gettingstarted/onboarding";
+const COMING_SOON = "https://partner.steamgames.com/doc/store/coming_soon";
+const REVIEW = "https://partner.steamgames.com/doc/store/review_process";
+const SURVEY = "https://partner.steamgames.com/doc/gettingstarted/contentsurvey";
+const ASSETS = "https://partner.steamgames.com/doc/store/assets/standard";
+const LIBRARY = "https://partner.steamgames.com/doc/store/assets/libraryassets";
+const ART_RULES = "https://partner.steamgames.com/doc/store/assets/rules";
+const UPLOAD = "https://partner.steamgames.com/doc/sdk/uploading";
+const ITCH_RULE = "https://itch.io/docs/creators/quality-guidelines#accurately-tag-your-use-of-generative-ai";
+const ITCH_FIELD = "https://itch.io/t/4309690/generative-ai-disclosure-tagging";
+
+/** Each rule the guide states, its source and the day it was read (one data file: brief step 1). */
+export const STEAM_RULES = [
+  { id: "fee", url: FEE, read: RULES_READ, rule: "Steam Direct: a $100 USD (or equivalent) fee for each new app, paid to Valve, not refundable; Valve pays it back once the app has $1,000 Adjusted Gross Revenue. VAT or GST may be added." },
+  { id: "paperwork", url: ONBOARDING, read: RULES_READ, rule: "Before the fee: Steamworks' agreements, then identity, bank and tax details. Tax checks can take up to 30 days. The bank account's holder must have the same name as the onboarding." },
+  { id: "fee-wait", url: ONBOARDING, read: RULES_READ, rule: "A 21-day wait between paying the app fee and releasing that game." },
+  { id: "coming-soon", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released." },
+  { id: "review-time", url: ONBOARDING, read: RULES_READ, rule: "Valve reviews the store page and the build; a review takes 1-5 days." },
+  { id: "review-early", url: REVIEW, read: RULES_READ, rule: "Send the store page for review at least 7 business days before it should go live." },
+  { id: "review-build", url: REVIEW, read: RULES_READ, rule: "The build on the default branch is reviewed: the full game, not a demo, it must not crash at start, and each platform needs a launch option pointing at its executable." },
+  { id: "played", url: REVIEW, read: RULES_READ, rule: "Before sending the build: launch it from your Steam library and play it at least 5 minutes (in the past 7 days, or since the last build)." },
+  { id: "branch", url: UPLOAD, read: RULES_READ, rule: "An uploaded build is not set live on the default branch automatically: that is done in the App Admin panel." },
+  { id: "steampipe", url: UPLOAD, read: RULES_READ, rule: "Builds are uploaded with SteamPipe: the SDK's ContentBuilder (steamcmd and an app build script) or SteamPipeGUI on Windows. The account that uploads needs Edit App Metadata and Publish App Changes To Steam." },
+  { id: "shots", url: ASSETS, read: RULES_READ, rule: "Screenshots: at least 5, 1920×1080 or larger at 16:9, of the game being played only; mark at least 4 as suitable for all ages." },
+  { id: "capsules", url: ASSETS, read: RULES_READ, rule: "Store capsules: header 920×430, small 462×174 (the logo nearly fills it), main 1232×706, vertical 748×896." },
+  { id: "library", url: LIBRARY, read: RULES_READ, rule: "Library: capsule 600×900, hero 3840×1240 (no text; keep the middle 860×380 clear of anything important), logo 1280 wide and/or 720 tall on a transparent PNG (the name only)." },
+  { id: "art-rules", url: ART_RULES, read: RULES_READ, rule: "Capsules show only artwork, the game's name and an official subtitle: no review scores, awards, discounts or calls to buy. The library capsule includes the logo; the hero is artwork only." },
+  { id: "survey-ai", url: SURVEY, read: RULES_READ, rule: "The content survey asks about AI: Pre-Generated (content made with AI tools during development that ships in the game) and Live-Generated (made by AI while the game runs, with the guardrails described). Describe the use in detail." },
+  { id: "itch-ai", url: ITCH_RULE, read: RULES_READ, rule: "itch.io asks every project with generative AI material to tag it accurately." },
+  { id: "itch-field", url: ITCH_FIELD, read: RULES_READ, rule: "itch.io's \"Generative AI disclosure\" field: yes adds the AI Generated tag, no adds No AI; the kinds are Graphics, Sound, Text & Dialog and Code." },
+] as const;
+export type SteamRuleId = (typeof STEAM_RULES)[number]["id"];
+export const ruleOf = (id: SteamRuleId) => STEAM_RULES.find((r) => r.id === id)!;
+
+/** The capsules' names on Steamworks, in the order the page shows them. */
+export const CAPSULE_NAMES: Record<SteamCapsuleRole, string> = {
+  header: "Header capsule",
+  small: "Small capsule",
+  main: "Main capsule",
+  vertical: "Vertical capsule",
+  library_capsule: "Library capsule",
+  library_hero: "Library hero",
+  library_logo: "Library logo",
+};
+
+const mb = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+export const steam = {
+  title: "Windows and Steam.",
+  lead: "Your game as a Windows app, and the steps to a Steam store page: the build, the pictures and the words made for you. You publish it from your own Steamworks account. Nothing here costs credits.",
+  back: "Back to the game",
+  documentTitle: (game: string) => `Windows and Steam: ${game} | TypePlay`,
+  stepsLabel: "Steps to Steam",
+  stepOf: (n: number) => `Step ${n} of ${STEP_ORDER.length}`,
+  status: { todo: "To do", done: "Done", attention: "Needs a look" },
+  stepWord: (n: number) => `Step ${n}`,
+  nav: { back: "Back", nextTo: (title: string) => `Next: ${title}`, last: "Back to the game" },
+  count: (done: number) => `${done} of ${STEP_ORDER.length} done`,
+  said: { done: (title: string) => `${title}: done.`, attention: (title: string) => `${title}: needs a look.` },
+  saving: "Saving…",
+  saved: "Saved",
+  notSaved: "Not saved. Check your connection; we try again with your next change.",
+  signIn: "Sign in to make a Windows app of your game.",
+  cantOpen: "Can't open this page.",
+  yourGames: "Your games",
+  opening: "Opening…",
+  off: "Windows builds aren't available yet.",
+  noGame: { text: "Build your game first. The Windows app is made from a version of your game.", action: "Back to the game" },
+  source: "Valve's page",
+  checked: `Steam's rules as Valve's pages said on ${day(RULES_READ)}.`,
+
+  plan: {
+    title: "Windows and Steam come with a plan.",
+    text: "Every paid plan builds the Windows app and opens this guide, for no credits. Here is what it makes for you:",
+    makes: [
+      "Your game as one Windows .exe, ready to share or to upload to Steam.",
+      "Screenshots and all seven Steam capsules at Steam's sizes, taken from your game.",
+      "The store page's texts, drafted from your game.",
+      "The answers to Steam's and itch.io's AI questions, true for your game.",
+      "The SteamPipe upload script with your App ID filled in.",
+    ],
+    action: android.plan.action,
+    href: android.plan.href,
+  },
+
+  steps: {
+    build: { title: "The Windows app", lead: "One .exe with your game inside, in a zip. It runs on 64-bit Windows without installing anything." },
+    account: { title: "Your Steamworks account", lead: "Steam pages are published from your own Steamworks account. Start it early: Valve's checks and waits take weeks." },
+    upload: { title: "Upload the build", lead: "Your app goes to Steam with Valve's SteamPipe tool. TypePlay writes the script for it." },
+    pictures: { title: "Store pictures", lead: "Screenshots and Steam's capsules, taken from your game at the sizes Steam asks for." },
+    texts: { title: "Texts and AI answers", lead: "The store page's descriptions, and the answers to the AI questions in Steam's content survey and on itch.io." },
+    release: { title: "Reviews and release", lead: "Valve reviews the store page and the build before either goes public, and new games wait before release." },
+  } satisfies Record<SteamStepId, { title: string; lead: string }>,
+
+  build: {
+    make: "Make the Windows app",
+    again: "Make it again",
+    making: "Making the Windows app… about a minute.",
+    madeOf: (n: number) => `Made from version ${n} of your game`,
+    older: (built: number, now: number) => `This build is of version ${built}; your game is at version ${now} now. Make it again to ship the latest.`,
+    expired: "This build was deleted after 30 days. Make it again.",
+    download: (bytes: number) => `Download the zip (${mb(bytes)})`,
+    keeps: (iso: string) => `Kept until ${day(iso)}, or until you make a new one.`,
+    left: (n: number) => (n === 1 ? "1 more build today." : `${n} more builds today.`),
+    none: "No builds left today. Try again tomorrow.",
+    failed: "The last build didn't work.",
+    details: "Details",
+    icon: { own: "The icon is your own picture.", game: "The icon is your game's icon.", poster: "The icon is from your game's start screen.", none: "The icon is Godot's own: give your game an icon to use yours." },
+    smartTitle: "When Windows warns you",
+    smart: [
+      "The first time you open it, Windows may say \"Windows protected your PC\". That is SmartScreen: it shows for apps that aren't signed with a paid certificate yet, not because something is wrong.",
+      "Click \"More info\", then \"Run anyway\". Tell the people you send it to the same.",
+    ],
+    keys: "F11 or Alt+Enter switches full screen. Close it with the window's X or Alt+F4.",
+    sha: "SHA-256",
+  },
+
+  account: {
+    ready: "My Steamworks account is set up and the app fee is paid",
+    feeDay: { label: "The day you paid the app fee", hint: "For the 21-day wait before release." },
+    open: "Open Steamworks",
+    href: "https://partner.steamgames.com/",
+    rules: ["paperwork", "fee", "fee-wait"] as SteamRuleId[],
+    after: "Then make the app in Steamworks: its App ID and a Windows depot.",
+  },
+
+  upload: {
+    ids: "Your App ID and the Windows depot's ID, from Steamworks",
+    appId: { label: "App ID", hint: "Digits only, from your app's page in Steamworks." },
+    depotId: { label: "Depot ID", hint: "Digits only: the depot for Windows in SteamPipe › Depots." },
+    how: [
+      "Download the Steamworks SDK from Steamworks and open its tools/ContentBuilder folder.",
+      "Unzip your Windows app into ContentBuilder/content.",
+      "Save the script below into ContentBuilder/scripts.",
+      "Run the command below from ContentBuilder/builder, with your build account's name and password.",
+      "In Steamworks, App Admin › SteamPipe › Builds: set the new build live on the default branch.",
+      "Add a launch option for Windows that points at the .exe.",
+      "Launch it from your Steam library and play it for at least 5 minutes.",
+    ],
+    gui: "On Windows you can use SteamPipeGUI from the same SDK instead of the command.",
+    script: "The build script",
+    command: "The command",
+    copyScript: "Copy script",
+    copyCommand: "Copy command",
+    uploaded: "Uploaded, set live on the default branch, and played from my library",
+    rules: ["steampipe", "branch", "played", "review-build"] as SteamRuleId[],
+  },
+
+  pictures: {
+    make: "Take the pictures",
+    again: "Take them again",
+    making: "Taking pictures of your game… about a minute.",
+    madeOf: (n: number) => `Taken from version ${n}`,
+    older: (n: number, now: number) => `These are of version ${n}; your game is at version ${now} now.`,
+    shots: (n: number) => `${n} screenshots`,
+    capsules: "Capsules",
+    look: "Look at each capsule before you upload it: Steam allows only the art and the game's name on them, so one showing other words should be taken again.",
+    all: "Download all (pictures and texts)",
+    gettingAll: "Getting the zip…",
+    one: "Download",
+    up: "The pictures are on my store page",
+    failed: "The last pictures didn't work.",
+    left: (n: number) => (n === 1 ? "1 more set today." : `${n} more sets today.`),
+    loading: "Loading…",
+    none: "Couldn't load this picture.",
+    rules: ["shots", "capsules", "library", "art-rules"] as SteamRuleId[],
+  },
+
+  texts: {
+    short: { label: "Short description", hint: "Under the header capsule on the store page." },
+    about: { label: "About this game", hint: "The long description." },
+    steamAi: { label: "Steam content survey: AI", hint: "For the AI section of the content survey in Steamworks." },
+    itchAi: { label: "itch.io: Generative AI disclosure", hint: "For the field on your itch.io project's edit page." },
+    copy: "Copy",
+    reset: "Use the draft again",
+    drafted: "Drafted from your game's records by code, no AI. Edit them: you send these answers as the developer, and you are responsible for them.",
+    facts: {
+      title: "What TypePlay knows about this game",
+      models: (m: string[]) => (m.length ? `Code written by ${m.join(", ")}.` : "Code written by Anthropic's Claude models."),
+      art: "Pictures and animations drawn by that code.",
+      sound: "Sound effects made by that code.",
+      library: (n: number) => (n === 1 ? "1 free 3D library (CC0, made by people)." : `${n} free 3D libraries (CC0, made by people).`),
+      files: (n: number) => (n === 1 ? "1 other file with no recorded source." : `${n} other files with no recorded source.`),
+      pictures: (n: number) => (n === 1 ? "1 picture you attached in the chat." : `${n} pictures you attached in the chat.`),
+    },
+    done: "The texts and the AI answers are filled in on Steam",
+    rules: ["survey-ai", "itch-ai", "itch-field"] as SteamRuleId[],
+  },
+
+  release: {
+    comingSoon: { label: "The day your Coming Soon page went public", hint: "For the two-week wait." },
+    pageSent: "The store page is sent for review",
+    buildSent: "The build is sent for review",
+    earliest: (iso: string) => `The earliest you can release: ${day(iso)}.`,
+    afterFee: (iso: string) => `21 days after the fee: ${day(iso)}.`,
+    afterComingSoon: (iso: string) => `Two weeks of Coming Soon: ${day(iso)}.`,
+    noDates: "Give the day you paid the fee (step 2) and the day your Coming Soon page went public, and the earliest release day shows here.",
+    rules: ["coming-soon", "fee-wait", "review-early", "review-time"] as SteamRuleId[],
+  },
+
+  /** On the game screen and in its menu. */
+  entry: "Windows and Steam",
+  pill: "Steam",
+};

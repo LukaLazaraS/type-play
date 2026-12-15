@@ -5503,6 +5503,38 @@ body:has(main.play-gone) > .ground-band {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* The Steam guide (2026-12-15): SteamPipe's script and command, a failed build's output, the capsules' grid. */
+.steamwiz__code {
+  max-width: 100%;
+  max-height: 22em;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font-family: var(--font-figures);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre;
+  background: var(--field);
+  border-radius: 8px;
+  align-self: stretch;
+}
+.steamwiz__details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.steamwiz__details[open] > summary {
+  margin-bottom: 8px;
+}
+.steamwiz__sha {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.steamwiz__words {
+  gap: 8px;
+}
+.steamwiz__pic .picture {
+  width: 100%;
+}
 .playwiz__files {
   display: flex;
   flex-wrap: wrap;

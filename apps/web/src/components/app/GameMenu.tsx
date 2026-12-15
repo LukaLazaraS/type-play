@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AppleLogo, ArrowSquareOut, ChatCircleText, DotsThree, PencilSimple, SignOut, Trash } from "@phosphor-icons/react";
+import { AppleLogo, ArrowSquareOut, ChatCircleText, DotsThree, PencilSimple, SignOut, Trash, WindowsLogo } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { playUrl } from "@/components/GameFrame";
 import { Button } from "@/components/ui/Button";
@@ -15,10 +15,11 @@ import { appstore } from "@/content/appstore";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { FeedbackDialog, type FeedbackHandle } from "./Feedback";
+import { steam } from "@/content/steam";
 
 /** The game's own menu: rename, open in a new tab, send feedback about it, delete (asks first). A
  * member of someone else's game (pair developing) leaves it there instead of deleting it (asks first too). */
-export function GameMenu({ project, onRename, onLeft, appStore = false }: { project: Project; onRename: () => void; onLeft?: () => void; appStore?: boolean }) {
+export function GameMenu({ project, onRename, onLeft, appStore = false, windows = false }: { project: Project; onRename: () => void; onLeft?: () => void; appStore?: boolean; windows?: boolean }) {
   const router = useRouter();
   const session = useSession();
   const menu = useRef<PopoverHandle>(null);
@@ -125,6 +126,9 @@ export function GameMenu({ project, onRename, onLeft, appStore = false }: { proj
             )}
             {appStore && (
               <MenuItem icon={<AppleLogo size={18} weight="bold" aria-hidden="true" />} label={appstore.menu} href={`/games/${project.id}/ios`} phoneOnly onClick={close} />
+            )}
+            {windows && (
+              <MenuItem icon={<WindowsLogo size={18} weight="bold" aria-hidden="true" />} label={steam.entry} href={`/games/${project.id}/steam`} phoneOnly onClick={close} />
             )}
             <MenuItem
               icon={<ChatCircleText size={18} weight="bold" aria-hidden="true" />}

@@ -481,6 +481,7 @@ export function GameClient() {
           }}
           android={!!me?.features?.android}
           ios={!!me?.features?.ios}
+          windows={!!me?.features?.windows}
           pane={shown === "assets" ? "assets" : "play"}
           onPane={show}
           fresh={fresh}

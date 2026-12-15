@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { AndroidLogo, AppleLogo, ArrowClockwise, ChatCircleText, DeviceRotate, SlidersHorizontal, X } from "@phosphor-icons/react";
+import { AndroidLogo, AppleLogo, ArrowClockwise, ChatCircleText, DeviceRotate, SlidersHorizontal, WindowsLogo, X } from "@phosphor-icons/react";
 import type { Project } from "@typeplay/shared";
 import { BuildLayers } from "@/components/BuildingIcon";
 import { FullScreenPill, GameFrame, NewTabPill, type GameFrameHandle } from "@/components/GameFrame";
@@ -29,6 +29,7 @@ import { TunePanel, useTune } from "./Tune";
 import { UpdateBar } from "./UpdateBar";
 import { Versions } from "./Versions";
 import { useWaitGames, WhileYouWait, type WaitGame } from "./WhileYouWait";
+import { steam } from "@/content/steam";
 
 /** Where app.css hides the device menu: a phone or tablet is already the real thing, a narrow window has no room. */
 const NO_MENU = `${TOUCH}, (max-width: 700px)`;
@@ -118,6 +119,7 @@ export function Stage({
   onAsk,
   android: androidOn,
   ios: iosOn = false,
+  windows: windowsOn = false,
   pane = "play",
   onPane,
   fresh = false,
@@ -148,6 +150,9 @@ export function Stage({
   /** The App Store wizard is on for this account (Me.features.ios, 2026-12-14): the App Store pill shows (the More menu's
    * row on a phone, where the bar has no room for it). */
   ios?: boolean;
+  /** The Windows build and Steam guide is on for this account (Me.features.windows, 2026-12-15): its pill shows (the More
+   * menu's row on a phone). */
+  windows?: boolean;
   /** What the stage shows (2026-11-04): the game, or its assets. The game's frame stays loaded under the assets. */
   pane?: "play" | "assets";
   /** The computer's switch in the bar (phones switch with the page's tabs). */
@@ -436,9 +441,18 @@ export function Stage({
               label={appstore.pill}
             />
           )}
+          {project.buildId && windowsOn && owns && (
+            <InkPillLink
+              href={`/games/${project.id}/steam`}
+              className="stage__ios"
+              aria-label={steam.entry}
+              icon={<WindowsLogo size={18} weight="bold" aria-hidden="true" />}
+              label={steam.pill}
+            />
+          )}
           {framed && <FullScreenPill ref={full} onClick={() => frame.current?.fullscreen()} />}
           {project.buildId && !listing && <NewTabPill slug={project.buildId} className="stage__newtab" />}
-          <GameMenu project={project} onRename={() => setRenaming(true)} onLeft={onLeft} appStore={!!project.buildId && iosOn && owns} />
+          <GameMenu project={project} onRename={() => setRenaming(true)} onLeft={onLeft} appStore={!!project.buildId && iosOn && owns} windows={!!project.buildId && windowsOn && owns} />
         </div>
       </header>
 

@@ -45,6 +45,7 @@ import type {
   SharedGame,
   StartAndroidBuildBody,
   StartIosBuildBody,
+  SteamState,
   TuneRequest,
   TuneResult,
   TuningView,
@@ -54,6 +55,7 @@ import type {
   UpdateMeBody,
   UpdatePlayBody,
   UpdateProjectBody,
+  UpdateSteamBody,
   UsagePage,
   WaitlistState,
 } from "@typeplay/shared";
@@ -365,6 +367,24 @@ export const api = {
     file: (projectId: string, name: string) => picture(`/projects/${id(projectId)}/appstore/files/${encodeURIComponent(name)}`),
     /** The icon, the picked screenshots and the texts in one .zip (never a key). */
     zip: (projectId: string) => file(`/projects/${id(projectId)}/appstore/listing.zip`, "listing.zip"),
+  },
+
+  // The Windows build and the Steam guide (2026-12-15; the contract's "Windows export and the Steam guide" block). Owner
+  // only, paid plans for every write (403 plan_no_export), 503 windows_off while the server's WINDOWS_EXPORT is off; no
+  // credits.
+  steam: {
+    state: (projectId: string) => call<SteamState>(`/projects/${id(projectId)}/steam`),
+    /** Any part of the progress; objects merge one level deep. `keepalive`: sent as the page goes away. */
+    update: (projectId: string, body: UpdateSteamBody, opts: { keepalive?: boolean } = {}) =>
+      call<SteamState>(`/projects/${id(projectId)}/steam`, { method: "PATCH", body, keepalive: opts.keepalive }),
+    /** Starts the Windows build of the current version (202, about a minute); the end comes as { type: "steam" }. */
+    build: (projectId: string) => call<SteamState>(`/projects/${id(projectId)}/windows/build`, { method: "POST" }),
+    download: (projectId: string) => file(`/projects/${id(projectId)}/windows/download`, "windows.zip"),
+    /** Starts the screenshots and capsules of the current version (202); the end comes as { type: "steam" }. */
+    pictures: (projectId: string) => call<SteamState>(`/projects/${id(projectId)}/steam/pictures`, { method: "POST" }),
+    file: (projectId: string, name: string) => picture(`/projects/${id(projectId)}/steam/files/${encodeURIComponent(name)}`),
+    /** The pictures, the texts, the AI answers and the build script in one .zip. */
+    zip: (projectId: string) => file(`/projects/${id(projectId)}/steam/pictures.zip`, "steam-store.zip"),
   },
 };
 
