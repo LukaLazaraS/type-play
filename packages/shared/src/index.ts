@@ -1367,6 +1367,9 @@ export interface WindowsBuild {
   startedAt?: string;
   /** The last build's failure, one plain sentence (the kept build, if any, stays downloadable). */
   failMessage?: string;
+  /** "game": the game's own code stopped the build (an error, or a crash when it closes): the fix is in the chat, so the
+   * page leads there first (the Play wizard's Android build does the same). */
+  failCode?: "game";
   /** The last 4 KB of a failed build's output, behind "Details". */
   logTail?: string;
   /** The zip's name ("<slug>-windows-v<n>.zip") and the .exe's name inside it ("<slug>.exe"). */

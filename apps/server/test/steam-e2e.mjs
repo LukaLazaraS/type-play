@@ -242,6 +242,7 @@ try {
   await api(A, "POST", `/projects/${p.id}/windows/build`);
   const failed = await settledBuild(A, p.id);
   ok(failed.build.status === "failed" && failed.build.failMessage && failed.build.id === built.build.id, "a failed build says why; the last good one stays to download");
+  ok(failed.build.failCode === "game", `a script error in the game's code is the game's to fix in the chat (failCode ${failed.build.failCode})`);
   ok((await raw(A, `/projects/${p.id}/windows/download`)).status === 200, "the last good build still downloads");
   await db.query(`update "Project" set name = 'Cat Jump' where id = $1`, [p.id]);
   await db.query(`update "SteamGuide" set "buildStarts" = array_fill(now(), array[10]) where "projectId" = $1`, [p.id]);

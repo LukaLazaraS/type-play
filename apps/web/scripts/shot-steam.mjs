@@ -300,6 +300,8 @@ try {
   await page.locator("#steam-app-id").fill("12x");
   check("upload: an App ID that isn't digits says so", (await page.locator("#steam-app-id").getAttribute("aria-invalid")) === "true" || (await page.locator(".playwiz__step .field-hint, .playwiz__step [id$=-error]").count()) > 0);
   await page.locator("#steam-app-id").fill("2345670");
+  await page.locator("#steam-depot-id").fill("2345670");
+  check("upload: a Depot ID equal to the App ID says the depot has its own", await page.getByText("The depot has its own ID, not the App ID").isVisible());
   await page.locator("#steam-depot-id").fill("2345671");
   const s3 = await waitFor("the IDs saved", async () => {
     const s = await steamState(id);
@@ -309,6 +311,8 @@ try {
   check("upload: the script has the App ID and depot ID", s3.upload.script.includes('"AppID" "2345670"') || (s3.upload.script.includes("2345670") && s3.upload.script.includes("2345671")));
   await page.getByRole("button", { name: /^Copy script/ }).click();
   check("upload: Copy script puts the script on the clipboard", await clipIs(s3.upload.script));
+  const scriptFile = await download(page.getByRole("button", { name: "Download script" }));
+  check("upload: Download script saves it under its .vdf name", scriptFile === s3.upload.scriptName && /\.vdf$/.test(scriptFile), scriptFile);
   await page.getByRole("button", { name: /^Copy command/ }).click();
   check("upload: Copy command puts the command on the clipboard", await clipIs(s3.upload.command));
   await page.getByRole("checkbox", { name: /^Uploaded, set live/ }).check();
@@ -479,6 +483,9 @@ try {
         await page.locator(".steamwiz__log").waitFor({ timeout: 10_000 });
       });
       check(`${label}-${large ? 200 : 100}-build-failed: Details shows the log without the job's own @@ lines`, !(await page.locator(".steamwiz__log").innerText()).includes("@@"));
+      // The game's own code stopped it: the chat leads (orange), building again follows (quiet).
+      const chat = page.getByRole("link", { name: "Open the chat" });
+      check(`${label}-${large ? 200 : 100}-build-failed: a game error leads to the chat`, (await chat.count()) === 1 && (await chat.getAttribute("href")) === `/games/${failedBuildId}` && /button--quiet|quiet/.test((await page.getByRole("button", { name: /^Make (the Windows app|it again)$/ }).getAttribute("class")) ?? ""));
       await screen(page, label, touch, large, "no-game", async () => {
         await page.goto(`${base}/games/${noGameId}/steam`, { waitUntil: "domcontentloaded", timeout: 120_000 });
         await page.getByText("Build your game first.").waitFor({ timeout: 60_000 });

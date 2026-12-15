@@ -210,7 +210,7 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
       ...(row?.buildMadeAt ? { madeAt: row.buildMadeAt.toISOString() } : {}),
       ...(row?.buildExpiresAt ? { expiresAt: row.buildExpiresAt.toISOString(), expired } : {}),
       ...(status === "making" && row?.makingBuildAt ? { startedAt: row.makingBuildAt.toISOString() } : {}),
-      ...(status === "failed" && row?.buildFailMessage ? { failMessage: row.buildFailMessage, ...(row.buildLogTail ? { logTail: row.buildLogTail } : {}) } : {}),
+      ...(status === "failed" && row?.buildFailMessage ? { failMessage: row.buildFailMessage, ...(row.buildFailMessage === BUILD_FAIL.game || row.buildFailMessage === BUILD_FAIL.close ? { failCode: "game" as const } : {}), ...(row.buildLogTail ? { logTail: row.buildLogTail } : {}) } : {}),
       zipName: zipNameOf(slug, versionN),
       exeName: exeNameOf(slug),
       leftToday: leftToday(row?.buildStarts ?? [], now, BUILDS_A_DAY),

@@ -5,6 +5,7 @@ import type { SteamPicture, SteamState } from "@typeplay/shared";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Address, withAddresses } from "@/components/ui/Address";
 import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Callout } from "@/components/ui/Callout";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -79,6 +80,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
           <p className="playwiz__text">
             <b>{t.failed}</b> {b.failMessage}
           </p>
+          {b.failCode === "game" && <ButtonLink href={`/games/${projectId}`}>{t.chat}</ButtonLink>}
           {b.logTail && (
             <Button look="quiet" size="small" aria-expanded={log} onClick={() => setLog((o) => !o)}>
               {t.details}
@@ -98,7 +100,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
           </p>
         ) : (
           <Button
-            look={has ? "quiet" : "hot"}
+            look={has || (b.status === "failed" && b.failCode === "game") ? "quiet" : "hot"}
             aria-disabled={b.leftToday <= 0 || undefined}
             onClick={() => {
               if (b.leftToday <= 0) return;
@@ -122,7 +124,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
         </h3>
         {t.smart.map((line) => (
           <p key={line} className="playwiz__text">
-            {line}
+            {withAddresses(line)}
           </p>
         ))}
         <p className="playwiz__text">{t.keys}</p>
@@ -139,9 +141,9 @@ export function AccountStep({ state, save }: { state: SteamState; save: SteamSav
   return (
     <>
       <Rules ids={t.rules} />
-      <TextLink href={t.href} target="_blank" rel="noopener noreferrer" standalone>
+      <ButtonLink look={a.ready ? "quiet" : "hot"} href={t.href} target="_blank" rel="noopener noreferrer">
         {t.open}
-      </TextLink>
+      </ButtonLink>
       <p className="playwiz__text">{t.after}</p>
       <Checkbox checked={a.ready} onChange={(ready) => save({ account: { ready } })}>
         {t.ready}
@@ -206,7 +208,7 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
               enterKeyHint="done"
               label={t.depotId.label}
               hint={t.depotId.hint}
-              error={digits(depotId) && (!depotId || depotId !== appId) ? null : t.depotId.hint}
+              error={!digits(depotId) ? t.depotId.hint : depotId && depotId === appId ? t.depotId.same : null}
               value={depotId}
               onChange={(e) => {
                 const v = e.target.value.trim();
@@ -229,7 +231,12 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
         <pre className="steamwiz__code" tabIndex={0} aria-label={t.script}>
           {state.upload.script}
         </pre>
-        <CopyButton value={state.upload.script} what={t.script} label={t.copyScript} />
+        <span className="playwiz__paste-actions">
+          <CopyButton value={state.upload.script} what={t.script} label={t.copyScript} />
+          <TextButton onClick={() => saveFile({ blob: new Blob([state.upload.script], { type: "text/plain" }), name: state.upload.scriptName })}>
+            {t.downloadScript}
+          </TextButton>
+        </span>
       </div>
       <div className="playwiz__paste">
         <h3 className="playwiz__h3">{t.command}</h3>
@@ -243,6 +250,7 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
       <Checkbox checked={p.uploaded} onChange={(uploaded) => save({ uploaded })}>
         {t.uploaded}
       </Checkbox>
+      {p.uploaded && (!p.appId || !p.depotId) && <p className="field-hint">{t.idsMissing}</p>}
     </>
   );
 }
@@ -322,6 +330,7 @@ export function PicturesStep({ projectId, state, save, onState }: { projectId: s
             {has ? t.again : t.make}
           </Button>
         )}
+        {has && <ActionButton label={t.all} busyLabel={t.gettingAll} run={async () => saveFile(await api.steam.zip(projectId))} />}
         {error && (
           <p className="field-hint" role="alert">
             {error}
@@ -353,7 +362,6 @@ export function PicturesStep({ projectId, state, save, onState }: { projectId: s
               <Shot key={c.name} projectId={projectId} picture={c} stamp={a.madeAt} label={c.role ? CAPSULE_NAMES[c.role] : c.name} name={c.role ? CAPSULE_NAMES[c.role] : c.name} />
             ))}
           </ul>
-          <ActionButton label={t.all} busyLabel={t.gettingAll} run={async () => saveFile(await api.steam.zip(projectId))} />
         </>
       )}
       <Rules ids={t.rules} />
@@ -372,19 +380,21 @@ function Words({ k, state, save, max, grow }: { k: TextKey; state: SteamState; s
   const words = t[k];
   return (
     <div className="playwiz__paste steamwiz__words">
-      <TextArea
-        id={`steam-${k}`}
-        label={words.label}
-        hint={words.hint}
-        value={value}
-        grow={grow}
-        maxLength={max}
-        onChange={(e) => {
-          const v = e.target.value;
-          setValue(v);
-          save({ texts: { [k]: v.trim() && v !== state.draft[k] ? v : null } }, { delay: 800 });
-        }}
-      />
+      <div className="ident__field playwiz__wide">
+        <TextArea
+          id={`steam-${k}`}
+          label={words.label}
+          hint={words.hint}
+          value={value}
+          grow={grow}
+          maxLength={max}
+          onChange={(e) => {
+            const v = e.target.value;
+            setValue(v);
+            save({ texts: { [k]: v.trim() && v !== state.draft[k] ? v : null } }, { delay: 800 });
+          }}
+        />
+      </div>
       <span className="playwiz__paste-actions">
         <CopyButton value={value} what={words.label} label={t.copy} />
         {own !== null && (
@@ -447,6 +457,9 @@ export function ReleaseStep({ state, save }: { state: SteamState; save: SteamSav
   const [day, setDay] = useState(r.comingSoonOn ?? "");
   return (
     <>
+      <Checkbox checked={r.pageSent} onChange={(pageSent) => save({ release: { pageSent } })}>
+        {t.pageSent}
+      </Checkbox>
       <div className="ident__field">
         <TextField
           id="steam-coming-soon"
@@ -473,9 +486,6 @@ export function ReleaseStep({ state, save }: { state: SteamState; save: SteamSav
           </ul>
         )}
       </Panel>
-      <Checkbox checked={r.pageSent} onChange={(pageSent) => save({ release: { pageSent } })}>
-        {t.pageSent}
-      </Checkbox>
       <Checkbox checked={r.buildSent} onChange={(buildSent) => save({ release: { buildSent } })}>
         {t.buildSent}
       </Checkbox>

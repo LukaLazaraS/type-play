@@ -5658,6 +5658,14 @@ body:has(main.play-gone) > .ground-band {
     padding-left: 0;
     list-style-position: inside;
   }
+  /* A box's own room there goes to its words (at 280 px and 200% text "refundable" and "SmartScreen" broke inside). */
+  .playwiz__box {
+    padding-inline: 10px;
+  }
+  .playwiz__box .playwiz__list {
+    padding-left: 0;
+    list-style-position: inside;
+  }
 }
 @container playstep (max-width: 30em) {
   .playwiz__answers > div {
