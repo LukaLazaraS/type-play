@@ -52,6 +52,9 @@ game agent on the first-party Claude API (Start tier, $500 monthly spend cap: `d
   people, bootstrapped, no valuation, launch 2026-12-01, description naming Claude on Amazon Bedrock) and linked AWS
   account 5178-2048-6776 ("Account linking successful"); Luka ticked the terms and submitted. AWS: "We will get back to
   you in 5 to 7 business days" (by about 2026-12-09), by email to his Gmail.
+- **Answer, 2026-12-08: refused.** AWS Startups emailed "unable to process your application as it does not meet the internal
+  requirements of the AWS Activate Founders program" (checks named: valid billing and AWS account details; consistent business
+  information; connection to accounts linked to misuse). Read in Gmail 2026-12-16.
 - **Budget alert:** AWS Budgets "TypePlay any AWS spend" (zero-spend template, $1 a month, any usage before credits,
   email to hello@typeplay.app). When the game agent moves to Bedrock on credits, that job replaces it with a budget
   that counts credits (or a higher amount), or it will email on every day of use.
