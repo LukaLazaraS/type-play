@@ -5,7 +5,7 @@
 // lambda), the zip the job packs (read back and inflated), the runner's `windows` flags against the API's, the store job's
 // steam device, the capture line's capsules and the capsules' sizes against Valve's. Run after `npm run build -w @typeplay/server`:
 //   npm run test:steam -w @typeplay/server
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ const here = dirname(dirname(fileURLToPath(import.meta.url)));
 process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), "tp-steam-"));
 const L = await import("../dist/steam/logic.js");
 const { windowsArgsOf } = await import("../dist/steam/job.js");
+const { networkOfFolder } = await import("../dist/steam/network.js");
 const { storeArgsOf } = await import("../dist/play/job.js");
 const { parseStoreLine } = await import("../dist/play/logic.js");
 
@@ -168,6 +169,35 @@ ok(!f4.listed && !f4.codeArt && L.steamAiText("X", f4).includes("incomplete"), "
 const draft = L.draftsFor({ name: "Rooftop Ninja", pitch: null, genre: "runner", notes }, f2);
 ok(draft.steamAi === L.steamAiText("Rooftop Ninja", f2) && draft.itchAi === L.itchAiText("Rooftop Ninja", f2) && !("network" in draft.facts) && !("listed" in draft.facts) && draft.facts.library.length === 2, "drafts: both texts, the facts without the internal fields");
 ok(L.networkIn("var r := HTTPRequest.new()\nvar w = WebSocketPeer.new() # HTTPRequest again").join() === "HTTPRequest,WebSocketPeer" && L.networkIn("var http_request_count = 0").length === 0, "network classes found by name, once each");
+// The game's folder: a scene can declare the node itself, with no script naming the class (validation r1 item 3).
+{
+  const g = mkdtempSync(join(tmpdir(), "tp-steam-net-"));
+  const put = (rel, text) => {
+    mkdirSync(dirname(join(g, rel)), { recursive: true });
+    writeFileSync(join(g, rel), text);
+  };
+  put("project.godot", 'config/name="Net"\n');
+  put("main.gd", "extends Node2D\nfunc _ready():\n\tprint(\"hi\")\n");
+  put("export/web/old.gd", "var r = HTTPRequest.new()\n");
+  put("test/net_test.gd", "var w = WebSocketPeer.new()\n");
+  const quiet = networkOfFolder(g);
+  ok(quiet.complete && quiet.classes.length === 0, "a game whose files name no network class: none, every file read (export/ and test/ aren't in the build)");
+  put("scenes/main.tscn", '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n\n[node name="Fetch" type="HTTPRequest" parent="."]\ntimeout = 5.0\n');
+  put("scenes/test/peer.tres", '[gd_resource type="GDScript" format=3]\n\n[resource]\nscript/source = "extends Node\\nvar p = StreamPeerTCP.new()\\n"\n');
+  const net = networkOfFolder(g);
+  ok(net.complete && net.classes.sort().join() === "HTTPRequest,StreamPeerTCP", `an HTTPRequest node in a .tscn and a script inside a .tres are found (${net.classes.join()})`);
+  const fNet = L.aiFactsOf({ models: ["fast"], assets: list([{ kind: "picture", made: "code", name: "Ball" }]), pictures: 0, network: net.classes });
+  const sNet = L.steamAiText("Net", fNet);
+  ok(sNet.includes("Live-Generated: the game's code uses HTTPRequest and StreamPeerTCP, which can reach the internet") && !sNet.includes("makes no internet connection"), "the scene's HTTPRequest makes the draft say the game can reach the internet");
+  put("scenes/big.tscn", `[gd_scene format=3]\n${"; padding\n".repeat(500_000)}`);
+  rmSync(join(g, "scenes/main.tscn"));
+  rmSync(join(g, "scenes/test"), { recursive: true });
+  const big = networkOfFolder(g);
+  ok(!big.complete && big.classes.length === 0, "a scene too big to read: the scan says it isn't complete");
+  const sUnread = L.steamAiText("Net", L.aiFactsOf({ models: ["fast"], assets: null, pictures: 0, network: null }));
+  ok(sUnread.includes("couldn't read all of the game's files") && !sUnread.includes("Live-Generated: none"), "files not all read: no 'none' claimed");
+  rmSync(g, { recursive: true, force: true });
+}
 
 // ---- the prepare step ---------------------------------------------------------------------------------------------------
 console.log("the prepare step");

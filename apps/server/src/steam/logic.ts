@@ -316,7 +316,7 @@ export interface AssetFacts {
 }
 
 /** The facts the drafts say, from the game's runs (the models of the messages that made a version) and its asset list. */
-export function aiFactsOf(input: { models: readonly (string | null)[]; assets: AssetFacts | null; pictures: number; network: readonly string[] }): SteamAiFacts & { network: string[]; listed: boolean } {
+export function aiFactsOf(input: { models: readonly (string | null)[]; assets: AssetFacts | null; pictures: number; network: readonly string[] | null }): SteamAiFacts & { network: string[] | null; listed: boolean } {
   const order = ["fast", "smart", "best"];
   const models = [...new Set(input.models.filter((m): m is string => !!m && m in MODEL_NAMES))].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((m) => MODEL_NAMES[m]);
   const list = input.assets?.assets ?? [];
@@ -331,7 +331,7 @@ export function aiFactsOf(input: { models: readonly (string | null)[]; assets: A
     library,
     files,
     pictures: Math.max(0, Math.floor(input.pictures)),
-    network: [...new Set(input.network)].sort(),
+    network: input.network ? [...new Set(input.network)].sort() : null,
     listed,
   };
 }
@@ -358,9 +358,11 @@ function madeLines(name: string, f: ReturnType<typeof aiFactsOf>): string[] {
 /** For Steam's content survey, its AI section: Pre-Generated (made with AI during development) and Live-Generated (made
  * by AI while the game runs; partner.steamgames.com/doc/gettingstarted/contentsurvey, read 2026-12-15). */
 export function steamAiText(name: string, f: ReturnType<typeof aiFactsOf>): string {
-  const live = f.network.length
-    ? `Live-Generated: the game's code uses ${and(f.network)}, which can reach the internet; check whether anything it fetches is made by AI while the game runs, and answer for it here.`
-    : "Live-Generated: none. The game runs no AI while it is played: its code makes no internet connection and calls no AI service.";
+  const live = !f.network
+    ? "Live-Generated: TypePlay couldn't read all of the game's files, so it can't say whether the game connects to the internet; check whether anything it fetches is made by AI while the game runs, and answer for it here."
+    : f.network.length
+      ? `Live-Generated: the game's code uses ${and(f.network)}, which can reach the internet; check whether anything it fetches is made by AI while the game runs, and answer for it here.`
+      : "Live-Generated: none. The game runs no AI while it is played: its code makes no internet connection and calls no AI service.";
   return [
     "Pre-Generated: yes.",
     ...madeLines(name, f),
@@ -408,7 +410,8 @@ export function logTailOf(text: string, max: number): string {
   return lines.length > max ? `…${lines.slice(-(max - 1))}` : lines;
 }
 
-/** Network classes a game's code names (a Windows build has no permission list to read): Godot's own. */
+/** Network classes a game's scripts and scenes name (a Windows build has no permission list to read): Godot's own. A
+ * scene names a node's class as type="HTTPRequest", which the word match finds too (network.ts reads .gd, .tscn, .tres). */
 export const NETWORK_CLASSES = /\b(HTTPRequest|HTTPClient|WebSocketPeer|WebSocketMultiplayerPeer|StreamPeerTCP|TCPServer|PacketPeerUDP|UDPServer|ENetMultiplayerPeer|WebRTCPeerConnection|JavaScriptBridge)\b/g;
 export function networkIn(source: string): string[] {
   return [...new Set([...source.matchAll(NETWORK_CLASSES)].map((m) => m[1]))];

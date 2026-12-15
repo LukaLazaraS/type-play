@@ -5,7 +5,7 @@
 // folder store beside Android's: data/windows/<projectId>/<buildId>.zip (kept 30 days or until the next build) and
 // data/steam/<projectId>/<setId>/<name>. Every start, end and failure is announced on the game's stream as { type: "steam" }.
 import { randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -28,6 +28,7 @@ import { PrismaService } from "../prisma.js";
 import { RunRegistry } from "../runs/registry.js";
 import { projectDir } from "../runs/runs.service.js";
 import { GAME_RE, startWindowsJob, TOOLCHAIN_RE, type WindowsJobHandle } from "./job.js";
+import { networkOfFolder } from "./network.js";
 import {
   aiFactsOf,
   applyPatch,
@@ -41,7 +42,6 @@ import {
   KEEP_DAYS,
   leftToday,
   logTailOf,
-  networkIn,
   readProgress,
   SETS_A_DAY,
   stepsOf,
@@ -238,34 +238,11 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  /** The network classes the game's scripts name (its folder at the current version; at most 400 scripts read). */
-  private networkOf(projectId: string): string[] {
-    const dir = projectDir(projectId);
-    const found = new Set<string>();
-    let read = 0;
-    const walk = (rel: string, depth: number) => {
-      if (depth > 6 || read > 400) return;
-      let entries: import("node:fs").Dirent[];
-      try {
-        entries = readdirSync(join(dir, rel), { withFileTypes: true });
-      } catch {
-        return;
-      }
-      for (const e of entries) {
-        if (e.name.startsWith(".") || e.name === "export" || e.name === "test") continue;
-        const p = rel ? `${rel}/${e.name}` : e.name;
-        if (e.isDirectory()) walk(p, depth + 1);
-        else if (e.isFile() && e.name.endsWith(".gd") && read++ <= 400) {
-          try {
-            for (const n of networkIn(readGameFile(dir, p, 512 << 10).toString("utf8"))) found.add(n);
-          } catch {
-            // unreadable: skipped
-          }
-        }
-      }
-    };
-    walk("", 0);
-    return [...found];
+  /** The network classes the game's scripts and scenes name (its folder at the current version: network.ts); null when
+   * none was found but not every file could be read. */
+  private networkOf(projectId: string): string[] | null {
+    const r = networkOfFolder(projectDir(projectId));
+    return r.complete || r.classes.length ? r.classes : null;
   }
 
   private async aiFacts(user: User, project: Project) {
