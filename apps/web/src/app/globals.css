@@ -2742,6 +2742,12 @@ q {
   color: var(--on-paper);
   overflow-wrap: break-word;
 }
+/* An answer's lines (a comparison's questions, ui/Faq.tsx): each starts with whose it is ("Astrocade: …"), so no bullets,
+   and no indent, which at 200% text on a 280px phone left "Everything:" no line of its own. */
+.faq .factlist {
+  padding-left: 0;
+  list-style: none;
+}
 .factlist--ordered {
   list-style: decimal;
 }
