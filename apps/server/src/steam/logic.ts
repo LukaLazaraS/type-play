@@ -29,7 +29,10 @@ export const TEXT_MAX = 8000;
 const ID_RE = /^[1-9]\d{0,9}$/;
 const DAY = 86_400_000;
 
-export const STEP_IDS: readonly SteamStepId[] = ["build", "account", "upload", "pictures", "texts", "release"];
+/** The guide's steps in Valve's order (validation r1 item 5): the store page (pictures, texts) goes for review and public
+ * as Coming Soon at least two weeks before release, so it comes before the upload, which only needs its review before
+ * release. Progress is saved by field, never by a step's place, so a guide saved in the old order reads the same. */
+export const STEP_IDS: readonly SteamStepId[] = ["build", "account", "pictures", "texts", "upload", "release"];
 
 const MODEL_NAMES: Record<string, string> = { fast: "Claude Haiku", smart: "Claude Sonnet", best: "Claude Opus" };
 
@@ -198,7 +201,7 @@ export function datesOf(p: SteamProgress): { afterFee: string | null; afterComin
 }
 
 /** Each step's status: build and pictures from the kept files (older than the current version: attention), the others
- * from what the owner ticked. */
+ * from what the owner ticked. The texts step ends with the store page sent for review, the release step with the build. */
 export function stepsOf(f: { currentVersion: number; build: WindowsBuild; assets: SteamAssets; progress: SteamProgress }): SteamStep[] {
   const p = f.progress;
   const b = f.build;
@@ -213,7 +216,7 @@ export function stepsOf(f: { currentVersion: number; build: WindowsBuild; assets
     account: p.account.ready ? "done" : "todo",
     upload,
     pictures,
-    texts: p.textsDone ? "done" : "todo",
+    texts: p.textsDone && p.release.pageSent ? "done" : "todo",
     release: p.release.pageSent && p.release.buildSent ? "done" : "todo",
   };
   return STEP_IDS.map((id) => ({ id, status: status[id] }));

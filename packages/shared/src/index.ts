@@ -1335,8 +1335,8 @@ export interface AppStoreState {
 // absent). No AI call: the store pictures come from a headless capture (the Play wizard's store job, --device steam), the
 // texts and the AI-disclosure answers are drafted by code from what the game's records say.
 
-/** The guide's steps, in order. */
-export type SteamStepId = "build" | "account" | "upload" | "pictures" | "texts" | "release";
+/** The guide's steps (their order: apps/server/src/steam/logic.ts STEP_IDS, saved by id, never by place). */
+export type SteamStepId = "build" | "account" | "pictures" | "texts" | "upload" | "release";
 /** As the Play wizard's: todo, done, or attention (was done, now needs a look: a build or pictures of an older version). */
 export type SteamStepStatus = "todo" | "done" | "attention";
 export interface SteamStep {

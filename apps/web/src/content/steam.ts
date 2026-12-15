@@ -7,7 +7,10 @@
 import type { SteamCapsuleRole, SteamStepId } from "@typeplay/shared";
 import { android } from "./android";
 
-export const STEP_ORDER: SteamStepId[] = ["build", "account", "upload", "pictures", "texts", "release"];
+/** Valve's order (validation r1 item 5): the store page (pictures, texts) goes for review, then public as Coming Soon at
+ * least two weeks before release; the build needs its review only before release (apps/server/src/steam/logic.ts STEP_IDS). */
+export const STEP_ORDER: SteamStepId[] = ["build", "account", "pictures", "texts", "upload", "release"];
+const stepN = (id: SteamStepId) => STEP_ORDER.indexOf(id) + 1;
 /** The read date of every rule below. */
 export const RULES_READ = "2026-12-15";
 
@@ -28,7 +31,7 @@ export const STEAM_RULES = [
   { id: "fee", url: FEE, read: RULES_READ, rule: "Steam Direct: a $100 USD (or equivalent) fee for each new app, paid to Valve, not refundable; Valve pays it back once the app has $1,000 Adjusted Gross Revenue. VAT or GST may be added." },
   { id: "paperwork", url: ONBOARDING, read: RULES_READ, rule: "Valve's order: sign the digital paperwork, pay the app fee, then add your bank and tax details and verify your identity. The tax check can take up to 30 days. The bank account's holder must have the name you give when onboarding." },
   { id: "fee-wait", url: ONBOARDING, read: RULES_READ, rule: "A 21-day wait between paying the app fee and releasing that game." },
-  { id: "coming-soon", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released." },
+  { id: "coming-soon", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released. The page goes public only after Valve's review: Mark As Ready For Review, then, once approved, Post as Coming Soon." },
   { id: "review-time", url: ONBOARDING, read: RULES_READ, rule: "Valve reviews the store page and the build; a review takes 1-5 days." },
   { id: "review-early", url: REVIEW, read: RULES_READ, rule: "Send the store page for review at least 7 business days before it should go live." },
   { id: "review-build", url: REVIEW, read: RULES_READ, rule: "The build on the default branch is reviewed: the full game, not a demo, it must not crash at start, and each platform needs a launch option pointing at its executable." },
@@ -104,8 +107,8 @@ export const steam = {
     account: { title: "Your Steamworks account", lead: "Steam pages are published from your own Steamworks account. Start it early: Valve's checks and waits take weeks." },
     upload: { title: "Upload the build", lead: "Your app goes to Steam with Valve's SteamPipe tool. TypePlay writes the script for it." },
     pictures: { title: "Store pictures", lead: "Screenshots and Steam's capsules, taken from your game at the sizes Steam asks for." },
-    texts: { title: "Texts and AI answers", lead: "The store page's descriptions, and the answers to the AI questions in Steam's content survey and on itch.io." },
-    release: { title: "Reviews and release", lead: "Valve reviews the store page and the build before either goes public, and new games wait before release." },
+    texts: { title: "Texts and AI answers", lead: "The store page's descriptions and the answers to the AI questions in Steam's content survey and on itch.io. Then the store page goes to Valve for review, and public as Coming Soon." },
+    release: { title: "Build review and release", lead: "Valve reviews the build before release, and a new game waits: the earliest day you can release shows here." },
   } satisfies Record<SteamStepId, { title: string; lead: string }>,
 
   build: {
@@ -206,17 +209,23 @@ export const steam = {
     },
     done: "The texts and the AI answers are filled in on Steam",
     rules: ["survey-ai", "itch-ai", "itch-field"] as SteamRuleId[],
+    /** The step's end: the store page's review and Coming Soon (Valve: before the two-week wait can start). */
+    review: {
+      title: "The store page's review",
+      text: "With the pictures and texts on the store page, send it for review in Steamworks. Once Valve approves it, make it public as Coming Soon: the two weeks before release count from that day.",
+      rules: ["review-early", "review-time", "coming-soon"] as SteamRuleId[],
+    },
+    pageSent: "The store page is sent for review",
+    comingSoon: { label: "The day your Coming Soon page went public", hint: "For the two-week wait." },
   },
 
   release: {
-    comingSoon: { label: "The day your Coming Soon page went public", hint: "For the two-week wait." },
-    pageSent: "The store page is sent for review",
     buildSent: "The build is sent for review",
     earliest: (iso: string) => `The earliest you can release: ${day(iso)}.`,
     afterFee: (iso: string) => `21 days after the fee: ${day(iso)}.`,
     afterComingSoon: (iso: string) => `Two weeks of Coming Soon: ${day(iso)}.`,
-    noDates: "Give the day you paid the fee (step 2) and the day your Coming Soon page went public, and the earliest release day shows here.",
-    rules: ["coming-soon", "fee-wait", "review-early", "review-time"] as SteamRuleId[],
+    noDates: `Give the day you paid the fee (step ${stepN("account")}) and the day your Coming Soon page went public (step ${stepN("texts")}), and the earliest release day shows here.`,
+    rules: ["review-time", "fee-wait", "coming-soon"] as SteamRuleId[],
   },
 
   /** On the game screen and in its menu. */

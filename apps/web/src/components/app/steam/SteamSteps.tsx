@@ -169,7 +169,7 @@ export function AccountStep({ state, save }: { state: SteamState; save: SteamSav
   );
 }
 
-/** Step 3: the IDs, SteamPipe's script and command, and the checks before review. */
+/** Step 5: the IDs, SteamPipe's script and command, and the checks before review. */
 export function UploadStep({ state, save }: { state: SteamState; save: SteamSave }) {
   const t = steam.upload;
   const p = state.progress;
@@ -303,7 +303,7 @@ function Shot({ projectId, picture, stamp, label, name }: { projectId: string; p
   );
 }
 
-/** Step 4: the screenshots and the seven capsules, taken from the game. */
+/** Step 3: the screenshots and the seven capsules, taken from the game. */
 export function PicturesStep({ projectId, state, save, onState }: { projectId: string; state: SteamState; save: SteamSave; onState: (s: SteamState) => void }) {
   const t = steam.pictures;
   const a = state.assets;
@@ -412,10 +412,13 @@ function Words({ k, state, save, max, grow }: { k: TextKey; state: SteamState; s
   );
 }
 
-/** Step 5: the store texts and the AI answers, drafted by code from the game's records, editable, each with Copy. */
+/** Step 4: the store texts and the AI answers, drafted by code from the game's records, editable, each with Copy; then
+ * the store page sent for review and the day it went public as Coming Soon (Valve's order: before the upload). */
 export function TextsStep({ state, save }: { state: SteamState; save: SteamSave }) {
   const t = steam.texts;
   const f = state.draft.facts;
+  const r = state.progress.release;
+  const [day, setDay] = useState(r.comingSoonOn ?? "");
   const facts = [
     t.facts.models(f.models),
     f.codeArt && t.facts.art,
@@ -445,18 +448,11 @@ export function TextsStep({ state, save }: { state: SteamState; save: SteamSave 
       <Checkbox checked={state.progress.textsDone} onChange={(textsDone) => save({ textsDone })}>
         {t.done}
       </Checkbox>
-    </>
-  );
-}
-
-/** Step 6: Coming Soon, the two reviews, and the earliest release day from Valve's waits. */
-export function ReleaseStep({ state, save }: { state: SteamState; save: SteamSave }) {
-  const t = steam.release;
-  const r = state.progress.release;
-  const d = state.dates;
-  const [day, setDay] = useState(r.comingSoonOn ?? "");
-  return (
-    <>
+      <h3 id="steam-review" className="playwiz__h3">
+        {t.review.title}
+      </h3>
+      <p className="playwiz__text">{t.review.text}</p>
+      <Rules ids={t.review.rules} />
       <Checkbox checked={r.pageSent} onChange={(pageSent) => save({ release: { pageSent } })}>
         {t.pageSent}
       </Checkbox>
@@ -477,6 +473,17 @@ export function ReleaseStep({ state, save }: { state: SteamState; save: SteamSav
           }}
         />
       </div>
+    </>
+  );
+}
+
+/** Step 6: the earliest release day from Valve's waits, and the build sent for review. */
+export function ReleaseStep({ state, save }: { state: SteamState; save: SteamSave }) {
+  const t = steam.release;
+  const r = state.progress.release;
+  const d = state.dates;
+  return (
+    <>
       <Panel className="playwiz__box" aria-live="polite">
         {d.earliest ? <p className="playwiz__text"><b>{t.earliest(d.earliest)}</b></p> : <p className="playwiz__text">{t.noDates}</p>}
         {(d.afterFee || d.afterComingSoon) && (

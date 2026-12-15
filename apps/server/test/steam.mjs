@@ -94,7 +94,17 @@ ok(d.earliest === "2026-12-31", "the fee's wait is the later one");
 const build = (o = {}) => ({ status: "done", id: "p-w1", versionN: 3, expired: false, zipName: "a.zip", exeName: "a.exe", leftToday: 9, ...o });
 const assets = (o = {}) => ({ status: "done", versionN: 3, shots: [{}], capsules: [{}], madeAt: null, leftToday: 6, ...o });
 const st = (o) => Object.fromEntries(L.stepsOf({ currentVersion: 3, build: build(), assets: assets(), progress: empty, ...o }).map((s) => [s.id, s.status]));
-ok(L.STEP_IDS.join() === "build,account,upload,pictures,texts,release", "six steps in order");
+ok(L.STEP_IDS.join() === "build,account,pictures,texts,upload,release", "six steps in Valve's order: the store page (pictures, texts, its review) before the upload");
+ok(L.stepsOf({ currentVersion: 3, build: build(), assets: assets(), progress: empty }).map((s) => s.id).join() === L.STEP_IDS.join(), "the steps come in that order");
+// A guide saved in the old order (build, account, upload, pictures, texts, release): progress is kept by field, so each
+// tick lands on its own step by id, whatever its place now (validation r1 item 5).
+{
+  const old = L.readProgress({ account: { ready: true, feePaidOn: "2026-12-01" }, appId: "480", depotId: "481", uploaded: true, picturesUp: false, texts: { short: "Hi", about: null, steamAi: null, itchAi: null }, textsDone: true, release: { comingSoonOn: "2026-12-05", pageSent: true, buildSent: false } });
+  const byId = Object.fromEntries(L.stepsOf({ currentVersion: 3, build: build(), assets: assets(), progress: old }).map((s) => [s.id, s.status]));
+  ok(byId.build === "done" && byId.account === "done" && byId.pictures === "todo" && byId.texts === "done" && byId.upload === "done" && byId.release === "todo", `an old guide's ticks map by id (${JSON.stringify(byId)})`);
+  const first = L.stepsOf({ currentVersion: 3, build: build(), assets: assets(), progress: old }).find((s) => s.status !== "done")?.id;
+  ok(first === "pictures", "the page opens an old guide on its first step not done, by id");
+}
 ok(st({}).build === "done" && st({}).account === "todo" && st({}).pictures === "todo", "a build of the current version is done; untouched steps are todo");
 ok(st({ build: build({ versionN: 2 }) }).build === "attention", "a build of an older version: attention");
 ok(st({ build: build({ expired: true }) }).build === "attention", "a build past its 30 days: attention");
@@ -105,7 +115,8 @@ ok(st({ progress: { ...empty, uploaded: true, appId: "480", depotId: "481" } }).
 ok(st({ progress: { ...empty, uploaded: true, appId: "480", depotId: "481" }, build: build({ versionN: 2 }) }).upload === "attention", "uploaded, then a newer version: attention");
 ok(st({ progress: { ...empty, picturesUp: true } }).pictures === "done" && st({ progress: { ...empty, picturesUp: true }, assets: assets({ versionN: 2 }) }).pictures === "attention", "pictures up: done; of an older version: attention");
 ok(st({ progress: { ...empty, release: { comingSoonOn: null, pageSent: true, buildSent: false } } }).release === "todo" && st({ progress: { ...empty, release: { comingSoonOn: null, pageSent: true, buildSent: true } } }).release === "done", "release: both reviews sent");
-ok(st({ progress: { ...empty, account: { ready: true, feePaidOn: null }, textsDone: true } }).account === "done" && st({ progress: { ...empty, textsDone: true } }).texts === "done", "ticks make their steps done");
+ok(st({ progress: { ...empty, account: { ready: true, feePaidOn: null }, textsDone: true } }).account === "done" && st({ progress: { ...empty, textsDone: true, release: { comingSoonOn: null, pageSent: true, buildSent: false } } }).texts === "done", "ticks make their steps done");
+ok(st({ progress: { ...empty, textsDone: true } }).texts === "todo", "texts filled in but the store page not sent for review: the texts step isn't done (its review is the step's end)");
 ok(L.leftToday([new Date(NOW - 3600e3), new Date(NOW - 90000e3)], NOW, 10) === 9 && L.leftToday(Array(12).fill(NOW), NOW, 10) === 0, "builds left today: the last 24 hours only, never below 0");
 
 // ---- build names, versions, the upload script ----------------------------------------------------------------------

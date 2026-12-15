@@ -5,9 +5,9 @@
 //   npm run shot:steam -w web -- [outDir] [--quick] [--shapes=280,computer]
 // A Medium test user builds a game and, on a computer, finds the Steam pill on the game's bar (on a phone the More menu's
 // row), then walks all six steps: the Windows app made and downloaded, the Steamworks account ticked with the fee's day,
-// the App ID and depot ID going into SteamPipe's script (copied), the pictures taken (5 screenshots, the seven capsules)
-// and downloaded, the texts edited and back to the draft, the AI answers copied, the Coming Soon day giving the earliest
-// release. It reloads and finds everything there; a second browser sees the same; another user gets the not-found page;
+// the pictures taken (5 screenshots, the seven capsules) and downloaded, the texts edited and back to the draft, the AI
+// answers copied, the store page sent for review and its Coming Soon day giving the earliest release, the App ID and
+// depot ID going into SteamPipe's script (copied), the build sent for review (Valve's order: validation r1 item 5). It reloads and finds everything there; a second browser sees the same; another user gets the not-found page;
 // a Free user the plan panel; a game whose first build failed the "build it first" panel; a game named FAIL a failed
 // Windows build with its Details. Then 280, 320, 390 and a computer at 100% and 200% text, every screen (each step, the
 // empty build step, the failed build, Free, no game, the bar / the More menu) and the worst case (break-ui: a 30-letter
@@ -148,8 +148,8 @@ async function framesOf(page, name, width, selector = null, max = 4) {
   }
 }
 
-const STEPS = ["build", "account", "upload", "pictures", "texts", "release"];
-const TITLES = { build: "The Windows app", account: "Your Steamworks account", upload: "Upload the build", pictures: "Store pictures", texts: "Texts and AI answers", release: "Reviews and release" };
+const STEPS = ["build", "account", "pictures", "texts", "upload", "release"];
+const TITLES = { build: "The Windows app", account: "Your Steamworks account", upload: "Upload the build", pictures: "Store pictures", texts: "Texts and AI answers", release: "Build review and release" };
 const statuses = (page) => page.locator(".steplist__link").evaluateAll((els) => els.map((e) => e.getAttribute("data-status")));
 async function openStep(page, id, step) {
   await page.goto(`${base}/games/${id}/steam?step=${step}`, { waitUntil: "domcontentloaded", timeout: 180_000 });
@@ -278,7 +278,7 @@ try {
   await measure(page, "flow build done", false, false);
 
   // ---- Step 2: the account ---------------------------------------------------------------------------------------------
-  await page.getByRole("button", { name: /^Next: Your Steamworks account/ }).click();
+  await page.getByRole("button", { name: /^Next: / }).click();
   await page.locator("#steam-step-title", { hasText: TITLES.account }).waitFor();
   check("Next: the URL holds the step and the keyboard is on its heading", page.url().endsWith("?step=account") && (await page.evaluate(() => document.activeElement?.id)) === "steam-step-title");
   check("account: Open Steamworks goes to Valve's partner site", (await page.getByRole("link", { name: "Open Steamworks" }).getAttribute("href")) === "https://partner.steamgames.com/");
@@ -294,39 +294,8 @@ try {
   await waitFor("account step done", async () => (await statuses(page))[1] === "done", 20);
   await shot(page, "flow-03-account");
 
-  // ---- Step 3: the upload ----------------------------------------------------------------------------------------------
-  await page.getByRole("button", { name: /^Next: Upload the build/ }).click();
-  await page.locator("#steam-step-title", { hasText: TITLES.upload }).waitFor();
-  await page.locator("#steam-app-id").fill("12x");
-  check("upload: an App ID that isn't digits says so", (await page.locator("#steam-app-id").getAttribute("aria-invalid")) === "true" || (await page.locator(".playwiz__step .field-hint, .playwiz__step [id$=-error]").count()) > 0);
-  await page.locator("#steam-app-id").fill("2345670");
-  await page.locator("#steam-depot-id").fill("2345670");
-  check("upload: a Depot ID equal to the App ID says the depot has its own", await page.getByText("The depot has its own ID, not the App ID").isVisible());
-  await page.locator("#steam-depot-id").fill("2345671");
-  const s3 = await waitFor("the IDs saved", async () => {
-    const s = await steamState(id);
-    return s.progress.appId === "2345670" && s.progress.depotId === "2345671" ? s : null;
-  }, 20);
-  await page.waitForFunction(() => document.querySelector(".steamwiz__code")?.textContent?.includes("2345670"), null, { timeout: 15_000 });
-  check("upload: the script has the App ID and depot ID", s3.upload.script.includes('"AppID" "2345670"') || (s3.upload.script.includes("2345670") && s3.upload.script.includes("2345671")));
-  await page.getByRole("button", { name: /^Copy script/ }).click();
-  check("upload: Copy script puts the script on the clipboard", await clipIs(s3.upload.script));
-  const scriptFile = await download(page.getByRole("button", { name: "Download script" }));
-  check("upload: Download script saves it under its .vdf name", scriptFile === s3.upload.scriptName && /\.vdf$/.test(scriptFile), scriptFile);
-  await page.getByRole("button", { name: /^Copy command/ }).click();
-  check("upload: Copy command puts the command on the clipboard", await clipIs(s3.upload.command));
-  await page.getByRole("checkbox", { name: /^Uploaded, set live/ }).check();
-  await waitFor("upload step done", async () => (await statuses(page))[2] === "done", 20);
-  await shot(page, "flow-04-upload");
-  await measure(page, "flow upload", false, false);
-
-  // Reload mid-way: the step from the URL, the progress from the API.
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("#steam-step-title", { hasText: TITLES.upload }).waitFor({ timeout: 60_000 });
-  check("reload mid-way: on the same step, steps 1-3 done, the IDs in their fields", JSON.stringify((await statuses(page)).slice(0, 3)) === JSON.stringify(["done", "done", "done"]) && (await page.locator("#steam-app-id").inputValue()) === "2345670");
-
-  // ---- Step 4: the pictures --------------------------------------------------------------------------------------------
-  await page.getByRole("button", { name: /^Next: Store pictures/ }).click();
+  // ---- Step 3: the pictures --------------------------------------------------------------------------------------------
+  await page.getByRole("button", { name: /^Next: / }).click();
   await page.locator("#steam-step-title", { hasText: TITLES.pictures }).waitFor();
   await page.getByRole("button", { name: "Take the pictures" }).click();
   await page.getByText("Taking pictures of your game").waitFor({ timeout: 15_000 }).catch(() => {});
@@ -345,11 +314,11 @@ try {
   const all = await download(page.getByRole("button", { name: /^Download all/ }));
   check("pictures: Download all is a .zip", /\.zip$/.test(all), all);
   await page.getByRole("checkbox", { name: /^The pictures are on my store page/ }).check();
-  await waitFor("pictures step done", async () => (await statuses(page))[3] === "done", 20);
+  await waitFor("pictures step done", async () => (await statuses(page))[2] === "done", 20);
   await shot(page, "flow-06-pictures");
 
-  // ---- Step 5: the texts and the AI answers ----------------------------------------------------------------------------
-  await page.getByRole("button", { name: /^Next: Texts and AI answers/ }).click();
+  // ---- Step 4: the texts, the AI answers, the store page's review ----------------------------------------------------------------------------
+  await page.getByRole("button", { name: /^Next: / }).click();
   await page.locator("#steam-step-title", { hasText: TITLES.texts }).waitFor();
   const s5 = await steamState(id);
   check("texts: the drafts fill the fields", (await page.locator("#steam-short").inputValue()) === s5.draft.short && (await page.locator("#steam-steamAi").inputValue()) === s5.draft.steamAi);
@@ -381,22 +350,64 @@ try {
   await waitFor("back to the draft", async () => ((await steamState(id)).progress.texts.itchAi === null ? true : null), 15);
   check("texts: Use the draft again", (await page.locator("#steam-itchAi").inputValue()) === s5.draft.itchAi);
   await page.getByRole("checkbox", { name: /^The texts and the AI answers are filled in/ }).check();
-  await waitFor("texts step done", async () => (await statuses(page))[4] === "done", 20);
-  await shot(page, "flow-07-texts");
-
-  // ---- Step 6: reviews and release -------------------------------------------------------------------------------------
-  await page.getByRole("button", { name: /^Next: Reviews and release/ }).click();
-  await page.locator("#steam-step-title", { hasText: TITLES.release }).waitFor();
-  check("release: with only the fee's day, the 21-day date shows", (await page.locator(".playwiz__step").innerText()).includes("21 days after the fee:"));
+  await waitFor("texts ticked", async () => ((await steamState(id)).progress.textsDone ? true : null), 20);
+  check("texts: filled in, the store page not yet sent for review: the step isn't done", (await statuses(page))[3] === "todo");
+  // Valve's order: the store page's review and Coming Soon end this step, before the upload (validation r1 item 5).
+  check("texts: the store page's review and Coming Soon come after the AI answers, at the step's end", await page.evaluate(() => {
+    const at = (sel) => document.querySelector(sel);
+    const follows = (x, y) => !!(x && y && x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return follows(at("#steam-itchAi"), at("#steam-review")) && follows(at("#steam-review"), at("#steam-coming-soon")) && follows(at("#steam-coming-soon"), at(".playwiz__pager"));
+  }));
   const soon = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
   await page.locator("#steam-coming-soon").fill(soon);
   const s6 = await waitFor("the Coming Soon day", async () => {
     const s = await steamState(id);
     return s.dates.earliest && s.progress.release.comingSoonOn === soon ? s : null;
   }, 20);
-  check("release: the earliest day is the later of the two waits", s6.dates.earliest === [s6.dates.afterFee, s6.dates.afterComingSoon].sort().pop());
-  await page.getByText(/^The earliest you can release:/).waitFor({ timeout: 10_000 });
+  check("texts: the Coming Soon day gives the earliest release, the later of the two waits", s6.dates.earliest === [s6.dates.afterFee, s6.dates.afterComingSoon].sort().pop());
   await page.getByRole("checkbox", { name: "The store page is sent for review" }).check();
+  await waitFor("texts step done", async () => (await statuses(page))[3] === "done", 20);
+  await shot(page, "flow-07-texts");
+  await measure(page, "flow texts", false, false);
+
+  // ---- Step 5: the upload ----------------------------------------------------------------------------------------------
+  await page.getByRole("button", { name: /^Next: / }).click();
+  await page.locator("#steam-step-title", { hasText: TITLES.upload }).waitFor();
+  await page.locator("#steam-app-id").fill("12x");
+  check("upload: an App ID that isn't digits says so", (await page.locator("#steam-app-id").getAttribute("aria-invalid")) === "true" || (await page.locator(".playwiz__step .field-hint, .playwiz__step [id$=-error]").count()) > 0);
+  await page.locator("#steam-app-id").fill("2345670");
+  await page.locator("#steam-depot-id").fill("2345670");
+  check("upload: a Depot ID equal to the App ID says the depot has its own", await page.getByText("The depot has its own ID, not the App ID").isVisible());
+  await page.locator("#steam-depot-id").fill("2345671");
+  const s3 = await waitFor("the IDs saved", async () => {
+    const s = await steamState(id);
+    return s.progress.appId === "2345670" && s.progress.depotId === "2345671" ? s : null;
+  }, 20);
+  await page.waitForFunction(() => document.querySelector(".steamwiz__code")?.textContent?.includes("2345670"), null, { timeout: 15_000 });
+  check("upload: the script has the App ID and depot ID", s3.upload.script.includes('"AppID" "2345670"') || (s3.upload.script.includes("2345670") && s3.upload.script.includes("2345671")));
+  await page.getByRole("button", { name: /^Copy script/ }).click();
+  check("upload: Copy script puts the script on the clipboard", await clipIs(s3.upload.script));
+  const scriptFile = await download(page.getByRole("button", { name: "Download script" }));
+  check("upload: Download script saves it under its .vdf name", scriptFile === s3.upload.scriptName && /\.vdf$/.test(scriptFile), scriptFile);
+  await page.getByRole("button", { name: /^Copy command/ }).click();
+  check("upload: Copy command puts the command on the clipboard", await clipIs(s3.upload.command));
+  await page.getByRole("checkbox", { name: /^Uploaded, set live/ }).check();
+  await waitFor("upload step done", async () => (await statuses(page))[4] === "done", 20);
+  await shot(page, "flow-04-upload");
+  await measure(page, "flow upload", false, false);
+
+  // Reload mid-way: the step from the URL, the progress from the API.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("#steam-step-title", { hasText: TITLES.upload }).waitFor({ timeout: 60_000 });
+  check("reload mid-way: on the same step, steps 1-5 done, the IDs in their fields", JSON.stringify((await statuses(page)).slice(0, 5)) === JSON.stringify(["done", "done", "done", "done", "done"]) && (await page.locator("#steam-app-id").inputValue()) === "2345670");
+
+  // ---- Step 6: the build's review and release ---------------------------------------------------------------------
+  await page.getByRole("button", { name: /^Next: / }).click();
+  await page.locator("#steam-step-title", { hasText: TITLES.release }).waitFor();
+  const relText = await page.locator(".playwiz__step").innerText();
+  check("release: the fee's wait and the two weeks of Coming Soon show", relText.includes("21 days after the fee:") && relText.includes("Two weeks of Coming Soon:"));
+  await page.getByText(/^The earliest you can release:/).waitFor({ timeout: 10_000 });
+  check("release: the store page's review and Coming Soon aren't asked again here", !(await page.locator("#steam-coming-soon").count()) && !(await page.getByRole("checkbox", { name: "The store page is sent for review" }).count()));
   await page.getByRole("checkbox", { name: "The build is sent for review" }).check();
   await waitFor("release step done", async () => (await statuses(page))[5] === "done", 20).catch(() => null);
   check("release: step 6 done, 6 of 6", (await statuses(page)).every((s) => s === "done") && (await page.locator(".playwiz__done").innerText()) === "6 of 6 done", JSON.stringify(await statuses(page)));
@@ -407,11 +418,11 @@ try {
   // The end: a reload, a second browser, another user, Free, no game, a failed build.
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("#steam-step-title", { hasText: TITLES.release }).waitFor({ timeout: 60_000 });
-  check("reload at the end: six of six done, the day still there", (await statuses(page)).every((s) => s === "done") && (await page.locator("#steam-coming-soon").inputValue()) === soon);
+  check("reload at the end: six of six done, the earliest day still there", (await statuses(page)).every((s) => s === "done") && (await page.locator(".playwiz__step").innerText()).includes("The earliest you can release:"));
   const ctx2 = await contextAs(who, { width: 390, height: 844 }, true);
   const p2 = watch(await ctx2.newPage());
   await openStep(p2, id, "texts");
-  check("another browser: the same texts", (await p2.locator("#steam-steamAi").inputValue()) === edited);
+  check("another browser: the same texts and Coming Soon day", (await p2.locator("#steam-steamAi").inputValue()) === edited && (await p2.locator("#steam-coming-soon").inputValue()) === soon);
   await openStep(p2, id, "upload");
   check("another browser: the same IDs and steps", (await p2.locator("#steam-depot-id").inputValue()) === "2345671" && (await statuses(p2)).every((s) => s === "done"));
   await measure(p2, "another browser", true, false);

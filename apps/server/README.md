@@ -1766,8 +1766,9 @@ $100 per app, paid to Valve) and SteamPipe.
 `scripts/local-site.mjs` turns it on for http://localhost:3000; live it is off until `deploy/api/compose.yaml` sets it.
 
 **Routes** (contract in `packages/shared/src/index.ts`, `SteamState`):
-- `GET /projects/:id/steam`: the build, the picture set, the six steps (build, account, upload, pictures, texts,
-  release) with todo/done/attention, the saved progress, the drafts (short text, About this game, Steam's and itch.io's
+- `GET /projects/:id/steam`: the build, the picture set, the six steps in Valve's order (build, account, pictures,
+  texts with the store page's review and Coming Soon at its end, upload, release; progress is saved by field, so a guide
+  saved in the earlier order reads the same) with todo/done/attention, the saved progress, the drafts (short text, About this game, Steam's and itch.io's
   AI answers), the SteamPipe build script and command, and the earliest release day from Valve's waits.
 - `PATCH /projects/:id/steam`: saves progress (ticks, App ID and depot ID as digits, the fee and Coming Soon days, the
   edited texts; strict keys, 400 names the field). It lives in the `SteamGuide` row, so it survives a reload and another
