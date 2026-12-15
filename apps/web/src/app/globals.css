@@ -2742,6 +2742,10 @@ q {
   color: var(--on-paper);
   overflow-wrap: break-word;
 }
+/* A comparison's four questions two by two on a wide screen (three across left the fourth alone in its row). */
+.compare-page .faq {
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
 /* An answer's lines (a comparison's questions, ui/Faq.tsx): each starts with whose it is ("Astrocade: …"), so no bullets,
    and no indent, which at 200% text on a 280px phone left "Everything:" no line of its own. */
 .faq .factlist {
