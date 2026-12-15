@@ -140,7 +140,8 @@ try {
       summary.games.push(row);
       continue;
     }
-    ok(st.assets.shots.length >= 5 && st.assets.shots.length <= 8, `${st.assets.shots.length} screenshots (Valve: at least 5)`);
+    const playShots = st.assets.shots.filter((s) => !s.start).length;
+    ok(playShots >= 5 && st.assets.shots.length <= 8, `${playShots} pictures of play and ${st.assets.shots.length - playShots} start screen (Valve: at least 5 of play)`);
     ok(st.assets.capsules.length === 7 && Object.keys(SIZES).every((r) => st.assets.capsules.some((c) => c.role === r)), "the seven capsules");
     const dir = join(OUT, game);
     mkdirSync(dir, { recursive: true });

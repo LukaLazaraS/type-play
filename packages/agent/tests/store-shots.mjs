@@ -224,6 +224,18 @@ const isPanel = overlayTest(pStart, pPlay);
 ok(isPanel(pPlay[2]) && !isPanel(pPlay[0]) && !isPanel(pPlay[1]) && !isPanel(pPlay[3]), 'the picture with the title look\'s panel up is an overlay, the others are not');
 ok(!pickShots([pStart, ...pPlay]).some((c) => c.moment === 'play-8s'), 'a game-over panel goes when 3 clear pictures remain, however detailed');
 ok(overlayTest(null, pPlay)(pPlay[2]) === false, 'no start screen: nothing is called an overlay');
+// A stage in another colour (Rooftop Ninja's pink sky, 12-16): its picture is the most unlike the title, but the title's
+// flat sky is not its panel, so the ordinary play pictures are not panels.
+const skyline = (sky, dx = 0, panel = false) => picture(W, H, (x, y) => {
+  if (panel && y >= 50 && y < 130 && x >= 20 && x < 88) return [30, 45, 110];
+  if (y > 140) return ((x + dx) % 23 < 12) ? [200, 150, 60] : [40, 30, 50];
+  return sky;
+});
+const sStart = { moment: 'start', thumb: thumb(skyline([60, 40, 90], 0, true), ...cells), blank: false, detail: 8, colourful: 40, lum: 50 };
+const sPlay = [5, 9, 14, 18].map((dx, i) => cand(`play-${i + 3}s`, 0, { thumb: thumb(skyline([70, 50, 100], dx), ...cells) }));
+sPlay.push(cand('play-9s', 0, { thumb: thumb(skyline([230, 120, 190], 3), ...cells) }));
+const bySky = overlayTest(sStart, sPlay);
+ok(!sPlay.some(bySky), `a stage in another colour: no play picture called a panel (${sPlay.filter(bySky).length} were)`);
 // The other sign: a panel's lines of lettering in the middle where play has little (cells of detailOf's text grid).
 const gridWith = (on) => { const g = { cols: 27, rows: 48, cellPx: 40, art: new Float32Array(27 * 48), text: new Float32Array(27 * 48) }; for (let k = 0; k < on; k++) g.text[(16 + Math.floor(k / 20)) * 27 + 4 + (k % 20)] = 100; return g; };
 const wStart = { ...pStart, grid: gridWith(80) };

@@ -558,14 +558,18 @@ export function middleText(c) {
  *   strokes too, in every picture of it). Measured 11-22: game-over panels 33-36 cells, titles 53-107, play 0-8
  *   (racer 16-52 with a title of 91);
  * - the title panel's look: every panel of a game has one look (rules/BASE.md "One look"). The start screen's flat
- *   cells (a StyleBoxFlat, the dimmed game behind it) that differ from the play picture least like it are the panel;
+ *   cells (a StyleBoxFlat, the dimmed game behind it) that differ from a play picture unlike it (not the very least like it) are the panel;
  *   a picture matching the start screen on 40 % of them has it up (play pictures measured at most 18 %).
  * Returns a predicate on candidates; never true without a start screen.
  */
 export function overlayTest(start, play) {
   if (!start || !play.length) return () => false;
   const most = (p, q, i, j = i) => Math.max(Math.abs(p.data[i * 3] - q.data[j * 3]), Math.abs(p.data[i * 3 + 1] - q.data[j * 3 + 1]), Math.abs(p.data[i * 3 + 2] - q.data[j * 3 + 2]));
-  const ref = play.reduce((x, c) => (difference(c.thumb, start.thumb).mean > difference(x.thumb, start.thumb).mean ? c : x));
+  // The play picture to compare with: one of the most unlike the start screen, but not the single most unlike: a
+  // stage in another colour (Rooftop Ninja's pink sky, 12-16) made every cell of the title's backdrop "the panel", and
+  // then 12 of 15 ordinary play pictures had it up. A quarter of the way down the list, past an outlier or two.
+  const byDiff = play.map((c) => [difference(c.thumb, start.thumb).mean, c]).sort((a, b) => b[0] - a[0]);
+  const ref = byDiff[Math.floor(byDiff.length / 4)][1];
   const { cols, rows } = start.thumb, n = cols * rows, mask = [];
   const flat = (i) => {
     const r = Math.floor(i / cols), k = i % cols;
@@ -942,6 +946,15 @@ async function run(opts, t0) {
 
     const picked = pickShots(cands, { max: maxShots, min: steam ? STEAM_MIN_SHOTS : 0 });
     log(`picked ${picked.map((c) => c.moment).join(', ')} of ${cands.length}`);
+    {
+      // Why the others were left out, for the job's log (a real run of Rooftop Ninja kept 2 of 15 play pictures, 12-16).
+      const usable = cands.filter((c) => !c.blank), startC = usable.find((c) => c.moment === 'start');
+      const raw = usable.filter((c) => c.moment !== 'start'), panel = overlayTest(startC, raw);
+      const lums = raw.map((c) => c.lum).sort((a, b) => a - b), median = lums.length ? lums[lums.length >> 1] : 0;
+      const why = cands.filter((c) => !picked.some((p) => p.moment === c.moment))
+        .map((c) => `${c.moment} (${c.blank ? 'blank' : panel(c) ? 'a panel' : c.lum < median * 0.72 ? 'dimmed' : 'alike or no room'})`);
+      if (why.length) log(`left out ${why.join(', ')}`);
+    }
     if (picked.length < 2) {
       const blank = cands.filter((c) => c.blank).length;
       throw new StoreError(blank >= cands.length - 1
