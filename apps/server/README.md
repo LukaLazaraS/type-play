@@ -64,6 +64,8 @@ it starts inherit that.
 - iOS export and the App Store wizard: `IOS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off), `IOS_KEY_MASTER`
   (64 hex; `IOS_KEY_MASTER_PREV` while rotating), `IOS_BUILDER_REPO` / `IOS_BUILDER_REF`, `IOS_CERT_MAX` (3), and for
   dev/tests only `IOS_FAKE=1`, `IOS_FAKE_STEP_SECONDS`, `CODEMAGIC_API_URL`, `ASC_API_URL`: section "iOS export" below
+- Windows export and the Steam guide: `WINDOWS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off),
+  `WINDOWS_BUILD_TIMEOUT_MIN` (9), `WINDOWS_TEMPLATE`, and for dev/tests only `WINDOWS_FAKE=1`: section "Windows export and the Steam guide" below
 - Notifications: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (the pair every push is signed with; both or neither),
   `VAPID_SUBJECT` (mailto:hello@typeplay.app), `PUSH_ALLOW_LOCAL=1` (tests only): section "Notifications" below
 - The Anthropic spend stop: `HQ_ALERT_URL` (live: the hq-heartbeat container's internal path, set in `deploy/api/compose.yaml`;
@@ -1740,6 +1742,65 @@ for the test bundle `app.typeplay.test.ios1` and Apple's API can't make one (`do
 shape × 100/200% text). **To turn it on:** Luka's sign-in and the test app record (#30), one rerun of
 `npm run test:ios:real` to Publishing success, the privacy wording (#29), then `node deploy/deploy.mjs ios-key`,
 `IOS_EXPORT: "admins"` in `deploy/api/compose.yaml` for a live trial, then `"1"`.
+
+## Windows export and the Steam guide (2026-12-15)
+
+A game's Windows build (one `.exe` with the game inside, zipped with a README) and the `/games/<id>/steam` guide to a
+ready Steam page. Same plans as Android: paid plans, no credits; Free reads the guide (GET 200) and every write is 403
+`plan_no_export`. Steam's own rules the guide states are in `apps/web/src/content/steam.ts`, each with Valve's URL and
+the day it was read. TypePlay never uploads to Steam: the owner uses their own Steamworks account (Steam Direct fee
+$100 per app, paid to Valve) and SteamPipe.
+
+**Env keys**: `WINDOWS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off: every route 503 `windows_off`,
+`/me` `features.windows` false), `WINDOWS_BUILD_TIMEOUT_MIN` (9), `WINDOWS_TEMPLATE` (this PC's Godot template
+`%APPDATA%\Godot\export_templates\4.7.2.stable\windows_release_x86_64.exe` by default), and for dev/tests only
+`WINDOWS_FAKE=1` (refused in production): a small real zip after 1.5 s; a game named with `FAIL` fails, `SLOW` takes 8 s.
+`scripts/local-site.mjs` turns it on for http://localhost:3000; live it is off until `deploy/api/compose.yaml` sets it.
+
+**Routes** (contract in `packages/shared/src/index.ts`, `SteamState`):
+- `GET /projects/:id/steam`: the build, the picture set, the six steps (build, account, upload, pictures, texts,
+  release) with todo/done/attention, the saved progress, the drafts (short text, About this game, Steam's and itch.io's
+  AI answers), the SteamPipe build script and command, and the earliest release day from Valve's waits.
+- `PATCH /projects/:id/steam`: saves progress (ticks, App ID and depot ID as digits, the fee and Coming Soon days, the
+  edited texts; strict keys, 400 names the field). It lives in the `SteamGuide` row, so it survives a reload and another
+  browser (the page's `?step=` opens a step).
+- `POST /projects/:id/windows/build` 202: one at a time per game, 409 while the game changes or another export runs
+  (an Android build, store pictures), 429 after 10 a day. Done is pushed as `{type:"steam"}` on the game's event stream.
+- `GET /projects/:id/windows/download`: the zip, `<slug>-windows-v<n>.zip` (410 past its 30 days or when gone).
+- `POST /projects/:id/steam/pictures` 202 (6 sets a day): the runner's store job with `--device steam`, a mouse instead
+  of touch so no touch buttons show: 5-8 screenshots at 1920×1080 and the seven capsules at Valve's sizes (header
+  920×430, small 462×174, main 1232×706, vertical 748×896, library capsule 600×900, library hero 3840×1240 with no
+  text, library logo 1280×720 PNG). `GET /projects/:id/steam/files/:name` one picture, `GET .../steam/pictures.zip`
+  everything for the store page (pictures, texts, AI answers, the `.vdf`, a README).
+
+**The job** (`src/steam/job.ts`; live the runner's `windows` kind in `runner/runner.mjs`, 10-minute limit, sharing the
+Android jobs' turn): the game's commit archived into a scratch folder, then `runner/windows-prepare.mjs` (our "Windows
+Desktop" preset replaces any of the agent's: x86_64, `embed_pck` so it is one file, no console, not signed,
+`modify_resources` for the icon and version; `project.godot` gets the game's name, no Godot boot logo, no editor plugins,
+and the `TypePlayDesktop` autoload from `runner/windows-desktop.gd`: on Windows only it shrinks a window bigger than the
+screen to 90% of it, keeping the shape, and F11 / Alt+Enter toggle full screen; closing is the window's X or Alt+F4,
+because Esc is often the game's pause), `godot --import`, the close check (the same exit check as Android, so a game
+that crashes at close fails here), `--export-release "Windows Desktop"`, and `runner/windows-pack.mjs` (the `.exe` and a
+README saying what Windows SmartScreen shows for an unsigned app and to click "More info" then "Run anyway"). The API
+keeps the latest build in `data/windows/<projectId>/` for 30 days or until the next one (sha256 recorded).
+
+**Icon and version**: Godot 4.7 sets the `.exe`'s icon and version info itself (`application/modify_resources`), no
+rcedit or Wine: checked on this PC (Explorer's icon and VersionInfo `FileVersion` `<version>.<build>.0.0`, ProductName
+the game's name). On the live Linux runner this is unverified until the first live export; if it does not take there,
+the build still works with Godot's own icon. The icon is the game's own (as Android's launcher icon), else its start
+screen.
+
+**Disk and time**: the server image adds only `windows_release_x86_64.exe` from the templates, 109,268,480 bytes
+(104.2 MiB). An exported `.exe` is about 109 MB; the zip about 37-39 MB. On this PC (12 cores, BelowNormal) a build took
+27-41 s through the API (import ~9 s, close check ~6 s, export ~18 s, zip ~3 s).
+
+**Tests**: `npm run test:steam` (121 unit checks: the PATCH validator, steps and Valve's waits, the SteamPipe script, the
+store texts, the AI answers for each kind of game, the preset and `project.godot`, the helper without lambdas, the zip
+read back, the runner's flags against the API's, the capsule sizes), `npm run test:steam:e2e` (46: fake job and
+pictures on an API and database of its own), and on Windows `node packages/agent/tools/cpu.mjs npm run
+test:windows:real -w @typeplay/server` (the real export of Rooftop Ninja and Gem Crush through the API, then
+`scripts/windows-run-check.ps1` starts each `.exe`, sends input, takes pictures, full screen, a resized window, closes
+it with WM_CLOSE and reads exit code 0; files in `data/windows-real/<time>/`).
 
 ## Admin panel (2026-12-11)
 

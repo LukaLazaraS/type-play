@@ -22,9 +22,10 @@ COPY full/ ./
 RUN npm run build --workspace=@typeplay/server \
   && rm -rf node_modules/@anthropic-ai/claude-agent-sdk-linux-*-musl
 
-# Godot for Linux (one binary; --headless needs no display), its web export templates and the two
-# Android release templates (no debug builds), from the official GitHub release, checked against
-# the release's SHA512-SUMS.txt.
+# Godot for Linux (one binary; --headless needs no display), its web export templates, the two
+# Android release templates (no debug builds) and the Windows x86_64 release template (the Steam
+# guide's Windows build, 2026-12-15: 109,268,480 bytes), from the official GitHub release, checked
+# against the release's SHA512-SUMS.txt.
 FROM debian:bookworm-slim AS godot
 ARG GODOT_VERSION=4.7.2
 ARG GODOT_SHA512=9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
@@ -42,7 +43,7 @@ RUN set -eux; \
   chmod 755 /opt/godot/godot; \
   curl -fsSLo templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"; \
   echo "${TEMPLATES_SHA512}  templates.tpz" | sha512sum -c -; \
-  unzip -q templates.tpz 'templates/web_nothreads_*' 'templates/version.txt' 'templates/android_release.apk' 'templates/android_source.zip'; \
+  unzip -q templates.tpz 'templates/web_nothreads_*' 'templates/version.txt' 'templates/android_release.apk' 'templates/android_source.zip' 'templates/windows_release_x86_64.exe'; \
   mkdir -p "/opt/godot/export_templates/${GODOT_VERSION}.stable"; \
   mv templates/* "/opt/godot/export_templates/${GODOT_VERSION}.stable/"; \
   chmod -R a+rX /opt/godot; \

@@ -202,6 +202,24 @@ export const config = {
         : join(homedir(), ".local", "share", "godot", "export_templates", `${env.GODOT_VERSION || "4.7.2"}.stable`, "ios.zip")),
   },
   /**
+   * The Windows build and the Steam guide (apps/server/README.md "Windows export"; src/steam/). WINDOWS_EXPORT=1 for every
+   * paid account, WINDOWS_EXPORT=admins for ADMIN_EMAILS only (a live trial), unset = off (503 windows_off). The job is
+   * the runner's `windows` kind live (Godot's Windows release template is in the image) and child processes here.
+   * WINDOWS_FAKE=1 (dev and tests only, refused in production): no Godot, a small zip after a moment (src/steam/job.ts).
+   */
+  windows: {
+    mode: (env.WINDOWS_EXPORT === "1" ? "all" : env.WINDOWS_EXPORT === "admins" ? "admins" : "off") as "all" | "admins" | "off",
+    fake: env.WINDOWS_FAKE === "1",
+    /** The API stops a build after this many minutes (the runner's own limit is 10). */
+    timeoutMin: num(env.WINDOWS_BUILD_TIMEOUT_MIN, 9),
+    /** This PC: Godot's Windows release template the local job needs (the editor's own, %APPDATA%\Godot\export_templates). */
+    template:
+      env.WINDOWS_TEMPLATE ||
+      (process.platform === "win32"
+        ? join(env.APPDATA || join(homedir(), "AppData", "Roaming"), "Godot", "export_templates", `${env.GODOT_VERSION || "4.7.2"}.stable`, "windows_release_x86_64.exe")
+        : join(homedir(), ".local", "share", "godot", "export_templates", `${env.GODOT_VERSION || "4.7.2"}.stable`, "windows_release_x86_64.exe")),
+  },
+  /**
    * Notifications by Web Push (src/notify/push.service.ts, 2026-10-29): the VAPID key pair every push is signed with (RFC
    * 8292). The public key is also the site's NEXT_PUBLIC_VAPID_PUBLIC_KEY, which browsers subscribe with; the private key
    * is only in the API's git-ignored env files (this PC: .env.local for dev, .env.autotest.local for the tests; live: the
@@ -287,6 +305,7 @@ export function assertSafeConfig() {
   assertPaddleConfig();
   assertAndroidConfig();
   assertIosConfig();
+  if (config.production && config.windows.fake) throw new Error("WINDOWS_FAKE=1 is not allowed with NODE_ENV=production: refusing to start.");
   assertPushConfig();
   if (!config.production) return;
 

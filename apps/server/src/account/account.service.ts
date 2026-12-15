@@ -5,6 +5,7 @@ import type { AccountExport, PlanId } from "@typeplay/shared";
 import { PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
 import { IosService } from "../ios/ios.service.js";
+import { SteamService } from "../steam/steam.service.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
 import { AuthService } from "../auth/auth.service.js";
 import { BillingService } from "../billing/billing.service.js";
@@ -33,6 +34,7 @@ export class AccountService {
     private readonly billing: BillingService,
     private readonly android: AndroidService,
     private readonly ios: IosService,
+    private readonly steam: SteamService,
     private readonly push: PushService,
     private readonly attachments: AttachmentsService,
     private readonly members: MembersService,
@@ -45,7 +47,8 @@ export class AccountService {
     for (const { id } of ids) {
       const android = await this.android.exportFor(id);
       const ios = await this.ios.exportFor(id);
-      games.push({ ...(await this.views.full(id, user.id)), ...(android ? { android } : {}), ...(ios ? { ios } : {}) });
+      const steam = await this.steam.exportFor(id);
+      games.push({ ...(await this.views.full(id, user.id)), ...(android ? { android } : {}), ...(ios ? { ios } : {}), ...(steam ? { steam } : {}) });
     }
     // The games others own that this account builds with them (pair developing): its own part of each.
     const memberships = await this.prisma.projectMember.findMany({

@@ -321,6 +321,8 @@ model Project {
   /// iOS export and the App Store wizard (2026-12-14).
   ios            IosApp?
   appStoreListing AppStoreListing?
+  /// The Windows build and the Steam guide (2026-12-15).
+  steamGuide     SteamGuide?
   plays          PlayCount[]
   reports        GameReport[]
   feedback       Feedback[]
@@ -1175,4 +1177,52 @@ model AppStoreListing {
   setStarts      DateTime[]    @default([])
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+}
+
+/// The Windows build and the Steam guide (2026-12-15, apps/server/README.md "Windows export"; src/steam/): one row per
+/// game with the owner's saved progress (SteamProgress JSON), the game's latest Windows build (a zip with the .exe, kept
+/// 30 days or until the next build replaces it) and its Steam store pictures (screenshots and capsules), as
+/// PlayListing keeps the Play wizard's. Cascade-deleted with the game.
+model SteamGuide {
+  projectId      String        @id
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// SteamProgress as JSON (packages/shared), validated on every write and read back through steam/logic.ts readProgress.
+  progress       Json
+  /// The Windows build: its status, and while making, the build being made ("<projectId>-w<n>").
+  buildStatus    PlaySetStatus @default(none)
+  makingBuildId  String?
+  makingBuildAt  DateTime?
+  /// The build kept now (the last done one): id, game version, commit, file ("data/windows/<projectId>/<id>.zip"), size,
+  /// sha256, when it was made and when its file is deleted.
+  buildId        String?
+  buildVersionN  Int?
+  buildCommit    String?
+  buildPath      String?
+  buildBytes     Int?
+  buildSha256    String?
+  buildIcon      String?
+  buildMadeAt    DateTime?
+  buildExpiresAt DateTime?
+  /// The last build's failure: one plain sentence, and the last 4 KB of its output (cleared by the next done build).
+  buildFailMessage String?
+  buildLogTail   String?
+  /// How many builds this game has had (the next id's number), and when each build of the last day was started.
+  buildCount     Int           @default(0)
+  buildStarts    DateTime[]    @default([])
+  /// The Steam pictures set, as PlayListing's: status, the set being made, the set kept (files with their sizes).
+  setStatus      PlaySetStatus @default(none)
+  makingId       String?
+  makingAt       DateTime?
+  setId          String?
+  setVersionN    Int?
+  setOrientation Orientation?
+  setFiles       Json?
+  setMadeAt      DateTime?
+  setFailMessage String?
+  setStarts      DateTime[]    @default([])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([buildStatus])
+  @@index([setStatus])
 }

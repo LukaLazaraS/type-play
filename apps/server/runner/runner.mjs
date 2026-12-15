@@ -9,6 +9,10 @@
 //   tune    the Tune panel's save: packages/agent/tools/tuning.mjs apply --values <json> in the game folder (writes
 //           tuning.json and NOTES.md, commits "Tuned: …"; its git is the agent's .git, so as the job's user). The API
 //           runs an `export` job after it.
+//   windows Godot Windows export of one commit (2026-12-15, the Steam guide): a scratch copy as for Android,
+//           windows-prepare.mjs (our preset, the desktop helper), the close check, the export, windows-pack.mjs (the zip:
+//           the .exe and README.txt) into the game's gdignored export/windows/, which the API reads and removes. Shares
+//           the Android jobs' turn.
 //   store   the Google Play wizard's store pictures (2026-11-22): one commit's committed files exported for the web in a
 //           scratch copy, captured headless by packages/agent/tools/store-shots.mjs (feature graphic + screenshots), copied
 //           into the game's gdignored export/store/<setId>/, which the API reads and removes. Shares the Android jobs' turn.
@@ -46,7 +50,7 @@ const AGENT = env.AGENT_SCRIPT || '/app/packages/agent/run.mjs';
 const GODOT = env.GODOT_EXE || '/opt/godot/godot';
 const TEMPLATES = env.GODOT_TEMPLATES || '/opt/godot/export_templates';
 const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm', '/run/lock'];
-const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
+const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, windows: 10 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
 /** Android jobs at once (a Gradle JVM each; the API counts one as two run slots): MAX_ANDROID_JOBS. */
 const MAX_ANDROID = Number(env.MAX_ANDROID_JOBS || 1);
 /** The Android toolchain the job sees (deploy/api/Dockerfile); the API passes nothing of it. */
@@ -57,6 +61,8 @@ const ANDROID = {
   icons: env.ANDROID_ICONS || '/opt/typeplay/android/icons',
 };
 const PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'android-prepare.mjs');
+const WINDOWS_PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'windows-prepare.mjs');
+const WINDOWS_PACK = join(dirname(fileURLToPath(import.meta.url)), 'windows-pack.mjs');
 /** The close check every store build passes first (packages/agent/tools/exit-check.mjs). */
 const EXIT_CHECK = join(dirname(AGENT), 'tools', 'exit-check.mjs');
 /** The Tune panel's save (a `tune` job): the one place tuning.json's rules live. */
@@ -410,6 +416,25 @@ function plan(job, dir, uid, home) {
     const deliver = { cmd: '/bin/sh', args: ['-c', `mkdir -p "${dir}/export/android" && cp "${out}" "${dir}/export/android/unsigned-${a.buildId}.${a.format}"`], cwd: dir };
     return [archive, prepare, godot('--import'), closeCheck, godot(...exportFlags, '--export-release', 'Android', out), deliver];
   }
+  if (job.kind === 'windows') {
+    if (!git) throw new JobError('no game in this project');
+    const a = windowsArgs(args);
+    const icon = takeIcon(job, home, uid);
+    chownTree(dir, uid, uid);
+    const build = join(home, 'build');
+    const game = join(build, 'game');
+    const out = join(build, 'out', 'game.exe');
+    const godot = (...x) => ({ cmd: GODOT, args: ['--headless', '--path', game, ...x], cwd: game });
+    // Committed files only, as for Android: the agent's folder is never written.
+    const archive = { cmd: '/bin/sh', args: ['-c', `mkdir -p "$HOME/build/game" "$HOME/build/out" && git -c safe.directory='*' -C "${dir}" archive --format=tar ${a.commit} | tar -x -C "$HOME/build/game"`], cwd: dir };
+    const prepare = { cmd: process.execPath, args: [WINDOWS_PREPARE, '--game', game, '--app-name', a.appName, '--version', a.version, ...(icon ? ['--icon', icon] : [])], cwd: build };
+    const closeCheck = { cmd: process.execPath, args: [EXIT_CHECK, '--godot', GODOT, game], cwd: build };
+    const zip = join(build, 'out', 'game.zip');
+    const pack = { cmd: process.execPath, args: [WINDOWS_PACK, '--exe', out, '--exe-name', a.exeName, '--app-name', a.appName, '--out', zip], cwd: build };
+    // The zip goes into the game's gdignored export/ folder, where the API reads it (readGameFile) and removes it.
+    const deliver = { cmd: '/bin/sh', args: ['-c', `mkdir -p "${dir}/export/windows" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${zip}" "${dir}/export/windows/${a.buildId}.zip"`], cwd: dir };
+    return [archive, prepare, godot('--import'), closeCheck, godot('--export-release', 'Windows Desktop', out), pack, deliver];
+  }
   if (job.kind === 'store') {
     if (!git) throw new JobError('no game in this project');
     const a = storeArgs(args);
@@ -425,7 +450,9 @@ function plan(job, dir, uid, home) {
       ...(icon ? ['--icon', icon] : []), ...(a.genre ? ['--genre', a.genre] : []), ...(a.device ? ['--device', a.device] : [])], cwd: build };
     // The pictures go into the game's gdignored export/store/<setId>/, where the API reads them (readGameFile) and removes them.
     const target = `${dir}/export/store/${a.buildId}`;
-    const deliver = { cmd: '/bin/sh', args: ['-c', `rm -rf "${target}" && mkdir -p "${target}" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${out}"/shot-*.png "${out}"/feature.* "${target}/"`], cwd: dir };
+    // Steam's set adds its capsules (capsule-*.jpg, library-*.jpg|png; only the files the tool wrote).
+    const steamFiles = a.device === 'steam' ? ` && for f in "${out}"/capsule-*.jpg "${out}"/library-*.jpg "${out}"/library-*.png; do [ -f "$f" ] && cp "$f" "${target}/"; done; true` : '';
+    const deliver = { cmd: '/bin/sh', args: ['-c', `rm -rf "${target}" && mkdir -p "${target}" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${out}"/shot-*.png "${out}"/feature.* "${target}/"${steamFiles}`], cwd: dir };
     return [archive, godot('--import'), godot('--export-release', 'Web', join(game, 'export', 'web', 'index.html')), shots, deliver];
   }
   if (job.kind === 'git') {
@@ -533,8 +560,28 @@ function storeArgs(args) {
   if (!name.trim() || [...name].length > 30 || /[\p{Cc}\p{Cf}]/u.test(name) || name.startsWith('-')) throw new JobError('bad app name');
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(a['build-id'] ?? '')) throw new JobError('bad build id');
   if (a.genre !== undefined && !GENRES.includes(a.genre)) throw new JobError('bad genre');
-  if (a.device !== undefined && a.device !== 'android' && a.device !== 'iphone') throw new JobError('bad device');
+  if (a.device !== undefined && a.device !== 'android' && a.device !== 'iphone' && a.device !== 'steam') throw new JobError('bad device');
   return { commit: a.commit, orientation: a.orientation, name, buildId: a['build-id'], genre: a.genre ?? '', device: a.device ?? '' };
+}
+
+/** The Windows job's flags (src/steam/job.ts windowsArgsOf), each checked: nothing from them reaches a shell unchecked. */
+function windowsArgs(args) {
+  const allowed = ['--commit', '--app-name', '--version', '--build-id', '--exe-name'];
+  if (!Array.isArray(args) || args.length !== 10) throw new JobError('bad windows args');
+  const a = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const k = args[i];
+    if (!allowed.includes(k) || Object.hasOwn(a, k.slice(2)) || typeof args[i + 1] !== 'string') throw new JobError('bad windows args');
+    a[k.slice(2)] = args[i + 1];
+  }
+  if (!/^[0-9a-f]{40}$/.test(a.commit ?? '')) throw new JobError('bad commit');
+  const name = a['app-name'] ?? '';
+  if (!name.trim() || [...name].length > 30 || /[\p{Cc}\p{Cf}"<>&\\]/u.test(name) || name.startsWith('-')) throw new JobError('bad app name');
+  const v = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/.exec(a.version ?? '');
+  if (!v || v.slice(1).some((x) => Number(x) > 65535)) throw new JobError('bad version');
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}-w\d{1,6}$/.test(a['build-id'] ?? '')) throw new JobError('bad build id');
+  if (!/^[a-z0-9][a-z0-9-]{0,47}\.exe$/.test(a['exe-name'] ?? '')) throw new JobError('bad exe name');
+  return { commit: a.commit, appName: name, version: a.version, buildId: a['build-id'], exeName: a['exe-name'] };
 }
 
 /** The Android job's flags, each checked: nothing from them reaches a shell unchecked. */
@@ -607,7 +654,7 @@ async function runJob(job, req, res) {
   res.on('close', () => { gone = true; stop?.(); });
   const unlock = await lockProject(project);
   // A store job (Godot + the hidden browser) takes the Android jobs' turn: one heavy export at a time.
-  if (job.kind === 'android' || job.kind === 'store') await acquireAndroid();
+  if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows') await acquireAndroid();
   const slot = await acquire();
   const uid = uidOf(slot);
   const home = join(HOMES, `slot${slot}`);
@@ -679,7 +726,7 @@ async function runJob(job, req, res) {
     rmSync(home, { recursive: true, force: true });
     if (clean) releaseSlot(slot);
     else retireSlot(slot);
-    if (job.kind === 'android' || job.kind === 'store') releaseAndroid();
+    if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows') releaseAndroid();
     unlock();
     if (refusal) answer(res, ...refusal);
     else if (exit) { send(exit); res.end(); }

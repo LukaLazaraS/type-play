@@ -123,9 +123,9 @@ const GENRE_LABEL: Record<Genre, string> = {
 
 /** Letters as Play counts them (code points). */
 export const letters = (s: string) => [...s].length;
-const capital = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const ended = (s: string) => (/[.!?…]["'’”)\]]?$/u.test(s) ? s : `${s}.`);
-const article = (w: string) => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
+export const capital = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+export const ended = (s: string) => (/[.!?…]["'’”)\]]?$/u.test(s) ? s : `${s}.`);
+export const article = (w: string) => (/^[aeiou]/i.test(w) ? `an ${w}` : `a ${w}`);
 /** Emoji and pictographs (R18: none in the title). */
 const EMOJI = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u{FE0F}|\u{200D}|\u{20E3}/u;
 const EMOJI_ALL = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u{FE0F}|\u{200D}|\u{20E3}/gu;
@@ -135,7 +135,7 @@ const EMOTICON = /(^|\s)[:;=]-?[()DPp/\\|](?=\s|$)/;
 const REPEATED_SPECIAL = /([!?*#$%&~^+=_.\-|@])\1/;
 
 /** One line of text: control and format characters become spaces (nothing is trimmed: the owner may be mid-word). */
-const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
+export const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
 /** Many lines: \r\n and \r become \n, tabs a space, other control and format characters go. */
 const manyLines = (s: string) =>
   s
@@ -243,7 +243,7 @@ export function draftTitle(appName: string): string {
 }
 
 /** The public line as one clean sentence, or null when it is empty, too long for `max` or makes a claim Play refuses. */
-function usableLine(pitch: string | null, max: number): string | null {
+export function usableLine(pitch: string | null, max: number): string | null {
   const line = pitch ? ended(oneLine(pitch).replace(/\s+/g, " ").trim()) : "";
   if (!line || line === "." || letters(line) > max || descriptionWords(line).length || EMOJI.test(line)) return null;
   return line;
@@ -259,13 +259,13 @@ export function draftShort(g: GameFacts): string {
 }
 
 /** Words for keys, mice and keyboards: an input alternative made of these is not a touch control. */
-const KEYISH = /\b(space|spacebar|enter|return|esc|escape|shift|ctrl|control|alt|tab|backspace|delete|wasd|arrows?|arrow keys?|keys?|keyboard|click|clicks|clicking|mouse|wheel|cursor|gamepad|controller|joypad|f\d{1,2}|numpad)\b/i;
+export const KEYISH = /\b(space|spacebar|enter|return|esc|escape|shift|ctrl|control|alt|tab|backspace|delete|wasd|arrows?|arrow keys?|keys?|keyboard|click|clicks|clicking|mouse|wheel|cursor|gamepad|controller|joypad|f\d{1,2}|numpad)\b/i;
 /** A single key or a range of keys ("W", "1-4", "A-D"), or only directions ("Left/Right", "up"). */
 const KEY_NAME = /^([A-Z0-9](\s*-\s*[A-Z0-9])?|(up|down|left|right)([\s/-]+(up|down|left|right))*)$/i;
 /** Words only touch has. A controls line counts when it has one of these. */
 const TOUCH = /\b(tap|taps|tapped|tapping|touch|touches|touching|swipe|swipes|swiping|drag|drags|dragging|finger|fingers|thumb|tilt|tilts|pinch|joystick|on-screen)\b|\b(hold|press)\b[^;.]*\b(half|side) of the screen\b/i;
 /** Developer notes, not player words: numbers with units, file names, code, arrows, percentages. */
-const TECHNICAL = /\b[xy]\b|%|\bpx\b|\d\s?(ms|s|px|fps)\b|\.(gd|cs|tscn|tres|json|md)\b|[_{}<>[\]`\\]|->|=>|>=|<=|\b(node|INF|bool|var|func|signal|true|false|null)\b|\bx\d|\d+x\b/;
+export const TECHNICAL = /\b[xy]\b|%|\bpx\b|\d\s?(ms|s|px|fps)\b|\.(gd|cs|tscn|tres|json|md)\b|[_{}<>[\]`\\]|->|=>|>=|<=|\b(node|INF|bool|var|func|signal|true|false|null)\b|\bx\d|\d+x\b/;
 
 /** One input alternative ("left click", "screen tap", "Space") kept when it isn't a key, a mouse button or a direction. */
 const touchAlternative = (alt: string) => {
@@ -851,8 +851,18 @@ export function capturedProblem(kind: "feature" | "shot", f: PictureFacts, orien
 
 /** The capture tool's result line (`@@store {...}`, facts.md "The capture tool"), checked; null when it isn't one. */
 export type StoreLine =
-  | { ok: true; orientation: "portrait" | "landscape"; shots: { name: string; width: number; height: number; moment: string }[]; feature: { name: string; width: number; height: number }; ms: number }
+  | {
+      ok: true;
+      orientation: "portrait" | "landscape";
+      shots: { name: string; width: number; height: number; moment: string }[];
+      feature: { name: string; width: number; height: number };
+      /** --device steam (the Steam guide, 2026-12-15): Steam's capsules, by their file names. */
+      capsules?: { name: string; role: string; width: number; height: number }[];
+      ms: number;
+    }
   | { ok: false; error: string };
+/** Steam's capsule files (packages/agent/tools/store-shots.mjs STEAM_CAPSULES). */
+export const CAPSULE_NAME = /^(capsule-(header|small|main|vertical)\.jpg|library-(capsule|hero)\.jpg|library-logo\.png)$/;
 export function parseStoreLine(line: string): StoreLine | null {
   const m = /^@@store (\{.*\})\s*$/.exec(line);
   if (!m) return null;
@@ -873,7 +883,17 @@ export function parseStoreLine(line: string): StoreLine | null {
   if (shots.length < SHOTS_MIN || shots.length > SHOTS_MAX || new Set(shots.map((s) => s.name)).size !== shots.length) return null;
   const f = j.feature;
   if (typeof f.name !== "string" || !/^feature\.(jpg|png)$/.test(f.name)) return null;
-  return { ok: true, orientation: j.orientation, shots, feature: { name: f.name, width: Number(f.width) || 0, height: Number(f.height) || 0 }, ms: Number(j.ms) || 0 };
+  let capsules: { name: string; role: string; width: number; height: number }[] | undefined;
+  if (j.capsules !== undefined) {
+    if (!Array.isArray(j.capsules) || j.capsules.length > 8) return null;
+    capsules = [];
+    for (const c of j.capsules) {
+      if (!isObject(c) || typeof c.name !== "string" || !CAPSULE_NAME.test(c.name) || typeof c.role !== "string" || !/^[a-z_]{1,20}$/.test(c.role)) return null;
+      capsules.push({ name: c.name, role: c.role, width: Number(c.width) || 0, height: Number(c.height) || 0 });
+    }
+    if (new Set(capsules.map((c) => c.name)).size !== capsules.length) return null;
+  }
+  return { ok: true, orientation: j.orientation, shots, feature: { name: f.name, width: Number(f.width) || 0, height: Number(f.height) || 0 }, ...(capsules ? { capsules } : {}), ms: Number(j.ms) || 0 };
 }
 
 /** The pick before the owner picks: the set's own order without its start screen (a title panel with "Tap or press

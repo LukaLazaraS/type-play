@@ -9,6 +9,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { Express } from "express";
 import { AndroidService } from "./android/android.service.js";
 import { IosService } from "./ios/ios.service.js";
+import { SteamService } from "./steam/steam.service.js";
 import { AppModule } from "./app.module.js";
 import { MAX_IMAGE_BYTES } from "./attachments/limits.js";
 import { InboxService } from "./billing/inbox.service.js";
@@ -59,6 +60,7 @@ const paddle = app.get(PaddleService);
 const inbox = app.get(InboxService);
 const android = app.get(AndroidService);
 const ios = app.get(IosService);
+const steam = app.get(SteamService);
 const push = app.get(PushService);
 (app.getHttpAdapter().getInstance() as Express).get("/health", async (_req, res) => {
   const runner = config.runnerSocket ? await runnerHealthy() : true;
@@ -75,6 +77,8 @@ const push = app.get(PushService);
     android: { enabled: android.enabled, running: android.runningCount },
     // `ios.exporting`: Xcode exports going on this server; `remote`: builds on the owners' Codemagic Macs.
     ios: await ios.health().catch(() => ({ error: "ios stats failed" })),
+    // `windows.building` / `pictures`: Windows builds and Steam picture sets going (the Steam guide, 2026-12-15).
+    windows: steam.health(),
     inviteOnly: config.betaInviteOnly,
     push: push.on,
   });

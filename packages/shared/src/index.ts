@@ -59,8 +59,9 @@ export interface Me {
   /** The subscription in one glance (payments part 2, 2026-10-20). GET /billing (part 3) has the rest. */
   billing?: MeBilling;
   /** What this server can do (Android export, 2026-10-18): the site hides the Android pill when the toolchain is off.
-   * `ios` (2026-12-14): the App Store wizard is on for this account (IOS_EXPORT); absent or false: hide "Publish on the App Store". */
-  features?: { android: boolean; ios?: boolean };
+   * `ios` (2026-12-14): the App Store wizard is on for this account (IOS_EXPORT); absent or false: hide "Publish on the App Store".
+   * `windows` (2026-12-15): the Windows build and the Steam guide are on for this account (WINDOWS_EXPORT); absent or false: hide them. */
+  features?: { android: boolean; ios?: boolean; windows?: boolean };
   /** "Ask me first" as the player last left it (2026-11-04): on /create (`new`, on until unticked) and in a game's chat
    * (`edit`, off until ticked). The tick's starting state only; PATCH /me changes it. */
   askFirst?: { new: boolean; edit: boolean };
@@ -594,6 +595,8 @@ export interface AccountExport {
     android?: { packageName: string; certSha256: string; builds: AndroidBuild[] };
     /** iOS export (2026-12-14): the bundle id, the App Store Connect app's id and the builds; never a key or token. */
     ios?: { bundleId: string; appRecordId: string | null; builds: IosBuild[] };
+    /** The Steam guide (2026-12-15): what the owner told it and the Windows build kept now. */
+    steam?: { progress: SteamProgress; build: WindowsBuild };
   })[];
   /** iOS accounts (2026-12-14): which ones are saved and their last 4 characters; the keys and tokens themselves never. */
   ios?: { ascKeyEndsIn: string | null; codemagicEndsIn: string | null; certificateSource: IosCertificateInfo["source"] | null };
@@ -1323,6 +1326,160 @@ export interface AppStoreState {
   privacyPage: { url: string; live: boolean } | null;
 }
 
+// ---- The Windows build and the Steam guide (2026-12-15; apps/server/README.md "Windows export") -----------------------
+// /games/<id>/steam: a Windows build of the game's current version (a zip with one .exe: Godot's Windows export of the
+// committed files, the game inside it, its icon and name set) and the steps from it to a ready Steam store page, which the
+// owner finishes in their own Steamworks account. TypePlay never uploads to Steam and has no Steam sign-in. Owner only
+// (another account: 404; a member: 403 owner_only); paid plans, no credits (Free reads the state, every write is 403
+// plan_no_export: Android's rule); 503 windows_off while the server's WINDOWS_EXPORT is off (Me.features.windows false or
+// absent). No AI call: the store pictures come from a headless capture (the Play wizard's store job, --device steam), the
+// texts and the AI-disclosure answers are drafted by code from what the game's records say.
+
+/** The guide's steps, in order. */
+export type SteamStepId = "build" | "account" | "upload" | "pictures" | "texts" | "release";
+/** As the Play wizard's: todo, done, or attention (was done, now needs a look: a build or pictures of an older version). */
+export type SteamStepStatus = "todo" | "done" | "attention";
+export interface SteamStep {
+  id: SteamStepId;
+  status: SteamStepStatus;
+}
+
+/** A Windows build or a pictures set: none yet, being made, kept, or the last one failed (the one before stays, if any). */
+export type SteamJobStatus = "none" | "making" | "done" | "failed";
+
+/** The game's Windows build (the latest; a new one replaces it). */
+export interface WindowsBuild {
+  status: SteamJobStatus;
+  /** "<projectId>-w<n>" of the kept build; null before the first. */
+  id: string | null;
+  /** The game version it was built from. */
+  versionN: number | null;
+  /** The zip's size and SHA-256, once done. */
+  bytes?: number;
+  sha256?: string;
+  /** Where the .exe's icon came from: the owner's PNG, the game's icon, its start screen, or Godot's own (none). */
+  icon?: "own" | "game" | "poster" | "none";
+  madeAt?: string;
+  /** The file is deleted 30 days after it was made ("Build again" afterwards); past it, `expired` is true. */
+  expiresAt?: string;
+  expired?: boolean;
+  /** While making: when it started. */
+  startedAt?: string;
+  /** The last build's failure, one plain sentence (the kept build, if any, stays downloadable). */
+  failMessage?: string;
+  /** The last 4 KB of a failed build's output, behind "Details". */
+  logTail?: string;
+  /** The zip's name ("<slug>-windows-v<n>.zip") and the .exe's name inside it ("<slug>.exe"). */
+  zipName: string;
+  exeName: string;
+  /** Builds still allowed today (10 a game a day). */
+  leftToday: number;
+}
+
+/** Steam's capsules and library pictures, by Steam's own names (apps/web/src/content/steam.ts has their sizes and sources). */
+export type SteamCapsuleRole = "header" | "small" | "main" | "vertical" | "library_capsule" | "library_hero" | "library_logo";
+
+export interface SteamPicture {
+  /** shot-N.png, capsule-header.jpg, capsule-small.jpg, capsule-main.jpg, capsule-vertical.jpg, library-capsule.jpg,
+   * library-hero.jpg, library-logo.png. */
+  name: string;
+  kind: "shot" | "capsule";
+  role?: SteamCapsuleRole;
+  width: number;
+  height: number;
+  bytes: number;
+  format: "png" | "jpeg";
+  alpha: boolean;
+  /** The start screen (a title panel): Steam wants pictures of play, so it is listed last. */
+  start?: true;
+}
+
+export interface SteamAssets {
+  status: SteamJobStatus;
+  versionN: number | null;
+  /** Screenshots (1920×1080, best first) and the seven capsules of the kept set. */
+  shots: SteamPicture[];
+  capsules: SteamPicture[];
+  madeAt: string | null;
+  failMessage?: string;
+  /** Sets still allowed today (6 a game a day, as the Play wizard's). */
+  leftToday: number;
+}
+
+/** What the owner has told the guide (saved per game; PATCH merges one level deep, null clears). */
+export interface SteamProgress {
+  /** Their own Steamworks account: made and the Steam Direct fee paid; the day they paid it (YYYY-MM-DD), for the wait. */
+  account: { ready: boolean; feePaidOn: string | null };
+  /** The App ID and the Windows depot's ID from Steamworks (digits), which the upload script needs. */
+  appId: string | null;
+  depotId: string | null;
+  /** The build is uploaded, set live on the default branch, and played through Steam (Valve's pre-review check). */
+  uploaded: boolean;
+  /** The pictures are on the store page. */
+  picturesUp: boolean;
+  /** The texts as the owner edited them (null: the draft). */
+  texts: { short: string | null; about: string | null; steamAi: string | null; itchAi: string | null };
+  /** The texts and the content survey's AI answers are filled in on Steam. */
+  textsDone: boolean;
+  /** The day the store page went public as Coming Soon (YYYY-MM-DD); the store page and the build sent for review. */
+  release: { comingSoonOn: string | null; pageSent: boolean; buildSent: boolean };
+}
+
+/** UpdateSteamBody: any of SteamProgress's fields; objects merge one level deep. */
+export type UpdateSteamBody = {
+  account?: Partial<SteamProgress["account"]>;
+  appId?: string | null;
+  depotId?: string | null;
+  uploaded?: boolean;
+  picturesUp?: boolean;
+  texts?: Partial<SteamProgress["texts"]>;
+  textsDone?: boolean;
+  release?: Partial<SteamProgress["release"]>;
+};
+
+/** What the AI-disclosure drafts are made from: TypePlay's own records of this game (the runs, the asset list). */
+export interface SteamAiFacts {
+  /** The AI models that wrote the game's code in its builds and changes ("Claude Haiku", "Claude Sonnet", "Claude Opus"). */
+  models: string[];
+  /** Pictures and animations drawn by that code, and sounds made by it (the Assets list's "made in code"). */
+  codeArt: boolean;
+  codeSound: boolean;
+  /** Files from TypePlay's free 3D library, by their credit line ("Car Kit by Kenney (www.kenney.nl), CC0 1.0"). */
+  library: string[];
+  /** Other files in the game with no recorded source (a picture the owner asked to use, a file the AI added). */
+  files: string[];
+  /** Pictures the owner attached to the game's chat messages (references, or files they asked to put in). */
+  pictures: number;
+}
+
+/** The drafts by code, shown until the owner edits them (texts null in SteamProgress). */
+export interface SteamDraft {
+  /** The store page's short description and "About this game". */
+  short: string;
+  about: string;
+  /** For Steam's content survey, its AI section (Pre-Generated and Live-Generated), and for itch.io's "Generative AI
+   * disclosure" field. Each says only what TypePlay's records show and that the owner answers for what they submit. */
+  steamAi: string;
+  itchAi: string;
+  facts: SteamAiFacts;
+}
+
+/** GET /projects/:id/steam: everything the guide shows. */
+export interface SteamState {
+  currentVersion: number;
+  build: WindowsBuild;
+  assets: SteamAssets;
+  steps: SteamStep[];
+  progress: SteamProgress;
+  draft: SteamDraft;
+  /** SteamPipe's app build script for this game (the owner's App ID and depot ID filled in when given), its file name
+   * and the steamcmd line that runs it. */
+  upload: { script: string; scriptName: string; command: string };
+  /** Release dates worked out from Valve's waits (null until the day it starts from is given): the fee + 21 days, the
+   * Coming Soon page + 14 days; `earliest` the later of the two. YYYY-MM-DD. */
+  dates: { afterFee: string | null; afterComingSoon: string | null; earliest: string | null };
+}
+
 // ---- The public gallery (2026-10-18; PLAN.md "Better than the competitors" #9) -------------------
 // typeplay.app/explore: the games their makers chose to show (shared, then "Show it in the gallery"),
 // not hidden by an admin, with a build. Nothing here needs a sign-in.
@@ -1725,6 +1882,28 @@ export interface FeedbackBody {
 // refetches GET /projects/:id/play on it. While the pictures job runs the game is reserved like an Android build
 // (ProjectSummary.status "exporting"; chat, restore and delete answer 409 busy).
 //
+// Added 2026-12-15 (the Windows build and the Steam guide; the block above them; owner only, no credits, no AI):
+// GET    /me                                     features.windows (WINDOWS_EXPORT on for this account; absent/false: hide)
+// GET    /projects/:id/steam                     -> SteamState          (no side effects; 404 for anyone not in the game, 403
+//                                                                        owner_only for a member, 503 windows_off)
+// PATCH  /projects/:id/steam                     -> SteamState          (UpdateSteamBody; 400 bad_request naming the field;
+//                                                                        403 plan_no_export on Free)
+// POST   /projects/:id/windows/build             -> SteamState          (202: a Windows build of the current version (~1 min);
+//                                                                        403 plan_no_export, 404 (no version), 409 busy (one at
+//                                                                        a time; not while the game is built or another export
+//                                                                        of it runs), 429 too_many (10 a game a day))
+// GET    /projects/:id/windows/download          -> application/zip     (<slug>-windows-v<n>.zip: <slug>.exe and README.txt;
+//                                                                        owner only; 404 before a build, 410 past its 30 days)
+// POST   /projects/:id/steam/pictures            -> SteamState          (202: up to 8 screenshots at 1920×1080 and Steam's seven
+//                                                                        capsules of the current version (~1-2 min); 409 busy,
+//                                                                        429 too_many (6 sets a game a day))
+// GET    /projects/:id/steam/files/:name         -> image/png | image/jpeg (a picture of the kept set; owner only; private, no-store)
+// GET    /projects/:id/steam/pictures.zip        -> application/zip     (the screenshots and capsules by Steam's names, the
+//                                                                        texts, the AI answers and README.txt with the steps)
+// Progress: GET /projects/:id/events emits { type: "steam" } when a Windows build or a pictures set starts, ends or fails;
+// the guide refetches GET /projects/:id/steam on it. Either job holds the game like an Android build (ProjectSummary.status
+// "exporting"; chat, restore and delete answer 409 busy meanwhile).
+//
 // Added 2026-10-23 (beta 1: the closed beta and feedback; PLAN.md package 6):
 // every signed-in route           403 invite_only while the closed beta is on (BETA_INVITE_ONLY) and the signed-in email
 //                                 isn't invited: GET /me included (the site shows its closed-beta screen); no user is made
@@ -1943,6 +2122,7 @@ export type ApiErrorCode =
   | "admin_only" // an /admin/* route for someone not in ADMIN_EMAILS, or signed out (403)
   | "not_opted_in" // the admin panel's gallery: the game's owner hasn't put it in the gallery (403; only "Ask the owner")
   | "ios_off" // the App Store wizard is off on this server (IOS_EXPORT) (503)
+  | "windows_off" // the Windows build and the Steam guide are off on this server or for this account (WINDOWS_EXPORT) (503)
   | "ios_setup" // iOS needs a step first: the Apple key, the Codemagic token or the bundle id is missing or fails its check; the message names it (409)
   | "ios_app_record" // no App Store Connect app with this game's bundle id yet: the owner makes it there once (409)
   | "ios_cert_limit" // the Apple team is at its distribution certificate limit and none can be reused here (409)
@@ -1985,6 +2165,8 @@ export type RunEvent =
   | { type: "ios"; build: IosBuild }
   /** The App Store wizard's pictures job of this game started, ended or failed (2026-12-14): the wizard refetches GET /projects/:id/appstore. */
   | { type: "appstore" }
+  /** The game's Windows build or its Steam pictures job started, ended or failed (2026-12-15): the guide refetches GET /projects/:id/steam. */
+  | { type: "steam" }
   /** Someone joined or left the game or was removed (pair developing, 2026-11-04): the page fetches the game again (and
    * the people list, if open). `invites`: only an invitation changed (made, renewed, taken back, declined): who is in is
    * the same, so only an open people list reads again. */

@@ -214,6 +214,9 @@ const SERVICES = {
       AGENT_LOG_DIR: join(STATE, "agent-logs"),
       AGENT_FAKE: "",
       DEV_AUTH: "",
+      // The Windows build and the Steam guide (apps/server/README.md "Windows export"): on here; live it stays off until
+      // deploy/api/compose.yaml sets WINDOWS_EXPORT.
+      WINDOWS_EXPORT: "1",
     },
   }),
   games: () => ({ cmd: node, args: [join(ROOT, "apps", "games", "scripts", "serve.mjs"), String(PORTS.games)], cwd: join(ROOT, "apps", "games"), env: {} }),

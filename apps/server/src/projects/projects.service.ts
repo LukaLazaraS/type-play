@@ -10,6 +10,7 @@ import type { Effort, Genre, ModelChoice, PlanId, Platform, Project as ProjectVi
 import { AccessService, ownerOnly, payerOf, PERSON, personOf } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
 import { IosService } from "../ios/ios.service.js";
+import { SteamService } from "../steam/steam.service.js";
 import { PlayService } from "../play/play.service.js";
 import { removeGameAssets } from "../assets/store.js";
 import { AttachmentsService } from "../attachments/attachments.service.js";
@@ -114,6 +115,7 @@ export class ProjectsService {
     private readonly credits: CreditsService,
     private readonly android: AndroidService,
     private readonly ios: IosService,
+    private readonly steam: SteamService,
     private readonly play: PlayService,
     private readonly attachments: AttachmentsService,
     private readonly access: AccessService,
@@ -454,6 +456,7 @@ export class ProjectsService {
     await this.android.cancelAll(id); // an Android build going or queued: stopped (it holds the project while it runs)
     await this.play.cancel(id); // a store pictures job going: stopped (it holds the project too)
     await this.ios.removeProject(id); // an iOS build: stopped here and on Codemagic, its zip and App Store pictures gone
+    await this.steam.removeProject(id); // a Windows build or Steam pictures job: stopped, its zip and pictures gone
     const release = this.registry.reserve(id, "delete");
     try {
       const versions = await this.prisma.version.findMany({ where: { projectId: id }, select: { buildId: true } });
@@ -478,7 +481,7 @@ export class ProjectsService {
       // appstore-<id>-<setId>.log) and the iOS builds' (ios-<id>-i<n>.log).
       if (existsSync(logs)) {
         for (const f of readdirSync(logs)) {
-          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`) || f.startsWith(`play-${id}-`) || f.startsWith(`appstore-${id}-`) || f.startsWith(`ios-${id}-i`)) rmSync(join(logs, f), { force: true });
+          if (f.startsWith(`${id}-`) || f.startsWith(`android-${id}-a`) || f.startsWith(`play-${id}-`) || f.startsWith(`appstore-${id}-`) || f.startsWith(`ios-${id}-i`) || f.startsWith(`windows-${id}-w`) || f.startsWith(`steam-${id}-`)) rmSync(join(logs, f), { force: true });
         }
       }
     } finally {

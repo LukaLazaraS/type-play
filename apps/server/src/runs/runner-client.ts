@@ -9,7 +9,7 @@ import { request, type ClientRequest } from "node:http";
 import { config } from "../env.js";
 import { readLines } from "./lines.js";
 
-export type RunnerKind = "agent" | "export" | "android" | "git" | "remove" | "tune" | "store" | "ios";
+export type RunnerKind = "agent" | "export" | "android" | "git" | "remove" | "tune" | "store" | "ios" | "windows";
 
 export interface RunnerJob {
   kind: RunnerKind;

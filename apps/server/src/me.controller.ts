@@ -7,6 +7,7 @@ import { AccessService, payerOf } from "./access/access.service.js";
 import { AccountService } from "./account/account.service.js";
 import { AndroidService } from "./android/android.service.js";
 import { IosService } from "./ios/ios.service.js";
+import { SteamService } from "./steam/steam.service.js";
 import { CurrentUser } from "./auth/auth.guard.js";
 import { AuthService } from "./auth/auth.service.js";
 import { NO_SIGNUP_CREDITS_NOTICE } from "./auth/tombstone.js";
@@ -26,6 +27,7 @@ export class MeController {
     private readonly billing: BillingService,
     private readonly android: AndroidService,
     private readonly ios: IosService,
+    private readonly steam: SteamService,
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
   ) {}
@@ -44,7 +46,7 @@ export class MeController {
       models: planModels(plan),
       credits: await this.credits.balance(user),
       billing: this.billing.meBilling(user),
-      features: { android: this.android.enabled, ios: this.ios.enabledFor(user) },
+      features: { android: this.android.enabled, ios: this.ios.enabledFor(user), windows: this.steam.enabledFor(user) },
       askFirst: { new: user.askFirstNew, edit: user.askFirstEdit },
     };
     // A Free account that signed up without the free credits (its email closed an account lately).
