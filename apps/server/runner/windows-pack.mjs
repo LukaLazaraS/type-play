@@ -17,9 +17,12 @@ export function readme(appName, exeName) {
     '',
     `Start it: open ${exeName} (no install). It runs on 64-bit Windows.`,
     '',
-    'Windows may say "Windows protected your PC" the first time: the file is not signed with a code-signing',
-    'certificate. Click "More info", then "Run anyway". Players who get the game through Steam install it with',
-    'Steam instead.',
+    // Microsoft's pages (read 2026-12-16; apps/web/src/content/steam.ts STEAM_RULES "smartscreen", "smart-app-control"):
+    // SmartScreen warns by reputation, not for a missing signature alone; Smart App Control has no per-app way through.
+    'Windows may say "Windows protected your PC" the first time: SmartScreen warns about an app until it is',
+    'well known, as a new game is not yet. Click "More info", then "Run anyway". On Windows 11 with Smart App',
+    'Control on, an unsigned app can be blocked with no way to run it unless Smart App Control is turned off in',
+    'the Windows Security app. Players who get the game through Steam install it with Steam instead.',
     '',
     'Keys: F11 or Alt+Enter switch full screen on and off. Close the window to quit.',
     'The game saves its progress in %APPDATA%\\Godot\\app_userdata\\ under its name.',

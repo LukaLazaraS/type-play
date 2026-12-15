@@ -9,6 +9,7 @@ import { TextLink } from "@/components/ui/TextLink";
 import { pricingSale, sale } from "@/content/billing";
 import { TEST_DAYS, TESTERS_MIN } from "@/content/play";
 import { credits, plans, site, type Plan } from "@/content/site";
+import { APP_FEE_USD } from "@/content/steam";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -103,7 +104,7 @@ const faq: FaqItem[] = [
   },
   {
     q: "Can I put my game on Steam?",
-    a: "Yes, from any paid plan. TypePlay makes a Windows app of your game, and a step-by-step guide makes the store pictures at Steam's sizes, the texts, the answers to Steam's AI questions and the upload script. Building costs no credits. You upload it from your own Steamworks account; Valve charges $100 for each new app.",
+    a: `Yes, from any paid plan. TypePlay makes a Windows app of your game, and a step-by-step guide makes the store pictures at Steam's sizes, the texts, the answers to Steam's AI questions and the upload script. Building costs no credits. You upload it from your own Steamworks account; Valve charges $${APP_FEE_USD} for each new app.`,
     wide: true,
   },
   {

@@ -163,9 +163,11 @@ export const cutParts = (page, scope, skip) =>
  * "_", before a dot that starts a word ("hello@" / "typeplay.app" is not a broken word; "1.2K" stays one word). A word
  * wider than the page's column it is in is named "(longer than its line)": breaking it is right, the others are faults;
  * one whose last line is punctuation alone ("Android" / ".") is named "(lone punctuation)", a fault however long it is. Visible text only; screen-reader-only words, Next's dev overlay and logs (`pre`: machine text, which by convention breaks
- * anywhere) don't count. */
-export const brokenWords = (page) =>
-  page.evaluate(() => {
+ * anywhere) don't count. `strict` (a selector, optional): a word inside it is also named "(strict)", for a check that
+ * keeps those whole even when they are longer than their line (headings, buttons and labels: a smaller size by zoom is
+ * the fix there, DESIGN.md's Large Text Rule). */
+export const brokenWords = (page, strict = null) =>
+  page.evaluate((strict) => {
     const found = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n && found.length < 12; n = walker.nextNode()) {
@@ -203,11 +205,65 @@ export const brokenWords = (page) =>
           tail = m[0][i] + tail;
         }
         const lone = /^[.,:;!?\u2026)\]"'\u2019\u201D]+$/.test(tail.replace(/\u00AD/g, ""));
-        found.push(`"${m[0].replace(/\u00AD/g, "")}" in ${where.tagName.toLowerCase()}${where.classList.length ? "." + [...where.classList].join(".") : ""}${hyphen ? " (hyphen)" : ""}${lone ? " (lone punctuation)" : longer ? " (longer than its line)" : ""}`);
+        found.push(`"${m[0].replace(/\u00AD/g, "")}" in ${where.tagName.toLowerCase()}${where.classList.length ? "." + [...where.classList].join(".") : ""}${hyphen ? " (hyphen)" : ""}${lone ? " (lone punctuation)" : longer ? " (longer than its line)" : ""}${strict && el.closest(strict) ? " (strict)" : ""}`);
       }
     }
     return found;
-  });
+  }, strict);
+
+/** Fields whose value is wider than their box (validation r1 item 2: at 280 and 320 px with 200% text the date fields
+ * showed "12/13/20"). A text box by scrollWidth over clientWidth; a date box doesn't scroll (Chromium clips its parts
+ * inside, scrollWidth stays the box's), so its parts are measured in its own shadow tree (CDP, pierce): the month, day and
+ * year past the right edge of the box's edit area, or the calendar button past the box. */
+export async function clippedFields(page, scope) {
+  const ids = await page.evaluate((scope) => [...document.querySelectorAll(`${scope} input`)].filter((el) => el.id && el.getClientRects().length && !el.closest(".sr-only")).map((el) => el.id), scope);
+  const found = await page.evaluate(
+    (ids) =>
+      ids
+        .map((id) => document.getElementById(id))
+        .filter((el) => !["checkbox", "radio", "file", "date", "time", "datetime-local", "month", "week"].includes(el.type) && el.scrollWidth > el.clientWidth + 1)
+        .map((el) => `input#${el.id} "${el.value.slice(0, 16)}" ${el.scrollWidth}>${el.clientWidth}`),
+    ids,
+  );
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+    const attr = (n, k) => {
+      const a = n.attributes ?? [];
+      for (let i = 0; i < a.length; i += 2) if (a[i] === k) return a[i + 1];
+      return null;
+    };
+    const all = (n, out = []) => {
+      out.push(n);
+      for (const c of [...(n.shadowRoots ?? []), ...(n.children ?? [])]) all(c, out);
+      return out;
+    };
+    const box = async (n) => {
+      try {
+        const q = (await cdp.send("DOM.getBoxModel", { backendNodeId: n.backendNodeId })).model.border;
+        return { left: q[0], right: q[2] };
+      } catch {
+        return null; // not laid out
+      }
+    };
+    for (const n of all(root)) {
+      if (n.nodeName !== "INPUT" || !ids.includes(attr(n, "id")) || !["date", "time", "datetime-local", "month", "week"].includes(attr(n, "type"))) continue;
+      const parts = all(n).filter((c) => c !== n);
+      const edit = parts.find((c) => attr(c, "pseudo") === "-webkit-datetime-edit");
+      const picker = parts.find((c) => attr(c, "pseudo") === "-webkit-calendar-picker-indicator");
+      const fields = parts.filter((c) => /^-webkit-datetime-edit-(month|day|year|hour|minute|ampm|week)-field$/.test(attr(c, "pseudo") ?? ""));
+      const [own, e, p] = [await box(n), edit && (await box(edit)), picker && (await box(picker))];
+      if (!own || !e) continue;
+      let right = 0;
+      for (const f of fields) right = Math.max(right, (await box(f))?.right ?? 0);
+      if (right > e.right + 1) found.push(`input#${attr(n, "id")} (date) its parts reach ${Math.round(right)}px, its edit area ends ${Math.round(e.right)}px`);
+      else if (p && p.right > own.right + 1) found.push(`input#${attr(n, "id")} (date) its calendar button reaches ${Math.round(p.right)}px, the box ends ${Math.round(own.right)}px`);
+    }
+  } finally {
+    await cdp.detach().catch(() => {});
+  }
+  return found;
+}
 
 /** A checkout without the root .env (a fresh worktree): the site's public Supabase values (content/app.ts, the URL and
  * the publishable key, nothing secret) stand in for the API this process starts. Set values are kept. */

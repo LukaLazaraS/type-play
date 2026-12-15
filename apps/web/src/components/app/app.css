@@ -5551,6 +5551,18 @@ body:has(main.play-gone) > .ground-band {
 .steamwiz__words {
   gap: 8px;
 }
+/* The Steam page (its <main>): the page's title and a panel's heading at 5/8 by zoom under 12.5em (DESIGN.md's Large Text
+   Rule: 280, 320 and 390 px at 200% text), so "Windows" and "Steam." stay whole on their lines (validation r1 polish 4:
+   "Windo / ws"; the Free panel's "Windows and Steam come with a plan."). */
+.steamwiz {
+  container: steampage / inline-size;
+}
+@container steampage (max-width: 12.5em) {
+  .steamwiz .droid__title,
+  .steamwiz .droid__h2 {
+    zoom: 0.625;
+  }
+}
 .steamwiz__pic .picture {
   width: 100%;
 }
@@ -5665,6 +5677,24 @@ body:has(main.play-gone) > .ground-band {
   .playwiz__box .playwiz__list {
     padding-left: 0;
     list-style-position: inside;
+  }
+  /* A box whose value must show whole (the dates, the App ID and depot ID) gives its room to the value (validation r1
+     item 2: at 280 and 320 px with 200% text a date showed "12/13/20"). */
+  .steamwiz__whole .field {
+    padding-inline: 10px;
+  }
+}
+/* Narrower still (280 and 320 px at 200% text): an empty date's "mm/dd/yyyy" and its calendar button, or a 10-digit ID,
+   need more than the box gives, so the value at 7/10 by zoom (DESIGN.md's Large Text Rule: the reader's own scale still
+   counts; 24px at 200%, over iPhone's 16px); and in the Steam guide a button's or a tick's words at 4/5, so "Steamworks"
+   stays whole. Measured with shot-steam's checks (dev-env.mjs clippedFields, brokenWords' strict words). */
+@container playstep (max-width: 8em) {
+  .steamwiz__whole input {
+    zoom: 0.7;
+  }
+  .steamwiz .playwiz__step .button__label,
+  .steamwiz .playwiz__step .checkbox > span {
+    zoom: 0.8;
   }
 }
 @container playstep (max-width: 30em) {

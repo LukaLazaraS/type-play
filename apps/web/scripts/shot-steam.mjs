@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { brokenWords, cutParts, doubleText, pageShot, startStack, useOwnStack, wideParts } from "./dev-env.mjs";
+import { brokenWords, clippedFields, cutParts, doubleText, pageShot, startStack, useOwnStack, wideParts } from "./dev-env.mjs";
 
 const root = join(import.meta.dirname, "../../..");
 const serverDir = join(root, "apps/server");
@@ -161,10 +161,15 @@ async function openStep(page, id, step) {
 async function measure(page, name, touch, large, scope = ".playwiz", skip = "") {
   const wide = await wideParts(page);
   check(`${name}: nothing wider than the screen`, wide.width <= wide.screen && !wide.parts.length, `${wide.width}px: ${wide.parts.join(", ")}`);
-  const broken = (await brokenWords(page)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)"));
+  // Headings, buttons, labels and the SmartScreen box keep every word whole even when it is longer than its line (P4:
+  // "Windo / ws" in the title and "SmartScre / en" passed as "longer than its line"): zoom or a shorter label is the fix.
+  const strict = ".playwiz h1, .playwiz h2, .playwiz h3, .playwiz button, .playwiz .button, .playwiz label, .steamwiz__smart";
+  const broken = (await brokenWords(page, strict)).filter((w) => !w.includes("(longer than its line)") || w.includes("(lone punctuation)") || w.includes("(strict)"));
   check(`${name}: no word broken inside, no punctuation alone`, broken.length === 0, broken.join(", "));
   const cut = await cutParts(page, scope, `.steamwiz__code, .steamwiz__log, .picture, select, input, textarea${skip ? `, ${skip}` : ""}`);
   check(`${name}: nothing cut off`, cut.length === 0, cut.join(", "));
+  const fields = await clippedFields(page, scope);
+  check(`${name}: every field shows its whole value`, fields.length === 0, fields.join(", "));
   // A box that scrolls (the script, a log) is reachable by keyboard and by a finger: focusable, and never wider than the screen.
   const scrollers = await page.evaluate(() => [...document.querySelectorAll(".steamwiz__code, .steamwiz__log")].filter((el) => el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && el.tabIndex < 0).map((el) => el.className));
   check(`${name}: a box that scrolls can be reached by keyboard`, scrollers.length === 0, scrollers.join(", "));
@@ -251,6 +256,8 @@ try {
   check("before anything: six steps, none done, 0 of 6", (await page.locator(".steplist__link").count()) === 6 && (await statuses(page)).every((s) => s === "todo") && (await page.locator(".playwiz__done").innerText()) === "0 of 6 done");
   check("the page is named after the game", (await page.title()) === `Windows and Steam: ${game.name} | TypePlay`, await page.title());
   check("build: the SmartScreen box says what to click", (await page.locator('[aria-labelledby="steam-smart"]').innerText()).includes('"More info", then "Run anyway"'));
+  check("build: SmartScreen and Smart App Control link Microsoft's pages, named so", (await page.locator(".steamwiz__rules a").evaluateAll((as) => as.length === 2 && as.every((a) => /^https:\/\/(learn|support)\.microsoft\.com\//.test(a.href) && a.textContent === "Microsoft's page"))) === true);
+  check("build: the Next button names the next step short", (await page.getByRole("button", { name: /^Next: / }).innerText()) === "Next: Your account");
   await shot(page, "flow-01-build-empty");
   await measure(page, "flow build empty", false, false);
   const pctx = await contextAs(who, { width: 390, height: 844 }, true);
@@ -282,7 +289,7 @@ try {
   await page.locator("#steam-step-title", { hasText: TITLES.account }).waitFor();
   check("Next: the URL holds the step and the keyboard is on its heading", page.url().endsWith("?step=account") && (await page.evaluate(() => document.activeElement?.id)) === "steam-step-title");
   check("account: Open Steamworks goes to Valve's partner site", (await page.getByRole("link", { name: "Open Steamworks" }).getAttribute("href")) === "https://partner.steamgames.com/");
-  check("account: every rule links Valve's page", (await page.locator(".steamwiz__rules a").evaluateAll((as) => as.every((a) => a.href.startsWith("https://partner.steamgames.com/doc/")))) === true);
+  check("account: every rule links Valve's page", (await page.locator(".steamwiz__rules a").evaluateAll((as) => as.every((a) => a.href.startsWith("https://partner.steamgames.com/doc/") && a.textContent === "Valve's page"))) === true);
   await page.getByRole("checkbox", { name: /My Steamworks account is set up/ }).check();
   const feeDay = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
   await page.locator("#steam-fee-day").fill(feeDay);
@@ -325,6 +332,7 @@ try {
   check("texts: Steam's answer says Pre-Generated and Live-Generated, and who is responsible", /^Pre-Generated: yes\./.test(s5.draft.steamAi) && /Live-Generated:/.test(s5.draft.steamAi) && /I am responsible for them\.$/.test(s5.draft.steamAi.trim()));
   check("texts: itch.io's answer says yes and the kinds", s5.draft.itchAi.startsWith("Does the project contain the results of generative AI? Yes.") && s5.draft.itchAi.includes("Kinds:"));
   check("texts: what TypePlay knows, listed", (await page.locator('[aria-labelledby="steam-facts"] li').count()) >= 1);
+  check("texts: each rule's link names whose page it is (itch.io's rules not Valve's)", (await page.locator(".steamwiz__rules a").evaluateAll((as) => as.every((a) => a.textContent === (a.hostname === "itch.io" ? "itch.io's page" : "Valve's page")) && as.some((a) => a.hostname === "itch.io"))) === true);
   await page.locator(".steamwiz__words", { has: page.locator("#steam-steamAi") }).getByRole("button", { name: /^Copy/ }).click();
   check("texts: Copy puts Steam's AI answer on the clipboard", await clipIs(s5.draft.steamAi));
   await page.locator(".steamwiz__words", { has: page.locator("#steam-itchAi") }).getByRole("button", { name: /^Copy/ }).click();
@@ -463,6 +471,10 @@ try {
     await measure(page, tag, touch, large, scope, skip);
     await shot(page, tag);
     await framesOf(page, tag, label, card && (await page.locator(card).count()) ? card : null);
+    // The parts a step's first frames may not reach, one frame each from its top, for the eye check: the dates and IDs,
+    // the SmartScreen box, the pager's buttons.
+    for (const [part, selector] of [["whole", ".steamwiz__whole"], ["smart", ".steamwiz__smart"], ["pager", ".playwiz__pager"]])
+      if (await page.locator(selector).count()) await framesOf(page, `${tag}-${part}`, label, selector, 1);
   }
 
   async function shapePass(label, viewport, touch, large, worst = null) {

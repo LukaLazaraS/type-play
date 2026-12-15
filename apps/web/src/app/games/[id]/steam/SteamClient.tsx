@@ -170,7 +170,7 @@ export function SteamClient() {
   );
   if (me && !on) {
     return (
-      <main className="droid playwiz" data-app>
+      <main className="droid playwiz steamwiz" data-app>
         {head}
         <Card className="droid__panel">
           <p className="acct__note">{steam.off}</p>
@@ -190,7 +190,7 @@ export function SteamClient() {
   }
   if (!project || !state || !me) {
     return (
-      <main className="droid playwiz" data-app aria-busy="true">
+      <main className="droid playwiz steamwiz" data-app aria-busy="true">
         <p className="mine__lead">{steam.opening}</p>
       </main>
     );
@@ -199,7 +199,7 @@ export function SteamClient() {
 
   if (!paid) {
     return (
-      <main className="droid playwiz" data-app>
+      <main className="droid playwiz steamwiz" data-app>
         {title}
         {head}
         <Card className="droid__panel" data-panel="plan">
@@ -225,7 +225,7 @@ export function SteamClient() {
   }
   if (!project.buildId) {
     return (
-      <main className="droid playwiz" data-app>
+      <main className="droid playwiz steamwiz" data-app>
         {title}
         {head}
         <Card className="droid__panel">
@@ -252,7 +252,7 @@ export function SteamClient() {
   else body = <ReleaseStep state={state} save={saver.save} />;
 
   return (
-    <main className="droid playwiz" data-app>
+    <main className="droid playwiz steamwiz" data-app>
       {title}
       {head}
       <LiveStatus
@@ -297,7 +297,7 @@ export function SteamClient() {
             )}
             {next ? (
               <Button look={status === "done" ? "hot" : "quiet"} onClick={() => go(next)}>
-                {steam.nav.nextTo(steam.steps[next].title)}
+                {steam.nav.nextTo(steam.steps[next].next)}
               </Button>
             ) : (
               <ButtonLink href={back} look="quiet">

@@ -1,5 +1,6 @@
-// The Windows build and Steam guide's words (2026-12-15): /games/<id>/steam. Every Steam and itch.io rule the guide
-// states is in STEAM_RULES below with the page it comes from and the day it was read; the page's words quote only these.
+// The Windows build and Steam guide's words (2026-12-15): /games/<id>/steam. Every Steam, itch.io and Windows rule the
+// guide states is in STEAM_RULES below with whose page it comes from, the page and the day it was read; the page's words
+// quote only these.
 // A rule Valve changes is changed here. A rule we could not find on Valve's own pages is not stated (the store texts'
 // length limits; the "30 days before the first release" some guides repeat: Valve's onboarding page says 21).
 // TypePlay never uploads to Steam: the owner uses their own Steamworks account, pays Valve's fee and accepts Valve's
@@ -11,8 +12,10 @@ import { android } from "./android";
  * least two weeks before release; the build needs its review only before release (apps/server/src/steam/logic.ts STEP_IDS). */
 export const STEP_ORDER: SteamStepId[] = ["build", "account", "pictures", "texts", "upload", "release"];
 const stepN = (id: SteamStepId) => STEP_ORDER.indexOf(id) + 1;
-/** The read date of every rule below. */
+/** The day the rules below were first read; a rule read again since carries its own day. */
 export const RULES_READ = "2026-12-15";
+/** Valve's fee for each new app (Steam Direct), in US dollars: the fee rule and the pricing page's Steam answer. */
+export const APP_FEE_USD = 100;
 
 const FEE = "https://partner.steamgames.com/doc/gettingstarted/appfee";
 const ONBOARDING = "https://partner.steamgames.com/doc/gettingstarted/onboarding";
@@ -25,26 +28,30 @@ const ART_RULES = "https://partner.steamgames.com/doc/store/assets/rules";
 const UPLOAD = "https://partner.steamgames.com/doc/sdk/uploading";
 const ITCH_RULE = "https://itch.io/docs/creators/quality-guidelines#accurately-tag-your-use-of-generative-ai";
 const ITCH_FIELD = "https://itch.io/t/4309690/generative-ai-disclosure-tagging";
+const SMARTSCREEN = "https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/";
+const SMART_APP_CONTROL = "https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003";
 
-/** Each rule the guide states, its source and the day it was read (one data file: brief step 1). */
+/** Each rule the guide states, whose page says it, the page and the day it was read (one data file: brief step 1). */
 export const STEAM_RULES = [
-  { id: "fee", url: FEE, read: RULES_READ, rule: "Steam Direct: a $100 USD (or equivalent) fee for each new app, paid to Valve, not refundable; Valve pays it back once the app has $1,000 Adjusted Gross Revenue. VAT or GST may be added." },
-  { id: "paperwork", url: ONBOARDING, read: RULES_READ, rule: "Valve's order: sign the digital paperwork, pay the app fee, then add your bank and tax details and verify your identity. The tax check can take up to 30 days. The bank account's holder must have the name you give when onboarding." },
-  { id: "fee-wait", url: ONBOARDING, read: RULES_READ, rule: "A 21-day wait between paying the app fee and releasing that game." },
-  { id: "coming-soon", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released. The page goes public only after Valve's review: Mark As Ready For Review, then, once approved, Post as Coming Soon." },
-  { id: "review-time", url: ONBOARDING, read: RULES_READ, rule: "Valve reviews the store page and the build; a review takes 1-5 days." },
-  { id: "review-early", url: REVIEW, read: RULES_READ, rule: "Send the store page for review at least 7 business days before it should go live." },
-  { id: "review-build", url: REVIEW, read: RULES_READ, rule: "The build on the default branch is reviewed: the full game, not a demo, it must not crash at start, and each platform needs a launch option pointing at its executable." },
-  { id: "played", url: REVIEW, read: RULES_READ, rule: "Before sending the build: launch it from your Steam library and play it at least 5 minutes (in the past 7 days, or since the last build)." },
-  { id: "branch", url: UPLOAD, read: RULES_READ, rule: "An uploaded build is not set live on the default branch automatically: that is done in the App Admin panel." },
-  { id: "steampipe", url: UPLOAD, read: RULES_READ, rule: "Builds are uploaded with SteamPipe: the SDK's ContentBuilder (steamcmd and an app build script) or SteamPipeGUI on Windows. The account that uploads needs Edit App Metadata and Publish App Changes To Steam." },
-  { id: "shots", url: ASSETS, read: RULES_READ, rule: "Screenshots: at least 5, 1920×1080 or larger at 16:9, of the game being played only; mark at least 4 as suitable for all ages." },
-  { id: "capsules", url: ASSETS, read: RULES_READ, rule: "Store capsules: header 920×430, small 462×174 (the logo nearly fills it), main 1232×706, vertical 748×896." },
-  { id: "library", url: LIBRARY, read: RULES_READ, rule: "Library: capsule 600×900, hero 3840×1240 (no text; keep the middle 860×380 clear of anything important), logo 1280 wide and/or 720 tall on a transparent PNG (the name only)." },
-  { id: "art-rules", url: ART_RULES, read: RULES_READ, rule: "Capsules show only artwork, the game's name and an official subtitle: no review scores, awards, discounts or calls to buy. The library capsule includes the logo; the hero is artwork only." },
-  { id: "survey-ai", url: SURVEY, read: RULES_READ, rule: "The content survey asks about AI: Pre-Generated (content made with AI tools during development that ships in the game) and Live-Generated (made by AI while the game runs, with the guardrails described). Describe the use in detail." },
-  { id: "itch-ai", url: ITCH_RULE, read: RULES_READ, rule: "itch.io asks every project with generative AI material to tag it accurately." },
-  { id: "itch-field", url: ITCH_FIELD, read: RULES_READ, rule: "itch.io's \"Generative AI disclosure\" field: yes adds the AI Generated tag, no adds No AI; the kinds are Graphics, Sound, Text & Dialog and Code." },
+  { id: "fee", by: "Valve", url: FEE, read: RULES_READ, rule: `Steam Direct: a ${APP_FEE_USD} USD (or equivalent) fee for each new app, paid to Valve, not refundable; Valve pays it back once the app has $1,000 Adjusted Gross Revenue. VAT or GST may be added.` },
+  { id: "paperwork", by: "Valve", url: ONBOARDING, read: "2026-12-16", rule: "Valve's order: sign the digital paperwork, pay the app fee, then add your bank and tax details and verify your identity. The tax check can take up to 30 days. The bank account's holder must have the name you give when onboarding." },
+  { id: "fee-wait", by: "Valve", url: ONBOARDING, read: "2026-12-16", rule: "For your first few titles on Steam: a 21-day wait between paying the app fee and releasing that game." },
+  { id: "coming-soon", by: "Valve", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released. The page goes public only after Valve's review: Mark As Ready For Review, then, once approved, Post as Coming Soon." },
+  { id: "review-time", by: "Valve", url: ONBOARDING, read: RULES_READ, rule: "Valve reviews the store page and the build; a review takes 1-5 days." },
+  { id: "review-early", by: "Valve", url: REVIEW, read: "2026-12-16", rule: "Valve recommends sending the store page for review at least 7 business days before you want it live (a recommendation, not a rule)." },
+  { id: "review-build", by: "Valve", url: REVIEW, read: RULES_READ, rule: "The build on the default branch is reviewed: the full game, not a demo, it must not crash at start, and each platform needs a launch option pointing at its executable." },
+  { id: "played", by: "Valve", url: REVIEW, read: RULES_READ, rule: "Before sending the build: launch it from your Steam library and play it at least 5 minutes (in the past 7 days, or since the last build)." },
+  { id: "branch", by: "Valve", url: UPLOAD, read: RULES_READ, rule: "An uploaded build is not set live on the default branch automatically: that is done in the App Admin panel." },
+  { id: "steampipe", by: "Valve", url: UPLOAD, read: RULES_READ, rule: "Builds are uploaded with SteamPipe: the SDK's ContentBuilder (steamcmd and an app build script) or SteamPipeGUI on Windows. The account that uploads needs Edit App Metadata and Publish App Changes To Steam." },
+  { id: "shots", by: "Valve", url: ASSETS, read: RULES_READ, rule: "Screenshots: at least 5, 1920×1080 or larger at 16:9, of the game being played only; mark at least 4 as suitable for all ages." },
+  { id: "capsules", by: "Valve", url: ASSETS, read: RULES_READ, rule: "Store capsules: header 920×430, small 462×174 (the logo nearly fills it), main 1232×706, vertical 748×896." },
+  { id: "library", by: "Valve", url: LIBRARY, read: RULES_READ, rule: "Library: capsule 600×900, hero 3840×1240 (no text; keep the middle 860×380 clear of anything important), logo 1280 wide and/or 720 tall on a transparent PNG (the name only)." },
+  { id: "art-rules", by: "Valve", url: ART_RULES, read: RULES_READ, rule: "Capsules show only artwork, the game's name and an official subtitle: no review scores, awards, discounts or calls to buy. The library capsule includes the logo; the hero is artwork only." },
+  { id: "survey-ai", by: "Valve", url: SURVEY, read: RULES_READ, rule: "The content survey asks about AI: Pre-Generated (content made with AI tools during development that ships in the game) and Live-Generated (made by AI while the game runs, with the guardrails described). Describe the use in detail." },
+  { id: "itch-ai", by: "itch.io", url: ITCH_RULE, read: RULES_READ, rule: "itch.io asks every project with generative AI material to tag it accurately." },
+  { id: "itch-field", by: "itch.io", url: ITCH_FIELD, read: RULES_READ, rule: "itch.io's \"Generative AI disclosure\" field: yes adds the AI Generated tag, no adds No AI; the kinds are Graphics, Sound, Text & Dialog and Code." },
+  { id: "smartscreen", by: "Microsoft", url: SMARTSCREEN, read: "2026-12-16", rule: "SmartScreen checks a downloaded app's reputation: a file, an app or a certificate with an established reputation shows no warning; a file that isn't well known and downloaded often gets a warning, advising caution." },
+  { id: "smart-app-control", by: "Microsoft", url: SMART_APP_CONTROL, read: "2026-12-16", rule: "Smart App Control (Windows 11) asks Microsoft's cloud service about an app and lets one with a valid signature run; it has no way to let one app through. It can be turned off in the Windows Security app." },
 ] as const;
 export type SteamRuleId = (typeof STEAM_RULES)[number]["id"];
 export const ruleOf = (id: SteamRuleId) => STEAM_RULES.find((r) => r.id === id)!;
@@ -60,6 +67,8 @@ export const CAPSULE_NAMES: Record<SteamCapsuleRole, string> = {
   library_logo: "Library logo",
 };
 
+/** "a", "a and b", "a, b and c". */
+const and = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
 /** A day ("2026-12-15", or a full timestamp: its date part) in words. */
 const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -73,7 +82,7 @@ export const steam = {
   stepOf: (n: number) => `Step ${n} of ${STEP_ORDER.length}`,
   status: { todo: "To do", done: "Done", attention: "Needs a look" },
   stepWord: (n: number) => `Step ${n}`,
-  nav: { back: "Back", nextTo: (title: string) => `Next: ${title}`, last: "Back to the game" },
+  nav: { back: "Back", nextTo: (name: string) => `Next: ${name}`, last: "Back to the game" },
   count: (done: number) => `${done} of ${STEP_ORDER.length} done`,
   said: { done: (title: string) => `${title}: done.`, attention: (title: string) => `${title}: needs a look.` },
   saving: "Saving…",
@@ -85,8 +94,10 @@ export const steam = {
   opening: "Opening…",
   off: "Windows builds aren't available yet.",
   noGame: { text: "Build your game first. The Windows app is made from a version of your game.", action: "Back to the game" },
-  source: "Valve's page",
-  checked: `Steam's rules as Valve's pages said on ${day(RULES_READ)}.`,
+  /** A rule's link: whose page it is ("Valve's page", "itch.io's page", "Microsoft's page"). */
+  source: (by: string) => `${by}'s page`,
+  /** Under a step's rules: whose pages, and the days they were read. */
+  checked: (by: string[], days: string[]) => `As ${and(by.map((b) => `${b}'s`))} pages said on ${and(days.map(day))}.`,
 
   plan: {
     title: "Windows and Steam come with a plan.",
@@ -103,13 +114,13 @@ export const steam = {
   },
 
   steps: {
-    build: { title: "The Windows app", lead: "One .exe with your game inside, in a zip. It runs on 64-bit Windows without installing anything." },
-    account: { title: "Your Steamworks account", lead: "Steam pages are published from your own Steamworks account. Start it early: Valve's checks and waits take weeks." },
-    upload: { title: "Upload the build", lead: "Your app goes to Steam with Valve's SteamPipe tool. TypePlay writes the script for it." },
-    pictures: { title: "Store pictures", lead: "Screenshots and Steam's capsules, taken from your game at the sizes Steam asks for." },
-    texts: { title: "Texts and AI answers", lead: "The store page's descriptions and the answers to the AI questions in Steam's content survey and on itch.io. Then the store page goes to Valve for review, and public as Coming Soon." },
-    release: { title: "Build review and release", lead: "Valve reviews the build before release, and a new game waits: the earliest day you can release shows here." },
-  } satisfies Record<SteamStepId, { title: string; lead: string }>,
+    build: { title: "The Windows app", next: "The app", lead: "One .exe with your game inside, in a zip. It runs on 64-bit Windows without installing anything." },
+    account: { title: "Your Steamworks account", next: "Your account", lead: "Steam pages are published from your own Steamworks account. Start it early: Valve's checks and waits take weeks." },
+    upload: { title: "Upload the build", next: "Upload", lead: "Your app goes to Steam with Valve's SteamPipe tool. TypePlay writes the script for it." },
+    pictures: { title: "Store pictures", next: "Pictures", lead: "Screenshots and Steam's capsules, taken from your game at the sizes Steam asks for." },
+    texts: { title: "Texts and AI answers", next: "Texts", lead: "The store page's descriptions and the answers to the AI questions in Steam's content survey and on itch.io. Then the store page goes to Valve for review, and public as Coming Soon." },
+    release: { title: "Build review and release", next: "Release", lead: "Valve reviews the build before release, and a new game waits: the earliest day you can release shows here." },
+  } satisfies Record<SteamStepId, { title: string; next: string; lead: string }>,
 
   build: {
     make: "Make the Windows app",
@@ -128,9 +139,11 @@ export const steam = {
     icon: { own: "The icon is your own picture.", game: "The icon is your game's icon.", poster: "The icon is from your game's start screen.", none: "The icon is Godot's own: give your game an icon to use yours." },
     smartTitle: "When Windows warns you",
     smart: [
-      "The first time you open it, Windows may say \"Windows protected your PC\". That is SmartScreen: it shows for apps that aren't signed with a paid certificate yet, not because something is wrong.",
+      "The first time you open it, Windows may say \"Windows protected your PC\". That is SmartScreen: it warns about an app until the app, or the certificate it is signed with, is well known, as a new game isn't yet.",
       "Click \"More info\", then \"Run anyway\". Tell the people you send it to the same.",
+      "On Windows 11 with Smart App Control on, an app without a signature can be blocked with no way to run it: Smart App Control can't let one app through, only be turned off in the Windows Security app. A code-signing certificate avoids it.",
     ],
+    rules: ["smartscreen", "smart-app-control"] as SteamRuleId[],
     keys: "F11 or Alt+Enter switches full screen. Close it with the window's X or Alt+F4.",
     sha: "SHA-256",
   },

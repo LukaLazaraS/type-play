@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { SteamPicture, SteamState } from "@typeplay/shared";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Address, withAddresses } from "@/components/ui/Address";
@@ -22,32 +22,48 @@ import type { SteamSave } from "./useSteamSave";
  * never inside a folder's name. */
 const withPaths = (line: string) => line.split(/(\s+)/).map((w, i) => (/\w\/\w/.test(w) ? <Address key={i} value={w} /> : w));
 
+/** A line with "SmartScreen" in it: the name may break between its halves ("Smart" / "Screen"), never inside one
+ * (P4: at 280 px and 200% text it broke as "SmartScre / en"). */
+const withSmartScreen = (line: string) =>
+  line.split("SmartScreen").map((piece, i) => (
+    <Fragment key={i}>
+      {i > 0 && (
+        <>
+          Smart
+          <wbr />
+          Screen
+        </>
+      )}
+      {withAddresses(piece)}
+    </Fragment>
+  ));
+
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const dayOk = (v: string) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2013-01-01" && v <= todayIso());
 
-/** Valve's rules a step relies on, each with its page. */
+/** The rules a step relies on (Valve's, itch.io's, Microsoft's), each with its page, and whose pages and when they were read. */
 export function Rules({ ids }: { ids: SteamRuleId[] }) {
+  const rules = ids.map(ruleOf);
+  const by = [...new Set(rules.map((r) => r.by))];
+  const days = [...new Set(rules.map((r) => r.read as string))].sort();
   return (
     <Panel className="playwiz__box steamwiz__rules">
       <ul className="playwiz__list">
-        {ids.map((id) => {
-          const r = ruleOf(id);
-          return (
-            <li key={id}>
-              {withAddresses(r.rule)}{" "}
-              <TextLink href={r.url} target="_blank" rel="noopener noreferrer">
-                {steam.source}
-              </TextLink>
-            </li>
-          );
-        })}
+        {rules.map((r) => (
+          <li key={r.id}>
+            {withAddresses(r.rule)}{" "}
+            <TextLink href={r.url} target="_blank" rel="noopener noreferrer">
+              {steam.source(r.by)}
+            </TextLink>
+          </li>
+        ))}
       </ul>
-      <p className="figures playwiz__meta">{steam.checked}</p>
+      <p className="figures playwiz__meta">{steam.checked(by, days)}</p>
     </Panel>
   );
 }
 
-/** Step 1: make the Windows app, download it, and what SmartScreen says the first time. */
+/** Step 1: make the Windows app, download it, and what SmartScreen and Smart App Control may do the first time. */
 export function BuildStep({ projectId, state, onState }: { projectId: string; state: SteamState; onState: (s: SteamState) => void }) {
   const t = steam.build;
   const b = state.build;
@@ -124,11 +140,12 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
         </h3>
         {t.smart.map((line) => (
           <p key={line} className="playwiz__text">
-            {withAddresses(line)}
+            {withSmartScreen(line)}
           </p>
         ))}
         <p className="playwiz__text">{t.keys}</p>
       </Panel>
+      <Rules ids={t.rules} />
     </>
   );
 }
@@ -148,7 +165,7 @@ export function AccountStep({ state, save }: { state: SteamState; save: SteamSav
       <Checkbox checked={a.ready} onChange={(ready) => save({ account: { ready } })}>
         {t.ready}
       </Checkbox>
-      <div className="ident__field">
+      <div className="ident__field steamwiz__whole">
         <TextField
           id="steam-fee-day"
           type="date"
@@ -183,7 +200,7 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
           {t.ids}
         </h3>
         <div className="playwiz__pair">
-          <div className="ident__field">
+          <div className="ident__field steamwiz__whole">
             <TextField
               id="steam-app-id"
               inputMode="numeric"
@@ -200,7 +217,7 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
               }}
             />
           </div>
-          <div className="ident__field">
+          <div className="ident__field steamwiz__whole">
             <TextField
               id="steam-depot-id"
               inputMode="numeric"
@@ -226,7 +243,7 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
       </ol>
       <div className="playwiz__paste">
         <h3 className="playwiz__h3">
-          {t.script} <span className="figures playwiz__meta">{state.upload.scriptName}</span>
+          {t.script} <span className="figures playwiz__meta">{withAddresses(state.upload.scriptName)}</span>
         </h3>
         <pre className="steamwiz__code" tabIndex={0} aria-label={t.script}>
           {state.upload.script}
@@ -456,7 +473,7 @@ export function TextsStep({ state, save }: { state: SteamState; save: SteamSave 
       <Checkbox checked={r.pageSent} onChange={(pageSent) => save({ release: { pageSent } })}>
         {t.pageSent}
       </Checkbox>
-      <div className="ident__field">
+      <div className="ident__field steamwiz__whole">
         <TextField
           id="steam-coming-soon"
           type="date"
