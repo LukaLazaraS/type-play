@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Faq, type FaqItem } from "@/components/ui/Faq";
 import { TextLink } from "@/components/ui/TextLink";
 import { pricingSale, sale } from "@/content/billing";
+import { TEST_DAYS, TESTERS_MIN } from "@/content/play";
 import { credits, plans, site, type Plan } from "@/content/site";
 
 export const metadata: Metadata = {
@@ -92,6 +93,13 @@ const faq: FaqItem[] = [
   {
     q: "Can I download my game?",
     a: "As an Android app, on every paid plan: the APK to install on a phone and the AAB for Google Play, with its signing key. On every plan it plays in the browser, and Share gives you a link anyone can open. It is yours: publish it, keep what it earns.",
+  },
+  // page-copy-proposals.md C4 (with Android, 2026-12-15): the parts nobody likes to say up front, as the Google Play
+  // wizard's own steps say them (content/play.ts: the account's fee and age, the closed test's testers and days).
+  {
+    q: "Can I put my game on Google Play?",
+    a: `Yes, from any paid plan. TypePlay builds the file Google Play takes (an AAB) and an APK you can install on your own phone, both signed with a key made for your game, and a step-by-step guide makes the store pictures and words and checks the file for what Google Play looks at. Building costs no credits. You upload it from your own Google Play developer account: $25 once, and you must be 18 or older. A newer personal account also needs ${TESTERS_MIN} testers for ${TEST_DAYS} days before it can go public. iOS and Steam are coming.`,
+    wide: true,
   },
   {
     q: "Who are you buying from?",

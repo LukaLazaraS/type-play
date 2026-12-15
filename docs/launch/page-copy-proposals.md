@@ -13,13 +13,17 @@ Written 2026-10-19. Nothing here is on the site: every block is a proposal for y
 | A1 | Done another way: the FAQ's numbers are beta 1's measured ones (11-19), and "What credits buy" on /pricing shows a change, a simple new game and a big one per AI, from the app's own estimate | `site.ts` `estimates`, `creditRows`; `components/CreditsTable.tsx` |
 | A2 | Done another way (11-19): the home page's build times are beta 1's p10 to p90 with our own runs | `app/page.tsx` `ais` |
 | A3 | In, option A (the copy follows the app): Free's card says "Every change is a version you can go back to"; Medium's line is "No badge in your game" | `site.ts` `plans` |
-| A4 | In, the first version (Android, iOS and Steam "are coming"); the second waits for Android | `seo.ts` `description` |
+| A4 | In 2026-12-15, the second version, as true today and inside 155 characters: "... share a link, or make it an Android app." (no iOS or Steam named) | `seo.ts` `description` |
 | B1 | In: "A share link anyone can open, no account needed" on Free. "Download your project as a .zip" was taken out 11-30 (D1 declined) | `site.ts` `plans` |
 | B2 | In, where the app is (the status bar's Games goes to the gallery too): "More games, made by people: explore the gallery." under the games strip | `app/page.tsx` |
 | B3 | Waits for D2 | |
 | B4 | Open: the share page and the gallery's "Make your own game." still say "in a few minutes" (not on these two pages) | `components/app/MakeYourOwn.tsx` |
 | B5 | In 11-20; its answer rewritten 11-30 (D1 declined): the Android app on paid plans (APK, AAB, signing key), the play link on every plan, no project download | `app/pricing/page.tsx` |
-| C1-C5 | Wait for Android | |
+| C1 | In 2026-12-15: Android "now" (live since 10-25 on paid plans); iOS (App Store wizard off live) and Steam still "coming" | `site.ts` `platforms` |
+| C2 | In 2026-12-15, one line per platform; the "Later: publish in one click" line replaced by what is live: the Google Play guide makes the store pictures and words and checks the file (the user still uploads in Play Console) | `app/page.tsx` ship widget |
+| C3 | In 2026-12-15: Medium "Android apps now, with no credits to build them. iOS and Steam as each one arrives"; the home closing line "... for Smart and Best builds and Android apps." | `site.ts` `plans`, `app/page.tsx` `startLine` |
+| C4 | In 2026-12-15, with the Google Play guide added (store pictures, words, the check); testers and days from `play.ts` | `app/pricing/page.tsx` |
+| C5 | In 2026-12-15: "up to 10 builds a game a day" (android.service.ts `BUILDS_PER_GAME_A_DAY`) | `android.ts` `plan.text` |
 | D1 | **Declined** (Luka, 2026-11-27: "i don't like game download idea, players can download apks but not whole project"). The whole-project .zip is gone for users since 11-30: the game page's and /games' download, the Free card's line, the API (410; support keeps `admin game zip`). The terms' "exported first" now names the Android files and the play link | `legal.ts`, `site.ts`, `apps/server/src/projects/projects.service.ts` |
 | D2 | **In, 11-30, as proposed** (Luka's yes, 11-27): "Sharing your games" after "Your games are yours"; the legal pages dated 1 December 2026 | `legal.ts` `terms` |
 | E1 | In, for the eight genres /create has had since 10-27 (each with its own skill): "TypePlay is tuned for eight kinds of game ..." | `app/page.tsx` |

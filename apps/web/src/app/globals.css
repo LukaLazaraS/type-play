@@ -1693,6 +1693,10 @@ q {
   padding: 36px 40px;
   align-items: center;
 }
+.ship__words {
+  display: grid;
+  gap: 12px;
+}
 .ship p {
   font-size: 17px;
   line-height: 1.5;

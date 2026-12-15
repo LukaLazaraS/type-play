@@ -50,7 +50,7 @@ export const android = {
   /** Free: no exports (the API answers 403 plan_no_export). */
   plan: {
     title: "Android builds come with a plan.",
-    text: "Free is for making and playing in the browser. Every paid plan builds Android apps, as often as you like, for no credits.",
+    text: "Free is for making and playing in the browser. Every paid plan builds Android apps for no credits, up to 10 builds a game a day.",
     action: "See the plans",
     href: "/billing?change=1",
   },

@@ -7,10 +7,10 @@ import { plans, site } from "./site";
 
 export const siteUrl = `https://${site.domain}`;
 
-// page-copy-proposals.md A4, its first version (with the app): the useful words inside the ~155 characters search results
-// show, and no platform said as if it were live before it is. Its second version goes in with Android (C1).
+// page-copy-proposals.md A4, its second version (with Android, 2026-12-15): the useful words inside the ~155 characters
+// search results show, and no platform said as if it were live before it is (iOS and Steam aren't).
 export const description =
-  "Describe a game in one sentence. TypePlay builds it in minutes. Play it in your browser, change it by chatting, share a link. Android, iOS and Steam are coming.";
+  "Describe a game in one sentence. TypePlay builds it in minutes. Play it in your browser, change it by chatting, share a link, or make it an Android app.";
 
 /** Schema.org graph for the home page: who runs the site, the site, and the app with its plans. */
 export const structuredData = {

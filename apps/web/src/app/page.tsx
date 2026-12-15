@@ -58,7 +58,7 @@ const ais: { id: ModelChoice; name: string; text: string; figures: string[] }[] 
 const startLine = closedBeta
   ? `${free.credits} free credits a month on Fast, once sign-up opens. During the closed beta, building is by invitation.`
   : sale === "on"
-    ? `${free.credits} free credits a month on Fast, played in the browser. ${medium.name} is $${medium.price} a month for Smart and Best, and exports as each one arrives.`
+    ? `${free.credits} free credits a month on Fast, played in the browser. ${medium.name} is $${medium.price} a month for Smart and Best builds and Android apps.`
     : `${free.credits} free credits a month on Fast, played in the browser. Paid plans, from $${medium.price} a month, aren't on sale yet.`;
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -188,12 +188,22 @@ export default function Home() {
           One game. Every screen.
         </h2>
         <div className="widget widget--ink ship">
-          <p>
-            Every game is a real Godot project, so the same game can go to the web now, and to
-            Android, iOS and Steam as each export arrives. Then we make the build, and you
-            publish it on your own Google or Apple developer account, under your own name.
-            Later: connect your Google Play account once and publish from TypePlay in one click.
-          </p>
+          {/* page-copy-proposals.md C2, with Android (2026-12-15): what each platform gives today. */}
+          <div className="ship__words">
+            <p>Every game is a real Godot project, so one game can reach every screen.</p>
+            <p>
+              <b>Web.</b> Send a link and anyone can play it in a browser, with no account.
+            </p>
+            <p>
+              <b>Android.</b> On every paid plan, TypePlay makes an app file for your own phone (an
+              APK) and the file Google Play takes (an AAB), signed with a key made for your game. A
+              step-by-step guide makes the store pictures and words and checks the file first.
+            </p>
+            <p>
+              <b>iOS and Steam.</b> Coming.
+            </p>
+            <p>You publish on your own developer account, under your own name.</p>
+          </div>
           <PlatformSlots />
         </div>
       </section>
