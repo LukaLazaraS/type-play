@@ -395,6 +395,10 @@ export async function openPage(url, { width = 1152, height = 648, viewport, touc
         await page('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, 5000);
       }
     },
+    // One mouse event (mousePressed, mouseMoved, mouseReleased) with the left button: a drag on a desktop page.
+    async mouse(type, x, y) {
+      await page('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, 5000);
+    },
     // Runs `expression` in the page. A page whose main thread is stuck (a game in an endless
     // loop) never answers: that returns { timedOut: true } after `timeoutMs`.
     async evaluate(expression, timeoutMs = 5000) {

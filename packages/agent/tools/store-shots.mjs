@@ -4,7 +4,14 @@
 // local server, no credits; about half a minute.
 //
 //   node packages/agent/tools/store-shots.mjs --web <folder with index.html> --out <folder>
-//        --orientation portrait|landscape --name "<App name>" [--icon <png>] [--genre <genre>]
+//        --orientation portrait|landscape --name "<App name>" [--icon <png>] [--genre <genre>] [--device android|iphone|steam]
+//
+// --device steam (the Steam guide, 2026-12-15): the game is played on a 1920×1080 desktop page with the mouse and keys (no
+// touch screen, so a game shows no touch buttons), up to 8 screenshots (Steam asks for at least 5, 1920×1080 or more at
+// 16:9), and after the feature graphic the Steam capsules in Steam's sizes, made the same way (STEAM_CAPSULES; the rules
+// and their sources: apps/web/src/content/steam.ts): only the name on them (Steam: no text beyond the game's title), the
+// library hero with no text at all, the library logo as the name alone on a see-through PNG. The result line gains
+// `capsules: [{ name, role, width, height }]`.
 //
 // Writes shot-1.png … shot-N.png (best first, the start screen last) and feature.jpg into --out, and prints exactly
 // one stdout line: `@@store {"ok":true,"orientation":…,"shots":[{name,width,height,moment}],"feature":{…},"ms":…}`
@@ -43,6 +50,23 @@ export const SIZES = { portrait: { width: 1080, height: 1920 }, landscape: { wid
 /** --device iphone: App Store Connect's required class, the iPhone 6.9" display (1206×2622 or its landscape). */
 export const IPHONE = { portrait: { width: 1206, height: 2622 }, landscape: { width: 2622, height: 1206 } };
 export const FEATURE = { width: 1024, height: 500 };
+/** --device steam: Steam's screenshots, "1920x1080 minimum. 16:9 aspect ratio", at least 5 (partner.steamgames.com/doc/store/assets/standard). */
+export const STEAM_SHOT = { width: 1920, height: 1080 };
+export const STEAM_MIN_SHOTS = 5;
+export const STEAM_MAX_SHOTS = 8;
+/** Steam's capsules and library pictures (partner.steamgames.com/doc/store/assets/standard and …/libraryassets, read
+ * 2026-12-15). `text`: the name on it; `icon`: the icon tile beside the name (wide ones only); `logo`: the name alone on
+ * a see-through PNG; neither: art only (the library hero: "This image cannot include any text"). The library header
+ * (920×430) is left out: Steam uses the header capsule when it isn't set. */
+export const STEAM_CAPSULES = [
+  { name: 'capsule-header.jpg', role: 'header', width: 920, height: 430, text: true, icon: true },
+  { name: 'capsule-small.jpg', role: 'small', width: 462, height: 174, text: true },
+  { name: 'capsule-main.jpg', role: 'main', width: 1232, height: 706, text: true, icon: true },
+  { name: 'capsule-vertical.jpg', role: 'vertical', width: 748, height: 896, text: true },
+  { name: 'library-capsule.jpg', role: 'library_capsule', width: 600, height: 900, text: true },
+  { name: 'library-hero.jpg', role: 'library_hero', width: 3840, height: 1240 },
+  { name: 'library-logo.png', role: 'library_logo', width: 1280, height: 720, logo: true },
+];
 export const MAX_SHOT_BYTES = 8 * 1024 * 1024; // Play: "up to 8 MB each"
 export const MAX_ICON_BYTES = 1024 * 1024;
 export const MAX_SHOTS = 6;
@@ -51,6 +75,7 @@ const LOAD_TIMEOUT_MS = 60_000;
 /** A failure whose message is the one plain sentence the owner sees (no paths, no stack). */
 export class StoreError extends Error {}
 const TOTAL_TIMEOUT_MS = 170_000;
+const STEAM_TIMEOUT_MS = 260_000;
 
 // ---- Arguments -----------------------------------------------------------------------------------------------------
 
@@ -69,7 +94,7 @@ export function parseArgs(argv) {
   if (!o.web) throw new StoreError("--web is required: the folder with the game's web export (index.html).");
   if (!o.out) throw new StoreError('--out is required: the folder the pictures go into.');
   if (o.orientation !== 'portrait' && o.orientation !== 'landscape') throw new StoreError('--orientation must be portrait or landscape.');
-  if (o.device !== undefined && o.device !== 'android' && o.device !== 'iphone') throw new StoreError('--device must be android or iphone.');
+  if (o.device !== undefined && o.device !== 'android' && o.device !== 'iphone' && o.device !== 'steam') throw new StoreError('--device must be android, iphone or steam.');
   const name = String(o.name ?? '').trim().replace(/\s+/g, ' ');
   if (!name) throw new StoreError('--name is required: the app name the feature graphic shows.');
   const length = [...name].length;
@@ -683,6 +708,8 @@ async function composeInPage(p, fitName) {
   canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   const t = p.tone, col = p.colours, L = p.layout, r = p.rect;
+  // A Steam library logo (p.logo): the name alone on a see-through ground; everything else starts from the shot.
+  if (!p.logo) {
   // The base: the shot's window, graded.
   g.filter = `saturate(${t.saturate}) brightness(${t.brightness}) contrast(${t.contrast})`;
   g.drawImage(base, r.x, r.y, r.w, r.h, 0, 0, W, H);
@@ -698,21 +725,25 @@ async function composeInPage(p, fitName) {
   const edge = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
   edge.addColorStop(0, css(col.dark, 0)); edge.addColorStop(1, css(col.dark, 0.38));
   g.fillStyle = edge; g.fillRect(0, 0, W, H);
+  }
+  // A Steam library hero (p.noText): the art only ("This image cannot include any text").
+  let fit = { lines: [], size: 0 }, gx = 0, groupW = 0, groupH = 0, cy = H / 2;
+  if (!p.noText) {
   // The name (and the icon beside it), centred.
   const FONT = (s) => `${s}px TPDisplay, TPHeavy, sans-serif`;
   const measure = (text, size) => { g.font = FONT(size); return g.measureText(text).width; };
   const iconSize = icon ? L.icon : 0, gap = icon ? L.gap : 0;
-  const fit = fitName(p.name, measure, { maxWidth: L.maxWidth - iconSize - gap, maxHeight: L.maxHeight, maxSize: L.maxSize, lineHeight: L.lineHeight });
+  fit = fitName(p.name, measure, { maxWidth: L.maxWidth - iconSize - gap, maxHeight: L.maxHeight, maxSize: L.maxSize, lineHeight: L.lineHeight });
   const size = fit.size, lh = size * L.lineHeight;
   const widths = fit.lines.map((l) => measure(l, size));
   const textW = Math.max(...widths), textH = fit.lines.length * lh;
-  const groupW = iconSize + gap + textW, groupH = Math.max(iconSize, textH);
-  const cx = W / 2, cy = H / 2 + L.dy, gx = cx - groupW / 2;
+  groupW = iconSize + gap + textW; groupH = Math.max(iconSize, textH);
+  const cx = W / 2; cy = H / 2 + L.dy; gx = cx - groupW / 2;
   // A glow of the game's dark colour behind the group, so the name reads over any art.
-  g.save(); g.translate(cx, cy); g.scale(1, L.glowSquash);
+  if (!p.logo) { g.save(); g.translate(cx, cy); g.scale(1, L.glowSquash);
   const glow = g.createRadialGradient(0, 0, 0, 0, 0, groupW / 2 + 230);
   glow.addColorStop(0, css(col.dark, t.glow)); glow.addColorStop(0.6, css(col.dark, t.glow * 0.5)); glow.addColorStop(1, css(col.dark, 0));
-  g.fillStyle = glow; g.fillRect(-W, -H * 3, W * 2, H * 6); g.restore();
+  g.fillStyle = glow; g.fillRect(-W, -H * 3, W * 2, H * 6); g.restore(); }
   if (icon) {
     const ix = gx, iy = cy - iconSize / 2, rad = iconSize * 0.22, b = Math.max(4, Math.round(iconSize * 0.035));
     g.save(); g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 30; g.shadowOffsetY = 10;
@@ -739,6 +770,7 @@ async function composeInPage(p, fitName) {
     lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#ffffff'); lg.addColorStop(1, css(col.light));
     g.fillStyle = lg; g.fillText(l, tx, ys[i]);
   });
+  }
   // How it reads as a whole (Play: vibrant, not a white, black or dark-grey base).
   const px = g.getImageData(0, 0, W, H).data;
   let n = 0, lum = 0, sat = 0, white = 0, black = 0;
@@ -748,12 +780,12 @@ async function composeInPage(p, fitName) {
     if (R >= 235 && G >= 235 && B >= 235) white++;
     if (Y <= 25) black++;
   }
-  let quality = p.quality, jpeg = canvas.toDataURL('image/jpeg', quality);
-  while (jpeg.length * 0.75 > p.maxBytes && quality > 0.5) { quality -= 0.08; jpeg = canvas.toDataURL('image/jpeg', quality); }
+  let quality = p.quality, jpeg = canvas.toDataURL(p.logo ? 'image/png' : 'image/jpeg', quality);
+  while (!p.logo && jpeg.length * 0.75 > p.maxBytes && quality > 0.5) { quality -= 0.08; jpeg = canvas.toDataURL('image/jpeg', quality); }
   return {
     jpeg: jpeg.slice(jpeg.indexOf(',') + 1), quality,
     stats: { lum: lum / n, sat: sat / n, white: white / n, black: black / n },
-    fit: { lines: fit.lines, size }, group: { x: gx, y: cy - groupH / 2, w: groupW, h: groupH },
+    fit: { lines: fit.lines, size: fit.size }, group: { x: gx, y: cy - groupH / 2, w: groupW, h: groupH },
   };
 }
 
@@ -768,8 +800,25 @@ window.__composeReady = true;
 /** The layout of the feature graphic: everything inside the middle (Play crops the edges in some places). */
 export const LAYOUT = { maxWidth: 800, maxHeight: 250, maxSize: 112, lineHeight: 1.04, icon: 176, gap: 34, dy: -6, glowSquash: 0.62 };
 
+/** A Steam capsule's layout: the feature graphic's scaled for the wide ones (header, main), the name nearly filling the
+ * small capsule (Steam: its logo "should nearly fill the small capsule"), a narrower block on the tall ones, the name
+ * alone for the library logo. */
+export function capsuleLayout(c) {
+  const W = c.width, H = c.height;
+  if (c.logo) return { ...LAYOUT, maxWidth: W * 0.9, maxHeight: H * 0.8, maxSize: H * 0.42, icon: 0, gap: 0, dy: 0 };
+  if (H > W) return { ...LAYOUT, maxWidth: W * 0.84, maxHeight: H * 0.34, maxSize: W * 0.2, icon: 0, gap: 0, dy: 0 };
+  if (W / H > 2.4) return { ...LAYOUT, maxWidth: W * 0.9, maxHeight: H * 0.74, maxSize: H * 0.56, icon: 0, gap: 0, dy: 0 };
+  const k = Math.min(W / FEATURE.width, H / FEATURE.height);
+  return { ...LAYOUT, maxWidth: LAYOUT.maxWidth * k, maxHeight: LAYOUT.maxHeight * k, maxSize: LAYOUT.maxSize * k, icon: c.icon ? LAYOUT.icon * k : 0, gap: c.icon ? LAYOUT.gap * k : 0, dy: LAYOUT.dy * k };
+}
+
 async function run(opts, t0) {
-  const size = (opts.device === 'iphone' ? IPHONE : SIZES)[opts.orientation];
+  const steam = opts.device === 'steam';
+  // Steam's pictures are a desktop's: always 1920×1080 (a portrait game shows the way it does in full screen).
+  const shape = steam ? 'landscape' : opts.orientation;
+  const size = steam ? STEAM_SHOT : (opts.device === 'iphone' ? IPHONE : SIZES)[opts.orientation];
+  const maxShots = steam ? STEAM_MAX_SHOTS : MAX_SHOTS;
+  const enough = steam ? STEAM_MIN_SHOTS : 3;
   if (!existsSync(join(opts.web, 'index.html'))) throw new StoreError("The game's web export has no index.html, so there is nothing to take pictures of.");
   if (!existsSync(FONT_FILE)) throw new StoreError('The feature graphic font (tools/fonts/LilitaOne-Regular.ttf) is missing.');
   if (opts.icon) {
@@ -778,14 +827,27 @@ async function run(opts, t0) {
     try { pngInfo(readFileSync(opts.icon)); } catch { throw new StoreError('The icon is not a PNG picture.'); }
   }
   mkdirSync(opts.out, { recursive: true });
-  for (const f of readdirSync(opts.out)) if (/^shot-\d+\.png$|^feature\.jpg$/.test(f)) rmSync(join(opts.out, f), { force: true });
+  for (const f of readdirSync(opts.out)) if (/^shot-\d+\.png$|^feature\.jpg$|^(capsule|library)-[a-z]+\.(jpg|png)$/.test(f)) rmSync(join(opts.out, f), { force: true });
   const work = mkdtempSync(join(tmpdir(), 'tp-store-'));
   const plan = playPlan(opts.kind);
-  const [cols, rows] = cellsFor(opts.orientation);
+  const [cols, rows] = cellsFor(shape);
   let page = null, gameServer = null, composeServer = null;
   try {
     gameServer = await serve(opts.web);
-    page = await openPage(`${gameServer.base}/index.html`, { viewport: size, touch: true });
+    // Steam's desktop page: the window as big as the page too (a smaller window left the canvas short of it, 12-15).
+    page = await openPage(`${gameServer.base}/index.html`, { viewport: size, touch: !steam, ...(steam ? size : {}) });
+    if (steam) {
+      // A desktop: the drivers' fingers become the mouse (one finger: the left button held, moved, let go), a tap a click.
+      let down = null;
+      page.touch = async (points) => {
+        if (points.length) {
+          const [x, y] = points[0];
+          if (!down) { await page.mouse('mouseMoved', x, y); await page.mouse('mousePressed', x, y); } else await page.mouse('mouseMoved', x, y);
+          down = [x, y]; page.fingers = 1;
+        } else if (down) { await page.mouse('mouseReleased', down[0], down[1]); down = null; page.fingers = 0; }
+      };
+      page.tap = async (x, y) => page.click(x, y);
+    }
     log(`browser open at ${Date.now() - t0} ms, ${size.width}×${size.height}, ${opts.kind}`);
 
     // Loaded: Godot's page removes its status overlay once the engine runs; a failure shows its notice instead.
@@ -853,7 +915,7 @@ async function run(opts, t0) {
     await go.stop();
     log(`played to ${since()} ms (${Date.now() - t0} ms in all)`);
     // A calm game whose board barely changed: a few more moves (up to 3 rounds) until 3 different pictures exist.
-    for (let round = 0; plan.calm && round < 3 && pickShots(readAll()).length < 3; round++) {
+    for (let round = 0; plan.calm && round < (steam ? 6 : 3) && pickShots(readAll(), { max: maxShots }).length < enough; round++) {
       const wait = await moreMoves(opts.kind, page, size, round);
       await sleep(wait);
       await shoot(`play-${Math.round(since() / 1000)}s`);
@@ -861,7 +923,7 @@ async function run(opts, t0) {
     const cands = readAll();
     if (cands.length < 2) throw new StoreError('The game stopped answering in the browser, so there were not enough pictures.');
 
-    const picked = pickShots(cands);
+    const picked = pickShots(cands, { max: maxShots });
     log(`picked ${picked.map((c) => c.moment).join(', ')} of ${cands.length}`);
     if (picked.length < 2) {
       const blank = cands.filter((c) => c.blank).length;
@@ -879,15 +941,15 @@ async function run(opts, t0) {
 
     // The feature graphic's base: of the picked play pictures, the one whose best window has the most colourful
     // detail and the least text (a hint or a level title fading in loses to a clean moment).
-    const strips = uiStrips(opts.kind, opts.orientation);
-    const windowOpts = { ...strips, ...(opts.orientation === 'portrait' ? { widthFrac: 1, centreY: 0.6 } : { widthFrac: 0.62 }) };
+    const strips = uiStrips(opts.kind, shape);
+    const windowOpts = { ...strips, ...(shape === 'portrait' ? { widthFrac: 1, centreY: 0.6 } : { widthFrac: 0.62 }) };
     // What stands still over a moving scene is the game's UI. The first 12 s carry the intro's call-outs, big and
     // coloured, which the lettering test can't see: Sky Hopper's level name fading out at 3-11 s, Island Rush's giant
     // green "GO!" at 7 s (its countdown runs slowly in a software-drawn page). Such a moment counts 40 % less, so a
     // later one wins unless it is much poorer.
     const bases = picked.filter((c) => c.moment !== 'start' && !c.dimmed);
     const plays = cands.filter((c) => c.moment !== 'start' && !c.blank);
-    const secondsOf = (c) => Number(/^play-(d+)s$/.exec(c.moment)?.[1] ?? 0);
+    const secondsOf = (c) => Number(/^play-(\d+)s$/.exec(c.moment)?.[1] ?? 0);
     const scored = (bases.length ? bases : picked).map((c) => {
       const rect = chooseWindow(withFixed(c.grid, fixedCells(c, plays)), size.width, size.height, windowOpts);
       return { c, rect, rank: rect.score * (c.moment !== 'start' && secondsOf(c) < 12 ? 0.6 : 1) };
@@ -933,7 +995,40 @@ async function run(opts, t0) {
     const ji = jpegInfo(jpeg);
     if (!ji || ji.width !== FEATURE.width || ji.height !== FEATURE.height || !ji.soi || !ji.eoi) throw new StoreError('The feature graphic did not come out as a 1024×500 JPEG.');
     writeFileSync(join(opts.out, 'feature.jpg'), jpeg);
-    return { shots, feature: { name: 'feature.jpg', width: FEATURE.width, height: FEATURE.height } };
+    const capsules = [];
+    if (steam) {
+      const grid = withFixed(baseShot.grid, fixedCells(baseShot, plays));
+      for (const c of STEAM_CAPSULES) {
+        // Steam allows no words but the name (the hero: none at all), and a game's hints and score sit at its top and
+        // bottom ("Jump the chimneys!" in Rooftop Ninja, 12-15): the window keeps out of the top 22 % and bottom 12 %.
+        const crect = chooseWindow(grid, size.width, size.height, {
+          ...windowOpts, top: Math.max(windowOpts.top ?? 0.1, 0.22), bottom: Math.max(windowOpts.bottom ?? 0.1, 0.12),
+          aspect: c.width / c.height, widthFrac: c.role === 'library_hero' ? 1 : windowOpts.widthFrac,
+        });
+        await page.resize({ width: Math.min(c.width, 1920), height: Math.min(c.height, 1240) });
+        let made = null;
+        for (let boost = 0; boost <= (c.logo || !c.text ? 0 : 2); boost++) {
+          const params = {
+            width: c.width, height: c.height, name: opts.name, base: 'base.png', icon: opts.icon && c.icon ? 'icon.png' : null, font: 'font.ttf',
+            rect: crect, colours, tone: toneFor(colours, boost), layout: capsuleLayout(c), quality: 0.9, maxBytes: 4 * 1024 * 1024,
+            noText: !c.text && !c.logo, logo: !!c.logo,
+          };
+          await page.evaluate(`window.compose(${JSON.stringify(params)})`);
+          made = null;
+          for (let i = 0; i < 200 && !made; i++) { await sleep(150); const r = await page.evaluate('window.__out', 20_000); made = r.value ?? null; }
+          if (!made) throw new StoreError(`The Steam ${c.role.replace('_', ' ')} picture was not drawn in time.`);
+          if (made.error) throw new StoreError(`The Steam ${c.role.replace('_', ' ')} picture could not be drawn: ${made.error}.`);
+          if (c.logo || !c.text || isVibrant(made.stats)) break;
+        }
+        const data = Buffer.from(made.jpeg, 'base64');
+        const info = c.logo ? pngInfo(data) : jpegInfo(data);
+        if (!info || info.width !== c.width || info.height !== c.height) throw new StoreError(`The Steam ${c.role.replace('_', ' ')} picture did not come out at ${c.width}×${c.height}.`);
+        writeFileSync(join(opts.out, c.name), data);
+        capsules.push({ name: c.name, role: c.role, width: c.width, height: c.height });
+        log(`steam ${c.role}: ${c.width}×${c.height}, ${(data.length / 1024).toFixed(0)} KB${made.fit.lines.length ? `, "${made.fit.lines.join(' / ')}" at ${made.fit.size} px` : ''}`);
+      }
+    }
+    return { shots, feature: { name: 'feature.jpg', width: FEATURE.width, height: FEATURE.height }, ...(steam ? { capsules } : {}) };
   } finally {
     if (page) await page.close().catch(() => {});
     gameServer?.close();
@@ -960,11 +1055,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     process.stdout.write(`@@store ${JSON.stringify(result)}\n`, () => process.exit(code));
   };
   const fail = (e) => finish({ ok: false, error: String(e?.message || e).split('\n')[0] }, 1);
-  setTimeout(() => fail(new Error(`Taking the pictures took longer than ${TOTAL_TIMEOUT_MS / 1000} s.`)), TOTAL_TIMEOUT_MS);
+  // Steam's set plays longer (8 pictures, 5 for a calm game) and draws 7 more pictures afterwards.
+  const limit = process.argv.slice(2).join(' ').includes('--device steam') ? STEAM_TIMEOUT_MS : TOTAL_TIMEOUT_MS;
+  setTimeout(() => fail(new Error(`Taking the pictures took longer than ${limit / 1000} s.`)), limit);
   try {
     const opts = parseArgs(process.argv.slice(2));
     const r = await run(opts, t0);
-    finish({ ok: true, orientation: opts.orientation, shots: r.shots, feature: r.feature, ms: Date.now() - t0 }, 0);
+    finish({ ok: true, orientation: opts.orientation, shots: r.shots, feature: r.feature, ...(r.capsules ? { capsules: r.capsules } : {}), ms: Date.now() - t0 }, 0);
   } catch (e) {
     log(String(e?.stack || e));
     fail(new StoreError(plainSentence(e)));
