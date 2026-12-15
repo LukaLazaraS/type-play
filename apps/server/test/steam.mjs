@@ -137,9 +137,9 @@ const list = (assetsList, source = "build") => ({ source, assets: assetsList });
 const f1 = L.aiFactsOf({ models: ["smart", "fast", null, "fast"], assets: list([{ kind: "picture", made: "code", name: "Ninja" }, { kind: "sound", made: "code", name: "jump" }]), pictures: 0, network: [] });
 ok(f1.models.join() === "Claude Haiku,Claude Sonnet" && f1.codeArt && f1.codeSound && !f1.library.length && !f1.files.length && f1.listed, "models in order, once each; code art and sound");
 const s1 = L.steamAiText("Rooftop Ninja", f1);
-ok(s1.startsWith("Pre-Generated: yes.") && s1.includes("Anthropic's Claude Haiku and Claude Sonnet models wrote all of the game's code") && s1.includes("drawn by that code, and its sound effects are made by it"), "Steam: pre-generated, the models, art and sound by the code");
+ok(s1.startsWith("Pre-Generated: yes.") && s1.includes("Anthropic's Claude Haiku and Claude Sonnet models wrote the game's code there, as the developer asked") && s1.includes("drawn by that code, and its sound effects are made by it"), "Steam: pre-generated, the models, art and sound by the code");
 ok(s1.includes("Live-Generated: none.") && s1.includes("calls no AI service") && s1.trim().endsWith("I am responsible for them."), "Steam: no live AI; the owner answers for it");
-ok(!/Kenney|CC0|pictures of their own|incomplete/.test(s1), "Steam: nothing claimed the records don't show");
+ok(!/Kenney|CC0|attached|incomplete/.test(s1), "Steam: nothing claimed the records don't show");
 const i1 = L.itchAiText("Rooftop Ninja", f1);
 ok(i1.startsWith("Does the project contain the results of generative AI? Yes.") && i1.includes("Kinds: Graphics (drawn by the AI-written code), Sound (made by the AI-written code), Text & Dialog, Code."), "itch.io: yes, with itch's four kinds");
 const f2 = L.aiFactsOf({
@@ -155,17 +155,24 @@ const f2 = L.aiFactsOf({
 });
 ok(f2.models.join() === "Claude Opus" && !f2.codeArt && !f2.codeSound && f2.library.length === 2 && f2.files.join() === "background.jpg" && f2.pictures === 2, "one model, two CC0 credits once each, one other file, two pictures");
 const s2 = L.steamAiText("Night Drive", f2);
-ok(s2.includes("Anthropic's Claude Opus model wrote") && s2.includes("CC0 files made by people, not by AI: Car Kit by Kenney (www.kenney.nl), CC0 1.0 and Nature by Quaternius, CC0."), "Steam: the CC0 models with their credits");
-ok(s2.includes("Other files in it whose source TypePlay doesn't record: background.jpg. Some may be pictures the developer supplied.") && s2.includes("2 pictures of their own"), "Steam: other files and the owner's pictures");
+ok(s2.includes("Anthropic's Claude Opus model wrote") && s2.includes("3D models from free CC0 libraries made by people, not by AI: Car Kit by Kenney (www.kenney.nl), CC0 1.0 and Nature by Quaternius, CC0."), "Steam: the CC0 models with their credits");
+ok(s2.includes("Other files in it whose source TypePlay doesn't record: background.jpg. Some may be pictures the developer supplied.") && s2.includes("The developer attached 2 pictures in the chat; if one of them is in the game or shaped it and was made with generative AI"), "Steam: other files and the owner's pictures");
 ok(s2.includes("Live-Generated: the game's code uses HTTPRequest") && !s2.includes("Live-Generated: none"), "Steam: network code is never called no live AI");
 ok(!/drawn by that code/.test(s2), "Steam: no code-art line when the list shows none");
 const i2 = L.itchAiText("Night Drive", f2);
 ok(i2.includes("Kinds: Text & Dialog, Code.") && !i2.includes("Graphics"), "itch.io: no Graphics kind without code-drawn art");
 const f3 = L.aiFactsOf({ models: [], assets: list([], "files"), pictures: 1, network: [] });
 const s3 = L.steamAiText("Old Game", f3);
-ok(s3.includes("Anthropic's Claude AI models wrote") && s3.includes("1 picture of their own") && s3.includes("list of this version's assets is incomplete"), "no recorded model, one picture, an incomplete list: said so");
+ok(s3.includes("Anthropic's Claude AI models wrote") && s3.includes("The developer attached 1 picture in the chat") && s3.includes("list of this version's assets is incomplete"), "no recorded model, one picture, an incomplete list: said so");
 const f4 = L.aiFactsOf({ models: ["fast"], assets: null, pictures: 0, network: [] });
 ok(!f4.listed && !f4.codeArt && L.steamAiText("X", f4).includes("incomplete"), "no list at all: incomplete");
+// Only what TypePlay records (validation r1 item 4): an owner can rename a game, the project starts from TypePlay's
+// template, other files may be pictures or sounds, and whose the attached pictures are isn't recorded.
+for (const [label, text] of [["s1", s1], ["s2", s2], ["s3", s3], ["i1", i1], ["i2", i2]])
+  ok(!/the name|all of the game's code|of their own/.test(text), `${label}: no claim of the name, of all the code, or of whose pictures`);
+const f5 = L.aiFactsOf({ models: ["fast"], assets: list([{ kind: "picture", made: "code", name: "Ball" }, { kind: "sound", made: "code", name: "pop" }, { kind: "picture", made: "file", name: "Sky", file: "art/sky.png" }]), pictures: 0, network: [] });
+const s5 = L.steamAiText("Mixed", f5);
+ok(s5.includes("Its code draws pictures and animations and makes sound effects itself: those come from no image or audio generator.") && !/no image, animation or sound in it/.test(s5) && s5.includes("whose source TypePlay doesn't record: sky.png"), "code art beside another file: only the code's pictures and sounds are said to be no generator's");
 const draft = L.draftsFor({ name: "Rooftop Ninja", pitch: null, genre: "runner", notes }, f2);
 ok(draft.steamAi === L.steamAiText("Rooftop Ninja", f2) && draft.itchAi === L.itchAiText("Rooftop Ninja", f2) && !("network" in draft.facts) && !("listed" in draft.facts) && draft.facts.library.length === 2, "drafts: both texts, the facts without the internal fields");
 ok(L.networkIn("var r := HTTPRequest.new()\nvar w = WebSocketPeer.new() # HTTPRequest again").join() === "HTTPRequest,WebSocketPeer" && L.networkIn("var http_request_count = 0").length === 0, "network classes found by name, once each");

@@ -339,18 +339,28 @@ export function aiFactsOf(input: { models: readonly (string | null)[]; assets: A
 const and = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const modelsWords = (m: readonly string[]) => (m.length ? `Anthropic's ${and(m)} ${m.length > 1 ? "models" : "model"}` : "Anthropic's Claude AI models");
 
-/** The parts both drafts share: what wrote what. */
+/** The parts both drafts share: what wrote what. Each line says only what TypePlay records of the game (validation r1
+ * item 4): not who named it (an owner can rename a game), not that the models wrote all of it (the project starts from
+ * TypePlay's template), not that every picture or sound is the code's when other files are in it, not whose pictures
+ * the developer attached. */
 function madeLines(name: string, f: ReturnType<typeof aiFactsOf>): string[] {
   const lines = [
-    `${name} was made with TypePlay (typeplay.app), where an AI agent builds a game from the developer's descriptions in a chat. ${capital(modelsWords(f.models))} wrote all of the game's code, as the developer asked for each change.`,
+    `${name} was made with TypePlay (typeplay.app), where an AI agent builds a game from the developer's descriptions in a chat. ${capital(modelsWords(f.models))} wrote the game's code there, as the developer asked for each change.`,
   ];
-  if (f.codeArt && f.codeSound) lines.push("Its pictures and animations are drawn by that code, and its sound effects are made by it: no image, animation or sound in it comes from an image or audio generator.");
-  else if (f.codeArt) lines.push("Its pictures and animations are drawn by that code: no image or animation in it comes from an image generator.");
-  else if (f.codeSound) lines.push("Its sound effects are made by that code: no sound in it comes from an audio generator.");
-  lines.push("Its on-screen text (the name, menus, hints) was written by the same AI as part of the code.");
-  if (f.library.length) lines.push(`Its 3D models are free CC0 files made by people, not by AI: ${and(f.library)}.`);
+  // With other files in it (a picture or a sound among them, perhaps), only what the code makes is said to be the code's.
+  const others = f.files.length > 0;
+  if (f.codeArt && f.codeSound)
+    lines.push(
+      others
+        ? "Its code draws pictures and animations and makes sound effects itself: those come from no image or audio generator."
+        : "Its pictures and animations are drawn by that code, and its sound effects are made by it: no image, animation or sound in it comes from an image or audio generator.",
+    );
+  else if (f.codeArt) lines.push(others ? "Its code draws pictures and animations itself: those come from no image generator." : "Its pictures and animations are drawn by that code: no image or animation in it comes from an image generator.");
+  else if (f.codeSound) lines.push(others ? "Its code makes sound effects itself: those come from no audio generator." : "Its sound effects are made by that code: no sound in it comes from an audio generator.");
+  lines.push("Its on-screen text (menus, hints) was written by the same AI as part of the code, from the developer's requests.");
+  if (f.library.length) lines.push(`3D models from free CC0 libraries made by people, not by AI: ${and(f.library)}.`);
   if (f.files.length) lines.push(`Other files in it whose source TypePlay doesn't record: ${and(f.files)}.${f.pictures ? " Some may be pictures the developer supplied." : ""}`);
-  if (f.pictures) lines.push(`The developer showed the AI ${f.pictures === 1 ? "1 picture" : `${f.pictures} pictures`} of their own in the chat, as references or to put in the game; if any of them was made with generative AI, that is AI content too.`);
+  if (f.pictures) lines.push(`The developer attached ${f.pictures === 1 ? "1 picture" : `${f.pictures} pictures`} in the chat; if one of them is in the game or shaped it and was made with generative AI, that is AI content too.`);
   if (!f.listed) lines.push("TypePlay's list of this version's assets is incomplete, so check its pictures and sounds against these answers.");
   return lines;
 }
