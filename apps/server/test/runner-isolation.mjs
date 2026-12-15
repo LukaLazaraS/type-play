@@ -8,8 +8,10 @@
 //     attachments, logs) or the runner's environment;
 //   - afterwards the folder is the API's (uid 1000, 0700), no process of the slot's user is left, the home is gone;
 //   - a job past RUNNER_MAX_JOB_DISK_MB is stopped within seconds, not at its time limit;
-//   - a job that names its own folder, and git push, are refused; a runner with DATABASE_URL in its env won't start.
-import { spawn } from 'node:child_process';
+//   - a job that names its own folder, and git push, are refused; a runner with DATABASE_URL in its env won't start;
+//   - an `ios` job (2026-12-15) with a stand-in Godot and close check runs its steps as the slot's user on a copy of the
+//     game at its commit and delivers the Xcode project to export/ios/<buildId>/ (links kept); bad flags are refused.
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -81,11 +83,34 @@ console.log(JSON.stringify({ probe: {
 `);
 chmodSync(join(T, 'app'), 0o755);
 chmodSync(PROBE, 0o644);
+// For the ios job: a stand-in Godot (an export writes an Xcode project and a link beside the .ipa's name; anything else
+// succeeds) and close check (the runner's EXIT_CHECK is tools/exit-check.mjs beside the agent script).
+const GODOT_STUB = join(T, 'app', 'godot');
+writeFileSync(GODOT_STUB, `#!/bin/sh
+for a in "$@"; do last="$a"; done
+case " $* " in *" --export-release iOS "*)
+  d=$(dirname "$last"); mkdir -p "$d/game.xcodeproj" "$d/game" && echo pbx > "$d/game.xcodeproj/project.pbxproj" && grep -q 'platform="iOS"' export_presets.cfg && ln -s game.xcodeproj "$d/link" ;;
+esac
+exit 0
+`);
+chmodSync(GODOT_STUB, 0o755);
+mkdirSync(join(T, 'app', 'tools'), { recursive: true });
+writeFileSync(join(T, 'app', 'tools', 'exit-check.mjs'), "console.log('[close] exit 0 (stand-in)');\n");
+chmodSync(join(T, 'app', 'tools'), 0o755);
+chmodSync(join(T, 'app', 'tools', 'exit-check.mjs'), 0o644);
+const GAME_I = join(DATA, 'projects', 'pi');
+mkdirSync(GAME_I, { recursive: true });
+writeFileSync(join(GAME_I, 'project.godot'), '[application]\n\nconfig/name="Cat Jump"\n');
+const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-C', GAME_I, ...a], { encoding: 'utf8' }).trim();
+git('init', '-q');
+git('add', '-A');
+git('commit', '-qm', 'v1');
+const COMMIT_I = git('rev-parse', 'HEAD');
 
 const baseEnv = {
   PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', DATA_DIR: DATA, RUNNER_SOCKET: SOCK, RUNNER_HOMES: join(T, 'homes'),
   AGENT_SCRIPT: PROBE, RUNNER_SLOTS: '2', RUNNER_MAX_JOB_DISK_MB: '16', RUNNER_DISK_CHECK_MS: '500', TYPEPLAY_SERVER: '1',
-  BROWSER_SLOT_DIR: join(T, 'slots'), BROWSER_SLOTS: '3',
+  BROWSER_SLOT_DIR: join(T, 'slots'), BROWSER_SLOTS: '3', GODOT_EXE: GODOT_STUB,
 };
 const exitOf = (child) => new Promise((r) => child.on('exit', (code) => r(code)));
 
@@ -161,6 +186,25 @@ try {
   ok(stopped.status === 0 || !stopped.lines.some((l) => l.k), 'a job we stop (the request closed) carries no k');
   const timedOut = await job({ kind: 'agent', project: 'pa', args: ['--prompt', 'read'] });
   ok(!('k' in (timedOut.lines.at(-1) ?? {})), 'a job that ends by itself carries no k');
+
+  console.log('an ios job (a stand-in Godot)');
+  const iosFlags = ['--commit', COMMIT_I, '--bundle-id', 'app.typeplay.cat-jump-pi', '--version', '1.0', '--build-number', '1', '--app-name', 'Cat Jump',
+    '--team-id', '', '--orientation', 'portrait', '--build-id', 'pi-i1'];
+  const ios = await job({ kind: 'ios', project: 'pi', args: iosFlags });
+  ok(ios.lines.at(-1)?.x === 0, `the job ends with exit 0${ios.lines.at(-1)?.x === 0 ? '' : `: ${JSON.stringify(ios.lines.slice(-4))}`}`);
+  const target = join(GAME_I, 'export', 'ios', 'pi-i1');
+  ok(readFileSync(join(target, 'game.xcodeproj', 'project.pbxproj'), 'utf8').trim() === 'pbx' && existsSync(join(target, 'game')), 'the Xcode project is in export/ios/<buildId>/');
+  let link = false;
+  try { link = (await import('node:fs')).lstatSync(join(target, 'link')).isSymbolicLink(); } catch { /* none */ }
+  ok(link, 'links kept as links (cp -a)');
+  ok(existsSync(join(GAME_I, 'export', '.gdignore')), 'export/ is gdignored');
+  ok(!existsSync(join(GAME_I, 'export_presets.cfg')) && readFileSync(join(GAME_I, 'project.godot'), 'utf8') === '[application]\n\nconfig/name="Cat Jump"\n', "the server's preset went into the copy only: the agent's folder is unchanged");
+  const sti = statSync(GAME_I);
+  ok(sti.uid === 1000 && statSync(target).uid === 1000, `afterwards the folder and the project are the API's (uid ${sti.uid})`);
+  ok(pidsOf(10001).length === 0 && pidsOf(10002).length === 0 && readdirSync(join(T, 'homes')).length === 0, 'nothing of it is left');
+  const badIos = await job({ kind: 'ios', project: 'pi', args: iosFlags.map((a) => (a === 'pi-i1' ? '../x-i1' : a)) });
+  ok(badIos.status === 400 || badIos.lines.at(-1)?.x !== 0, 'a build id with a path is refused');
+  ok((await job({ kind: 'ios', project: 'pi', args: [...iosFlags, '--icon', '/etc/passwd'] })).lines.at(-1)?.x !== 0, 'an extra flag is refused');
 
   console.log('refused jobs');
   ok((await job({ kind: 'agent', project: 'pa', args: ['--dir', '/'] })).status === 400, 'an agent job that names its folder: 400');

@@ -1741,7 +1741,15 @@ for the test bundle `app.typeplay.test.ios1` and Apple's API can't make one (`do
 `test:ios` 62/0, `test:ios:e2e` 93/0, the wizard walk-through `apps/web/scripts/shot-ios.mjs` 2639/2639 (every phone
 shape × 100/200% text). **To turn it on:** Luka's sign-in and the test app record (#30), one rerun of
 `npm run test:ios:real` to Publishing success, the privacy wording (#29), then `node deploy/deploy.mjs ios-key`,
-`IOS_EXPORT: "admins"` in `deploy/api/compose.yaml` for a live trial, then `"1"`.
+`IOS_EXPORT: "admins"` in `deploy/api/compose.yaml` for a live trial, then `"1"`. Live, the export runs in the runner's
+`ios` job (`runner/runner.mjs`, added 2026-12-15; until then the runner refused the kind and only this PC's local path
+ran): the game at its commit into the job's home, `ios-prepare.mjs`, `--import`, the close check, `--export-release iOS`
+(the Xcode project, no .ipa), copied with its links into the game's gdignored `export/ios/<buildId>/`, which `job.ts`
+trims, checks, zips and removes; flags checked as `ios-prepare.mjs` checks them, a 6-minute backstop over the API's 5,
+the Android jobs' turn. Tests: `test:ios` (the runner's flags against the API's) and `test:runner` in WSL (a stand-in
+Godot: the steps as the slot's user, the delivery, the agent's folder unchanged). The live image still lacks Godot's
+`templates/ios.zip` (203 MB; `deploy/api/Dockerfile` unzips web, Android and Windows only) and `IOS_TEMPLATE_ZIP` for the
+check's engine reference: both go in with the live trial.
 
 ## Windows export and the Steam guide (2026-12-15)
 

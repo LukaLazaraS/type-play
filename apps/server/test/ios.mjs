@@ -284,6 +284,48 @@ const pg = patchForIos(`[application]\n\nconfig/name="Game"\n\n[editor_plugins]\
 ok(!/editor_plugins|addons\/x/.test(pg) && /config\/name="Cat \\"Jump\\""/.test(pg) && /viewport_width=720/.test(pg) && /import_etc2_astc=true/.test(pg), "project.godot: editor plugins out, the name escaped, the rest kept, ETC2/ASTC on");
 ok(argsProblem({ game: "g", bundleId: "a.b", version: "1.0", buildNumber: 1, appName: "X", teamId: "ABC", orientation: "portrait" }) === null && argsProblem({ game: "g", bundleId: "a_b.c", version: "1.0", buildNumber: 1, appName: "X", teamId: "", orientation: "portrait" }) !== null, "the flags are checked");
 
+// The runner's `ios` job (runner/runner.mjs): the api's flags pass its check unchanged, a bad one is refused, and the job is
+// the design's: the scratch copy, ios-prepare, the close check, the Xcode project, delivered to export/ios/<buildId>/.
+{
+  const { iosArgsOf } = await import("../dist/ios/job.js");
+  const src = readFileSync(join(import.meta.dirname, "..", "runner", "runner.mjs"), "utf8");
+  const fn = src.slice(src.indexOf("function iosArgs(args)"), src.indexOf("/** The Android job's flags"));
+  const iosArgs = new Function(`class JobError extends Error {}; ${fn}; return iosArgs;`)();
+  const job = { commit: "c".repeat(40), bundleId: "app.typeplay.cat-jump-k3x9p2m7qd", version: "1.2.3", buildNumber: 7, appName: "Cat Jump", teamId: "TEAM123456", orientation: "portrait", buildId: "k3x9p2m7qd-i7" };
+  const r = iosArgs(iosArgsOf(job));
+  ok(r.commit === job.commit && r.bundleId === job.bundleId && r.version === job.version && r.buildNumber === 7 && r.appName === job.appName && r.teamId === job.teamId && r.orientation === "portrait" && r.buildId === job.buildId, "runner: the api's iOS flags pass its check unchanged");
+  ok(iosArgs(iosArgsOf({ ...job, teamId: "", appName: "-Cat \\ Jump" })).teamId === "", "runner: no team yet, and a name the api allows (a dash first, a backslash), pass");
+  for (const [change, what] of [
+    [{ commit: "HEAD" }, "a commit that isn't a sha"],
+    [{ bundleId: "app_typeplay.x" }, "a bundle id Apple refuses"],
+    [{ version: "1.2.3.4" }, "a four-part version"],
+    [{ buildNumber: 0 }, "build number 0"],
+    [{ appName: 'Cat "Jump"' }, "a quote in the name"],
+    [{ appName: "a\u0000b" }, "a control character"],
+    [{ teamId: "team;rm" }, "a team id with other letters"],
+    [{ orientation: "sideways" }, "an orientation of neither"],
+    [{ buildId: "../x-i1" }, "a build id with a path"],
+    [{ buildId: "k3x9p2m7qd-w1" }, "a build id without -i<n>"],
+  ]) {
+    let refused = false;
+    try {
+      iosArgs(iosArgsOf({ ...job, ...change }));
+    } catch {
+      refused = true;
+    }
+    ok(refused, `runner: refuses ${what}`);
+  }
+  let extra = false;
+  try {
+    iosArgs([...iosArgsOf(job), "--icon", "/etc/passwd"]);
+  } catch {
+    extra = true;
+  }
+  ok(extra, "runner: refuses an extra flag");
+  ok(/ios: 6 \* 60_000/.test(src) && /job\.kind === 'ios'\) await acquireAndroid\(\)/.test(src) && /job\.kind === 'ios'\) releaseAndroid\(\)/.test(src), "runner: a 6-minute backstop over the api's 5, the Android jobs' turn");
+  ok(/return \[archive, prepare, godot\('--import'\), closeCheck, godot\('--export-release', 'iOS', join\(out, 'game\.ipa'\)\), deliver\];/.test(src) && /\$\{dir\}\/export\/ios\/\$\{a\.buildId\}/.test(src) && /cp -a "\$\{out\}"\/\. /.test(src), "runner: copy, prepare, import, close check, the Xcode project, delivered to export/ios/<buildId>/");
+}
+
 codemagic.server.close();
 apple.server.close();
 console.log(`\n${passed} passed, ${failures} failed`);

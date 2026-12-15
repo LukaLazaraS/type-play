@@ -50,7 +50,7 @@ const AGENT = env.AGENT_SCRIPT || '/app/packages/agent/run.mjs';
 const GODOT = env.GODOT_EXE || '/opt/godot/godot';
 const TEMPLATES = env.GODOT_TEMPLATES || '/opt/godot/export_templates';
 const TMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm', '/run/lock'];
-const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, windows: 10 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
+const LIMIT_MS = { agent: (Number(env.RUN_TIMEOUT_MIN || 40) + 5) * 60_000, export: 8 * 60_000, android: 15 * 60_000, windows: 10 * 60_000, ios: 6 * 60_000, git: 2 * 60_000, remove: 2 * 60_000, tune: 2 * 60_000, store: 7 * 60_000 };
 /** Android jobs at once (a Gradle JVM each; the API counts one as two run slots): MAX_ANDROID_JOBS. */
 const MAX_ANDROID = Number(env.MAX_ANDROID_JOBS || 1);
 /** The Android toolchain the job sees (deploy/api/Dockerfile); the API passes nothing of it. */
@@ -63,6 +63,7 @@ const ANDROID = {
 const PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'android-prepare.mjs');
 const WINDOWS_PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'windows-prepare.mjs');
 const WINDOWS_PACK = join(dirname(fileURLToPath(import.meta.url)), 'windows-pack.mjs');
+const IOS_PREPARE = join(dirname(fileURLToPath(import.meta.url)), 'ios-prepare.mjs');
 /** The close check every store build passes first (packages/agent/tools/exit-check.mjs). */
 const EXIT_CHECK = join(dirname(AGENT), 'tools', 'exit-check.mjs');
 /** The Tune panel's save (a `tune` job): the one place tuning.json's rules live. */
@@ -435,6 +436,29 @@ function plan(job, dir, uid, home) {
     const deliver = { cmd: '/bin/sh', args: ['-c', `mkdir -p "${dir}/export/windows" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp "${zip}" "${dir}/export/windows/${a.buildId}.zip"`], cwd: dir };
     return [archive, prepare, godot('--import'), closeCheck, godot('--export-release', 'Windows Desktop', out), pack, deliver];
   }
+  if (job.kind === 'ios') {
+    // The Xcode project of one iOS build (docs/ios-export-design.md section 4; src/ios/job.ts): the game at one commit, the
+    // server's preset (ios-prepare.mjs), the close check, then Godot's export with export-project-only, which writes
+    // game.xcodeproj and the game/ folder beside the .ipa's name and no .ipa. The api trims, checks and zips it.
+    if (!git) throw new JobError('no game in this project');
+    const a = iosArgs(args);
+    const icon = takeIcon(job, home, uid);
+    chownTree(dir, uid, uid);
+    const build = join(home, 'build');
+    const game = join(build, 'game');
+    const out = join(build, 'out');
+    const godot = (...x) => ({ cmd: GODOT, args: ['--headless', '--path', game, ...x], cwd: game });
+    // Committed files only, as for Android: the agent's folder is never written.
+    const archive = { cmd: '/bin/sh', args: ['-c', `mkdir -p "$HOME/build/game" "$HOME/build/out" && git -c safe.directory='*' -C "${dir}" archive --format=tar ${a.commit} | tar -x -C "$HOME/build/game"`], cwd: dir };
+    const prepare = { cmd: process.execPath, args: [IOS_PREPARE, '--game', game, '--bundle-id', a.bundleId, '--version', a.version, '--build-number', String(a.buildNumber),
+      '--app-name', a.appName, '--team-id', a.teamId, '--orientation', a.orientation, ...(icon ? ['--icon', icon] : [])], cwd: build };
+    const closeCheck = { cmd: process.execPath, args: [EXIT_CHECK, '--godot', GODOT, game], cwd: build };
+    // The project goes into the game's gdignored export/ios/<buildId>/ (links and modes kept), where the api reads it and
+    // removes it (src/ios/job.ts: `out` for a runner job).
+    const target = `${dir}/export/ios/${a.buildId}`;
+    const deliver = { cmd: '/bin/sh', args: ['-c', `rm -rf "${target}" && mkdir -p "${target}" && { [ -e "${dir}/export/.gdignore" ] || : > "${dir}/export/.gdignore"; } && cp -a "${out}"/. "${target}/"`], cwd: dir };
+    return [archive, prepare, godot('--import'), closeCheck, godot('--export-release', 'iOS', join(out, 'game.ipa')), deliver];
+  }
   if (job.kind === 'store') {
     if (!git) throw new JobError('no game in this project');
     const a = storeArgs(args);
@@ -584,6 +608,32 @@ function windowsArgs(args) {
   return { commit: a.commit, appName: name, version: a.version, buildId: a['build-id'], exeName: a['exe-name'] };
 }
 
+/** The iOS job's flags (src/ios/job.ts iosArgsOf), each checked as ios-prepare.mjs checks them: nothing from them reaches
+ * a shell unchecked. */
+function iosArgs(args) {
+  const allowed = ['--commit', '--bundle-id', '--version', '--build-number', '--app-name', '--team-id', '--orientation', '--build-id'];
+  if (!Array.isArray(args) || args.length !== 16) throw new JobError('bad ios args');
+  const a = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const k = args[i];
+    if (!allowed.includes(k) || Object.hasOwn(a, k.slice(2)) || typeof args[i + 1] !== 'string') throw new JobError('bad ios args');
+    a[k.slice(2)] = args[i + 1];
+  }
+  if (!/^[0-9a-f]{40}$/.test(a.commit ?? '')) throw new JobError('bad commit');
+  const bundleId = a['bundle-id'] ?? '';
+  if (!/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(bundleId) || bundleId.length > 155) throw new JobError('bad bundle id');
+  if (!/^\d{1,4}(\.\d{1,4}){0,2}$/.test(a.version ?? '')) throw new JobError('bad version');
+  const buildNumber = Number(a['build-number']);
+  if (!/^\d{1,8}$/.test(a['build-number'] ?? '') || buildNumber < 1) throw new JobError('bad build number');
+  const name = a['app-name'] ?? '';
+  // As ios-prepare.mjs argsProblem and the api's appNameProblem: the name only ever goes in an argv, never a shell.
+  if (!name.trim() || [...name].length > 30 || /[\p{Cc}\p{Cf}"<>&]/u.test(name)) throw new JobError('bad app name');
+  if (!/^[A-Z0-9]{0,12}$/.test(a['team-id'] ?? '')) throw new JobError('bad team id');
+  if (a.orientation !== 'portrait' && a.orientation !== 'landscape') throw new JobError('bad orientation');
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}-i\d{1,8}$/.test(a['build-id'] ?? '')) throw new JobError('bad build id');
+  return { commit: a.commit, bundleId, version: a.version, buildNumber, appName: name, teamId: a['team-id'], orientation: a.orientation, buildId: a['build-id'] };
+}
+
 /** The Android job's flags, each checked: nothing from them reaches a shell unchecked. */
 function androidArgs(args) {
   const flag = (name) => {
@@ -654,7 +704,7 @@ async function runJob(job, req, res) {
   res.on('close', () => { gone = true; stop?.(); });
   const unlock = await lockProject(project);
   // A store job (Godot + the hidden browser) takes the Android jobs' turn: one heavy export at a time.
-  if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows') await acquireAndroid();
+  if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows' || job.kind === 'ios') await acquireAndroid();
   const slot = await acquire();
   const uid = uidOf(slot);
   const home = join(HOMES, `slot${slot}`);
@@ -726,7 +776,7 @@ async function runJob(job, req, res) {
     rmSync(home, { recursive: true, force: true });
     if (clean) releaseSlot(slot);
     else retireSlot(slot);
-    if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows') releaseAndroid();
+    if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows' || job.kind === 'ios') releaseAndroid();
     unlock();
     if (refusal) answer(res, ...refusal);
     else if (exit) { send(exit); res.end(); }
