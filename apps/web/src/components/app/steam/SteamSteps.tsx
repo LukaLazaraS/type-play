@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { SteamPicture, SteamState } from "@typeplay/shared";
 import { ActionButton } from "@/components/ui/ActionButton";
+import { Address, withAddresses } from "@/components/ui/Address";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -16,6 +17,10 @@ import { CAPSULE_NAMES, ruleOf, steam, type SteamRuleId } from "@/content/steam"
 import { api, saveFile } from "@/lib/api";
 import type { SteamSave } from "./useSteamSave";
 
+/** A line with folder paths in it ("tools/ContentBuilder"): each path whole while it fits, else broken after a "/" (ui/Address),
+ * never inside a folder's name. */
+const withPaths = (line: string) => line.split(/(\s+)/).map((w, i) => (/\w\/\w/.test(w) ? <Address key={i} value={w} /> : w));
+
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const dayOk = (v: string) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2013-01-01" && v <= todayIso());
 
@@ -28,7 +33,7 @@ export function Rules({ ids }: { ids: SteamRuleId[] }) {
           const r = ruleOf(id);
           return (
             <li key={id}>
-              {r.rule}{" "}
+              {withAddresses(r.rule)}{" "}
               <TextLink href={r.url} target="_blank" rel="noopener noreferrer">
                 {steam.source}
               </TextLink>
@@ -48,6 +53,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
   const making = b.status === "making";
   const has = !!b.id && b.versionN !== null && !b.expired;
   const [error, setError] = useState<string | null>(null);
+  const [log, setLog] = useState(false);
   return (
     <>
       {has && (
@@ -60,9 +66,10 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
           <ActionButton look="hot" label={t.download(b.bytes ?? 0)} run={async () => saveFile(await api.steam.download(projectId))} />
           {b.icon && <p className="acct__note">{t.icon[b.icon]}</p>}
           {b.sha256 && (
-            <p className="figures playwiz__meta steamwiz__sha">
+            // A hash is machine text: a <pre> that breaks anywhere once it is wider than its line.
+            <pre className="figures playwiz__meta steamwiz__sha">
               {t.sha} {b.sha256}
-            </p>
+            </pre>
           )}
         </div>
       )}
@@ -73,10 +80,14 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
             <b>{t.failed}</b> {b.failMessage}
           </p>
           {b.logTail && (
-            <details className="steamwiz__details">
-              <summary>{t.details}</summary>
-              <pre className="steamwiz__code">{b.logTail}</pre>
-            </details>
+            <Button look="quiet" size="small" aria-expanded={log} onClick={() => setLog((o) => !o)}>
+              {t.details}
+            </Button>
+          )}
+          {log && b.logTail && (
+            <pre className="builds__log figures steamwiz__log" tabIndex={0} aria-label={t.details}>
+              {b.logTail}
+            </pre>
           )}
         </Panel>
       )}
@@ -105,7 +116,7 @@ export function BuildStep({ projectId, state, onState }: { projectId: string; st
         )}
         <p className="figures playwiz__meta">{b.leftToday > 0 ? t.left(b.leftToday) : t.none}</p>
       </div>
-      <Panel className="playwiz__box" role="group" aria-labelledby="steam-smart">
+      <Panel className="playwiz__box steamwiz__smart" role="group" aria-labelledby="steam-smart">
         <h3 id="steam-smart" className="playwiz__h3">
           {t.smartTitle}
         </h3>
@@ -174,6 +185,8 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
             <TextField
               id="steam-app-id"
               inputMode="numeric"
+              autoComplete="off"
+              enterKeyHint="next"
               label={t.appId.label}
               hint={t.appId.hint}
               error={digits(appId) ? null : t.appId.hint}
@@ -189,6 +202,8 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
             <TextField
               id="steam-depot-id"
               inputMode="numeric"
+              autoComplete="off"
+              enterKeyHint="done"
               label={t.depotId.label}
               hint={t.depotId.hint}
               error={digits(depotId) && (!depotId || depotId !== appId) ? null : t.depotId.hint}
@@ -204,21 +219,21 @@ export function UploadStep({ state, save }: { state: SteamState; save: SteamSave
       </div>
       <ol className="playwiz__list steamwiz__how">
         {t.how.map((line) => (
-          <li key={line}>{line}</li>
+          <li key={line}>{withPaths(line)}</li>
         ))}
       </ol>
       <div className="playwiz__paste">
         <h3 className="playwiz__h3">
           {t.script} <span className="figures playwiz__meta">{state.upload.scriptName}</span>
         </h3>
-        <pre className="steamwiz__code" tabIndex={0}>
+        <pre className="steamwiz__code" tabIndex={0} aria-label={t.script}>
           {state.upload.script}
         </pre>
         <CopyButton value={state.upload.script} what={t.script} label={t.copyScript} />
       </div>
       <div className="playwiz__paste">
         <h3 className="playwiz__h3">{t.command}</h3>
-        <pre className="steamwiz__code" tabIndex={0}>
+        <pre className="steamwiz__code" tabIndex={0} aria-label={t.command}>
           {state.upload.command}
         </pre>
         <CopyButton value={state.upload.command} what={t.command} label={t.copyCommand} />
@@ -257,16 +272,19 @@ function useSteamPicture(projectId: string, name: string, stamp: string | null) 
   return { url, failed };
 }
 
-function Shot({ projectId, picture, stamp, label }: { projectId: string; picture: SteamPicture; stamp: string | null; label: string }) {
+/** One picture with its download. `label` shows under it ("1", "Header capsule"); `name` says what it is to a screen
+ * reader (its alt text, and the download's name: twelve "Download" buttons are otherwise the same). */
+function Shot({ projectId, picture, stamp, label, name }: { projectId: string; picture: SteamPicture; stamp: string | null; label: string; name: string }) {
   const { url, failed } = useSteamPicture(projectId, picture.name, stamp);
   const t = steam.pictures;
   return (
     <li className="playwiz__shot steamwiz__pic">
-      <Picture src={url} alt={label} width={picture.width} height={picture.height} waiting={failed ? t.none : t.loading} />
+      <Picture src={url} alt={name} width={picture.width} height={picture.height} waiting={failed ? t.none : t.loading} />
       <span className="figures playwiz__picmeta">
         {label} · {picture.width}×{picture.height}
       </span>
       <TextButton
+        aria-label={t.oneOf(name)}
         onClick={() => {
           void api.steam.file(projectId, picture.name).then((blob) => saveFile({ blob, name: picture.name }));
         }}
@@ -325,14 +343,14 @@ export function PicturesStep({ projectId, state, save, onState }: { projectId: s
           <h3 className="playwiz__h3">{t.shots(a.shots.length)}</h3>
           <ul className="playwiz__shots" data-orientation="landscape">
             {a.shots.map((s, i) => (
-              <Shot key={s.name} projectId={projectId} picture={s} stamp={a.madeAt} label={`${i + 1}`} />
+              <Shot key={s.name} projectId={projectId} picture={s} stamp={a.madeAt} label={`${i + 1}`} name={t.shot(i + 1)} />
             ))}
           </ul>
           <h3 className="playwiz__h3">{t.capsules}</h3>
           <Callout>{t.look}</Callout>
           <ul className="playwiz__shots steamwiz__capsules" data-orientation="landscape">
             {a.capsules.map((c) => (
-              <Shot key={c.name} projectId={projectId} picture={c} stamp={a.madeAt} label={c.role ? CAPSULE_NAMES[c.role] : c.name} />
+              <Shot key={c.name} projectId={projectId} picture={c} stamp={a.madeAt} label={c.role ? CAPSULE_NAMES[c.role] : c.name} name={c.role ? CAPSULE_NAMES[c.role] : c.name} />
             ))}
           </ul>
           <ActionButton label={t.all} busyLabel={t.gettingAll} run={async () => saveFile(await api.steam.zip(projectId))} />

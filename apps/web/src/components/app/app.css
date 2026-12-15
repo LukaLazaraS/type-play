@@ -5077,6 +5077,11 @@ body:has(main.play-gone) > .ground-band {
   .steplist__link[aria-current="step"] .steplist__title {
     font-weight: 600;
   }
+  /* Large text on a narrow phone (DESIGN.md's Large Text Rule): the titles at 4/5 by zoom, so a ten-letter name beside its
+     tick ("Steamworks", the Steam guide) stays whole and the reader's own scale still counts. */
+  .steplist__title {
+    zoom: 0.8;
+  }
 }
 .steplist__state {
   font-size: 13px;
@@ -5503,7 +5508,8 @@ body:has(main.play-gone) > .ground-band {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
-/* The Steam guide (2026-12-15): SteamPipe's script and command, a failed build's output, the capsules' grid. */
+/* The Steam guide (2026-12-15): SteamPipe's script and command, a failed build's output, the capsules' grid. The script
+ * wraps its long lines (its indents kept) rather than scroll sideways, so a phone shows all of it; Copy takes it as it is. */
 .steamwiz__code {
   max-width: 100%;
   max-height: 22em;
@@ -5513,21 +5519,34 @@ body:has(main.play-gone) > .ground-band {
   font-family: var(--font-figures);
   font-size: 13px;
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+  overscroll-behavior: contain;
   background: var(--field);
   border-radius: 8px;
   align-self: stretch;
 }
-.steamwiz__details > summary {
-  cursor: pointer;
-  font-weight: 600;
+.steamwiz__log {
+  align-self: stretch;
 }
-.steamwiz__details[open] > summary {
-  margin-bottom: 8px;
+/* SteamPipe's steps are done in order: numbered (the reset takes lists' markers away), the numbers' room in em. */
+.steamwiz__how {
+  padding-left: 1.6em;
+  list-style: decimal outside;
 }
 .steamwiz__sha {
   max-width: 100%;
+  margin: 0;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* SmartScreen's box: a name wider than the line at large text ("SmartScreen:") breaks rather than run past the box
+   (the box lines its children up at the start, so the text takes the box's width for break-word to act on). */
+.steamwiz__smart .playwiz__text {
+  align-self: stretch;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .steamwiz__words {
   gap: 8px;
@@ -5630,6 +5649,14 @@ body:has(main.play-gone) > .ground-band {
 @container playstep (max-width: 12.5em) {
   .playwiz__h2 {
     zoom: 0.625;
+  }
+}
+/* The Steam guide's numbered SteamPipe steps there: the numbers inside the lines, so a folder's name ("ContentBuilder")
+   has the card's whole width. */
+@container playstep (max-width: 12.5em) {
+  .steamwiz__how {
+    padding-left: 0;
+    list-style-position: inside;
   }
 }
 @container playstep (max-width: 30em) {

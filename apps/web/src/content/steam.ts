@@ -58,7 +58,8 @@ export const CAPSULE_NAMES: Record<SteamCapsuleRole, string> = {
 };
 
 const mb = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`;
-const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** A day ("2026-12-15", or a full timestamp: its date part) in words. */
+const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export const steam = {
   title: "Windows and Steam.",
@@ -173,6 +174,8 @@ export const steam = {
     all: "Download all (pictures and texts)",
     gettingAll: "Getting the zip…",
     one: "Download",
+    oneOf: (what: string) => `Download ${what}`,
+    shot: (n: number) => `Screenshot ${n}`,
     up: "The pictures are on my store page",
     failed: "The last pictures didn't work.",
     left: (n: number) => (n === 1 ? "1 more set today." : `${n} more sets today.`),
