@@ -1755,9 +1755,19 @@ check's engine reference: both go in with the live trial.
 
 A game's Windows build (one `.exe` with the game inside, zipped with a README) and the `/games/<id>/steam` guide to a
 ready Steam page. Same plans as Android: paid plans, no credits; Free reads the guide (GET 200) and every write is 403
-`plan_no_export`. Steam's own rules the guide states are in `apps/web/src/content/steam.ts`, each with Valve's URL and
-the day it was read. TypePlay never uploads to Steam: the owner uses their own Steamworks account (Steam Direct fee
-$100 per app, paid to Valve) and SteamPipe.
+`plan_no_export`. The rules the guide states (Valve's, itch.io's, and Microsoft's on SmartScreen and Smart App Control)
+are in `apps/web/src/content/steam.ts` `STEAM_RULES`, each with whose page it is (`by`, shown as `<by>'s page`), its URL
+and the day it was read. TypePlay never uploads to Steam: the owner uses their own Steamworks account (Steam Direct fee
+`APP_FEE_USD`, $100 per app, paid to Valve) and SteamPipe.
+
+**Status (2026-12-16)**: built and checked on local `main`, not live (HQ job `typeplay-desktop-steam-20261215`, two fix
+rounds and a fresh re-check). The checks: `npm run test:steam` (unit), `npm run test:steam:e2e`, the walk-through
+`npm run shot:steam -w web` (every step at 280, 320, 390 px and a computer, 100% and 200% text, worst-case data; it fails a
+date field whose value is clipped, read in the input's own shadow parts, and a split word in a heading, button, label or
+the SmartScreen box), and real Windows exports on this PC. **Next: the ship** (HQ job
+`typeplay-desktop-steam-ship-20261216`): the `api` deploy with `WINDOWS_EXPORT` on first, then `site` (its copy says
+Windows is "now"), one real live export of a showcase game. **After it**: a Linux build, GodotSteam features
+(achievements, overlay), keyboard hints instead of touch hints in the Steam screenshots.
 
 **Env keys**: `WINDOWS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off: every route 503 `windows_off`,
 `/me` `features.windows` false), `WINDOWS_BUILD_TIMEOUT_MIN` (9), `WINDOWS_TEMPLATE` (this PC's Godot template
@@ -1790,7 +1800,9 @@ and the `TypePlayDesktop` autoload from `runner/windows-desktop.gd`: on Windows 
 screen to 90% of it, keeping the shape, and F11 / Alt+Enter toggle full screen; closing is the window's X or Alt+F4,
 because Esc is often the game's pause), `godot --import`, the close check (the same exit check as Android, so a game
 that crashes at close fails here), `--export-release "Windows Desktop"`, and `runner/windows-pack.mjs` (the `.exe` and a
-README saying what Windows SmartScreen shows for an unsigned app and to click "More info" then "Run anyway"). The API
+README saying what Windows SmartScreen shows for an app that isn't well known yet (Microsoft: a reputation check, not a
+missing signature alone), to click "More info" then "Run anyway", and that Windows 11's Smart App Control can block an
+unsigned app with no way through but turning it off; the guide's build step says the same with Microsoft's pages). The API
 keeps the latest build in `data/windows/<projectId>/` for 30 days or until the next one (sha256 recorded).
 
 **Icon and version**: Godot 4.7 sets the `.exe`'s icon and version info itself (`application/modify_resources`), no
