@@ -200,7 +200,12 @@ export default function Home() {
               step-by-step guide makes the store pictures and words and checks the file first.
             </p>
             <p>
-              <b>iOS and Steam.</b> Coming.
+              <b>Windows and Steam.</b> On every paid plan, TypePlay makes a Windows app of your game, and
+              a step-by-step guide makes the store pictures, the texts and the upload script for your own
+              Steam page.
+            </p>
+            <p>
+              <b>iOS.</b> Coming.
             </p>
             <p>You publish on your own developer account, under your own name.</p>
           </div>

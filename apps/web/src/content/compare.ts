@@ -84,7 +84,10 @@ export const ours: Record<Topic, Ours> = {
     href: "/pricing",
   },
   ios: { text: "Not yet." },
-  desktop: { text: "Not yet." },
+  desktop: {
+    text: "A Windows app on every paid plan, and a step-by-step guide to a Steam page: the store pictures at Steam's sizes, the texts, the answers to Steam's AI questions and the upload script. You upload it from your own Steamworks account.",
+    href: "/pricing",
+  },
   owns: { text: "You do: the code and art made for your game, and the exported builds.", href: "/terms" },
   sell: { text: "Yes, on every plan, and we take no share of what it earns. Free games carry a small TypePlay badge.", href: "/terms" },
 };
@@ -118,7 +121,7 @@ export const moving = {
 const ourAnswer: Record<Exclude<QuestionId, "move">, Ours[]> = {
   free: [ours.free],
   sell: [ours.sell, { text: "The game is yours: the terms give you the code and art made for it and the exported builds.", href: ours.owns.href }],
-  export: [ours.android, { text: "An iPhone app and a desktop or Steam build: not yet." }],
+  export: [ours.android, ours.desktop, { text: "An iPhone app: not yet." }],
 };
 
 /** A rival's questions and answers, in `QuestionId` order: its facts first, then ours. */
@@ -171,11 +174,11 @@ export const rivals: Rival[] = [
     },
     ahead: [
       { text: "It makes images, sprite animations, sounds, skyboxes and 3D models for your game on request.", url: "https://rosebud.ai/pricing", read: R },
-      { text: "Pro and higher download the project's code and a Windows build for Steam. TypePlay has neither yet.", url: "https://rosebud.ai/pricing", read: R },
+      { text: "Pro and higher download the project's code, which TypePlay doesn't offer.", url: "https://rosebud.ai/pricing", read: R },
       { text: "Its cheapest paid plan, Indie Dev, is $15 a month.", url: "https://rosebud.ai/pricing", read: R },
     ],
     behind: [edge.yours, edge.android, edge.cost, edge.sliders],
-    pickThem: "Pick Rosebud AI if you want art, sound and 3D models made for you, or a Windows build for Steam today.",
+    pickThem: "Pick Rosebud AI if you want art, sound and 3D models made for you, or your game's code to take away.",
     pickUs: "Pick TypePlay if you want to own your game outright and put it on Google Play.",
     more: {
       move: [{ text: "Pro and higher download the project's code.", url: "https://rosebud.ai/pricing", read: R }],

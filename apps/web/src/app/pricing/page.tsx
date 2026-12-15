@@ -98,7 +98,12 @@ const faq: FaqItem[] = [
   // wizard's own steps say them (content/play.ts: the account's fee and age, the closed test's testers and days).
   {
     q: "Can I put my game on Google Play?",
-    a: `Yes, from any paid plan. TypePlay builds the file Google Play takes (an AAB) and an APK you can install on your own phone, both signed with a key made for your game, and a step-by-step guide makes the store pictures and words and checks the file for what Google Play looks at. Building costs no credits. You upload it from your own Google Play developer account: $25 once, and you must be 18 or older. A newer personal account also needs ${TESTERS_MIN} testers for ${TEST_DAYS} days before it can go public. iOS and Steam are coming.`,
+    a: `Yes, from any paid plan. TypePlay builds the file Google Play takes (an AAB) and an APK you can install on your own phone, both signed with a key made for your game, and a step-by-step guide makes the store pictures and words and checks the file for what Google Play looks at. Building costs no credits. You upload it from your own Google Play developer account: $25 once, and you must be 18 or older. A newer personal account also needs ${TESTERS_MIN} testers for ${TEST_DAYS} days before it can go public. iOS is coming.`,
+    wide: true,
+  },
+  {
+    q: "Can I put my game on Steam?",
+    a: "Yes, from any paid plan. TypePlay makes a Windows app of your game, and a step-by-step guide makes the store pictures at Steam's sizes, the texts, the answers to Steam's AI questions and the upload script. Building costs no credits. You upload it from your own Steamworks account; Valve charges $100 for each new app.",
     wide: true,
   },
   {

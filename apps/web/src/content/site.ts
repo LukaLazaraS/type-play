@@ -29,15 +29,16 @@ export const site = {
   updated: "8 December 2026",
 } as const;
 
-// Web and Android exist today (Android since 2026-10-25, on paid plans; page-copy-proposals.md C1). The others say
-// "coming" until they do (Luka, 2026-10-14): no dates we can't be sure of.
+// Web and Android exist today (Android since 2026-10-25, on paid plans; page-copy-proposals.md C1), and Windows with the
+// Steam guide (2026-12-15, on paid plans: the owner uploads to Steam from their own account; TypePlay never does). iOS says
+// "coming" until it does (Luka, 2026-10-14): no dates we can't be sure of.
 export type Platform = { name: string; status: "now" | "coming" };
 
 export const platforms: Platform[] = [
   { name: "Web", status: "now" },
   { name: "Android", status: "now" },
   { name: "iOS", status: "coming" },
-  { name: "Steam", status: "coming" },
+  { name: "Windows", status: "now" },
 ];
 
 /** One message's cost in credits: what it usually costs, then the low and the high end of the range. */
@@ -174,7 +175,7 @@ export const plans: Plan[] = [
       `100 credits a month: about ${about(100, t.smartGame)} Smart new games, ${about(100, t.bestGame)} Best, or ${about(100, t.fastEdit)} Fast changes`,
       "Fast, Smart and Best on every message",
       // page-copy-proposals.md C3: Android builds cost no credits on paid plans (content/android.ts plan.text).
-      "Android apps now, with no credits to build them. iOS and Steam as each one arrives",
+      "Android and Windows apps, with no credits to build them, and guides to Google Play and Steam. iOS when it arrives",
       "No badge in your game",
       "Unused credits carry over one month",
       "Credit packs when you run out",

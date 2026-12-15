@@ -5,7 +5,7 @@ const icons = {
   Web: Globe,
   Android: AndroidLogo,
   iOS: DeviceMobile,
-  Steam: Monitor,
+  Windows: Monitor,
 } as const;
 
 /** The platform slots: where a game ships, labelled by availability. */

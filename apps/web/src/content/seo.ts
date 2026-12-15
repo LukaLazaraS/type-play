@@ -8,7 +8,8 @@ import { plans, site } from "./site";
 export const siteUrl = `https://${site.domain}`;
 
 // page-copy-proposals.md A4, its second version (with Android, 2026-12-15): the useful words inside the ~155 characters
-// search results show, and no platform said as if it were live before it is (iOS and Steam aren't).
+// search results show, and no platform said as if it were live before it is (iOS isn't; Windows is, since 2026-12-15, and
+// fits under Android's line: the description stays as A4 has it).
 export const description =
   "Describe a game in one sentence. TypePlay builds it in minutes. Play it in your browser, change it by chatting, share a link, or make it an Android app.";
 
