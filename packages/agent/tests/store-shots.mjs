@@ -214,6 +214,8 @@ ok(few.length === 3 && few[0].moment === 'play-3s' && few[1].moment === 'play-6s
 const board = pickShots([cand('start', 0, { thumb: thumb(splash, ...cells) }), cand('play-3s', 7), cand('play-6s', 7)]);
 ok(board.length === 2 && board[1].moment === 'start', 'a still board: one of the two duplicates and the start screen');
 ok(pickShots([cand('start', 3), cand('play-3s', 3), cand('play-6s', 3)]).length === 1, 'the same screen all along: one picture (the run then fails)');
+const steamFew = pickShots([cand('start', 0, { thumb: thumb(splash, ...cells) }), cand('play-3s', 7), cand('play-6s', 7), cand('play-9s', 7)], { max: 8, min: 5 });
+ok(steamFew.filter((c) => c.moment !== 'start').length === 3 && steamFew.at(-1).moment === 'start', 'Steam (min 5): alike play pictures fill up to the minimum, the start screen still last');
 // A panel over the game: the game-over panel has the start screen's title look; the play pictures without it do not.
 const panelled = (dx) => { const img = scene(W, H, dx); for (let y = 50; y < 130; y++) for (let x = 20; x < 88; x++) img.rgba.set([30, 45, 110, 255], (y * W + x) * 4); return img; };
 const pStart = { moment: 'start', thumb: thumb(panelled(0), ...cells), blank: false, detail: 8, colourful: 40, lum: 120 };

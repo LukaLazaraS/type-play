@@ -581,9 +581,10 @@ export function overlayTest(start, play) {
  * Which pictures go in the listing, best first: blank ones out; play pictures by detail and colour; a panel over the
  * game (overlayTest) or a dimmed one (much darker than the game's other play pictures) after the others, and out when
  * the others and the start screen make 3; near-duplicates of a better one out; the start screen last when it differs
- * from them all. At most `max`.
+ * from them all. At most `max`. `min` (Steam: Valve asks for at least 5 pictures of play): when fewer play pictures are
+ * left than that, the best near-duplicates that aren't dimmed or a panel fill up to it, as alike pictures beat too few.
  */
-export function pickShots(cands, { max = MAX_SHOTS } = {}) {
+export function pickShots(cands, { max = MAX_SHOTS, min = 0 } = {}) {
   const usable = cands.filter((c) => !c.blank);
   const start = usable.find((c) => c.moment === 'start');
   const raw = usable.filter((c) => c.moment !== 'start');
@@ -601,6 +602,7 @@ export function pickShots(cands, { max = MAX_SHOTS } = {}) {
   const withStart = start && !picked.concat(clear).some((p) => isNearDuplicate(p.thumb, start.thumb)) ? 1 : 0;
   if (clear.length + withStart >= 3) picked = clear;
   else if (clear.length < picked.length) picked = picked.slice(0, Math.max(clear.length, 3 - withStart));
+  for (const c of play) if (picked.length < Math.min(min, room) && !c.dimmed && !picked.includes(c)) picked.push(c);
   if (start && !dupOf(start)) picked.push(start);
   return picked;
 }
@@ -915,15 +917,30 @@ async function run(opts, t0) {
     await go.stop();
     log(`played to ${since()} ms (${Date.now() - t0} ms in all)`);
     // A calm game whose board barely changed: a few more moves (up to 3 rounds) until 3 different pictures exist.
-    for (let round = 0; plan.calm && round < (steam ? 6 : 3) && pickShots(readAll(), { max: maxShots }).length < enough; round++) {
+    // Steam counts pictures of play only (its start screen is a title panel): 5 of them.
+    const playCount = (p) => (steam ? p.filter((c) => c.moment !== 'start') : p).length;
+    for (let round = 0; plan.calm && round < (steam ? 6 : 3) && playCount(pickShots(readAll(), { max: maxShots })) < enough; round++) {
       const wait = await moreMoves(opts.kind, page, size, round);
       await sleep(wait);
       await shoot(`play-${Math.round(since() / 1000)}s`);
     }
+    // Steam, an action game with fewer than 5 different moments of play (a runner that fell early and sat on its game
+    // over panel, 12-15: 2 of 10): played on in rounds of 3 s, the tap and Space first (a game over restarts on either).
+    for (let round = 0; steam && !plan.calm && round < 6 && playCount(pickShots(readAll(), { max: maxShots })) < enough; round++) {
+      await page.tap(Math.round(size.width / 2), Math.round(size.height * 0.55));
+      await page.key('Space');
+      playing = true;
+      const more = (async () => { while (playing) { await go.step(since()); await sleep(40); } })();
+      await sleep(3000);
+      await shoot(`play-${Math.round(since() / 1000)}s`);
+      playing = false;
+      await more;
+      await go.stop();
+    }
     const cands = readAll();
     if (cands.length < 2) throw new StoreError('The game stopped answering in the browser, so there were not enough pictures.');
 
-    const picked = pickShots(cands, { max: maxShots });
+    const picked = pickShots(cands, { max: maxShots, min: steam ? STEAM_MIN_SHOTS : 0 });
     log(`picked ${picked.map((c) => c.moment).join(', ')} of ${cands.length}`);
     if (picked.length < 2) {
       const blank = cands.filter((c) => c.blank).length;

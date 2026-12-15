@@ -34,6 +34,7 @@
     "test:steam": "node test/steam.mjs",
     "test:steam:e2e": "node test/steam-e2e.mjs",
     "test:windows:real": "node test/windows-real.mjs",
+    "test:steam:pictures:real": "node test/steam-pictures-real.mjs",
     "test:ios": "node test/ios.mjs",
     "test:ios:e2e": "node test/ios-e2e.mjs",
     "test:ios:real": "node test/ios-real.mjs",
