@@ -253,7 +253,7 @@ try {
   extra = true;
 }
 ok(extra, "the runner refuses an extra flag");
-ok(/windows: 10 \* 60_000/.test(src) && /job\.kind === 'windows'\) await acquireAndroid\(\)/.test(src) && /'Windows Desktop', out\), pack, deliver\]/.test(src), "the runner: a 10-minute limit, the Android jobs' turn, export → pack → deliver");
+ok(/windows: 10 \* 60_000/.test(src) && /job\.kind === 'windows'( \|\| job\.kind === 'ios')?\) await acquireAndroid\(\)/.test(src) && /'Windows Desktop', out\), pack, deliver\]/.test(src), "the runner: a 10-minute limit, the Android jobs' turn, export → pack → deliver");
 const sfn = src.slice(src.indexOf("function storeArgs(args)"), src.indexOf("/** The Windows job's flags"));
 const storeArgs = new Function(`class JobError extends Error {}; const GENRES = ["runner"]; ${sfn}; return storeArgs;`)();
 const sa = storeArgsOf({ commit: "b".repeat(40), orientation: "portrait", name: "Gem Crush", setId: "s1", genre: "runner", device: "steam" });
