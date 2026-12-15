@@ -26,7 +26,7 @@ const ITCH_FIELD = "https://itch.io/t/4309690/generative-ai-disclosure-tagging";
 /** Each rule the guide states, its source and the day it was read (one data file: brief step 1). */
 export const STEAM_RULES = [
   { id: "fee", url: FEE, read: RULES_READ, rule: "Steam Direct: a $100 USD (or equivalent) fee for each new app, paid to Valve, not refundable; Valve pays it back once the app has $1,000 Adjusted Gross Revenue. VAT or GST may be added." },
-  { id: "paperwork", url: ONBOARDING, read: RULES_READ, rule: "Before the fee: Steamworks' agreements, then identity, bank and tax details. Tax checks can take up to 30 days. The bank account's holder must have the same name as the onboarding." },
+  { id: "paperwork", url: ONBOARDING, read: RULES_READ, rule: "Valve's order: sign the digital paperwork, pay the app fee, then add your bank and tax details and verify your identity. The tax check can take up to 30 days. The bank account's holder must have the name you give when onboarding." },
   { id: "fee-wait", url: ONBOARDING, read: RULES_READ, rule: "A 21-day wait between paying the app fee and releasing that game." },
   { id: "coming-soon", url: COMING_SOON, read: RULES_READ, rule: "A new product needs a public Coming Soon page for at least two weeks before it is released." },
   { id: "review-time", url: ONBOARDING, read: RULES_READ, rule: "Valve reviews the store page and the build; a review takes 1-5 days." },
