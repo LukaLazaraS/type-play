@@ -1764,16 +1764,22 @@ and the day it was read. TypePlay never uploads to Steam: the owner uses their o
 rounds and a fresh re-check). The checks: `npm run test:steam` (unit), `npm run test:steam:e2e`, the walk-through
 `npm run shot:steam -w web` (every step at 280, 320, 390 px and a computer, 100% and 200% text, worst-case data; it fails a
 date field whose value is clipped, read in the input's own shadow parts, and a split word in a heading, button, label or
-the SmartScreen box), and real Windows exports on this PC. **Next: the ship** (HQ job
-`typeplay-desktop-steam-ship-20261216`): the `api` deploy with `WINDOWS_EXPORT` on first, then `site` (its copy says
-Windows is "now"), one real live export of a showcase game. **After it**: a Linux build, GodotSteam features
-(achievements, overlay), keyboard hints instead of touch hints in the Steam screenshots.
+the SmartScreen box), and real Windows exports on this PC. **Live for the owner only (2026-12-16, HQ job
+`typeplay-desktop-steam-ship-20261216`)**: the API went live (`daf4753`) with `WINDOWS_EXPORT: "admins"` (`/health`
+`windows.enabled` true). The job's steps were run by hand in the live runner (its image, Godot and template, as an
+unprivileged user, on a scratch copy of Rooftop Ninja's showcase bundle, no game folder or database touched): import 5 s,
+close check OK, export 9 s, a 109,208,944-byte `.exe`, a 39,001,066-byte zip; that `.exe` ran on this PC
+(`scripts/windows-run-check.ps1`: input, full screen, resize, closed with exit code 0). The site is not deployed yet
+(its copy says Windows is "now"). **Left for the ship**: one owner export through the API on typeplay.app (it needs
+Luka signed in to typeplay.app in the automation Edge), then `WINDOWS_EXPORT: "1"` and `api`, then `site`. **After
+it**: a Linux build, GodotSteam features (achievements, overlay), keyboard hints instead of touch hints in the Steam
+screenshots.
 
 **Env keys**: `WINDOWS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off: every route 503 `windows_off`,
 `/me` `features.windows` false), `WINDOWS_BUILD_TIMEOUT_MIN` (9), `WINDOWS_TEMPLATE` (this PC's Godot template
 `%APPDATA%\Godot\export_templates\4.7.2.stable\windows_release_x86_64.exe` by default), and for dev/tests only
 `WINDOWS_FAKE=1` (refused in production): a small real zip after 1.5 s; a game named with `FAIL` fails, `SLOW` takes 8 s.
-`scripts/local-site.mjs` turns it on for http://localhost:3000; live it is off until `deploy/api/compose.yaml` sets it.
+`scripts/local-site.mjs` turns it on for http://localhost:3000; live it is `admins` since 2026-12-16 (`deploy/api/compose.yaml`).
 
 **Routes** (contract in `packages/shared/src/index.ts`, `SteamState`):
 - `GET /projects/:id/steam`: the build, the picture set, the six steps in Valve's order (build, account, pictures,
@@ -1807,8 +1813,9 @@ keeps the latest build in `data/windows/<projectId>/` for 30 days or until the n
 
 **Icon and version**: Godot 4.7 sets the `.exe`'s icon and version info itself (`application/modify_resources`), no
 rcedit or Wine: checked on this PC (Explorer's icon and VersionInfo `FileVersion` `<version>.<build>.0.0`, ProductName
-the game's name). On the live Linux runner this is unverified until the first live export; if it does not take there,
-the build still works with Godot's own icon. The icon is the game's own (as Android's launcher icon), else its start
+the game's name). On the live Linux runner the version info takes (2026-12-16: ProductName "Rooftop Ninja",
+FileVersion 1.0.0.0, read on this PC from the live-built `.exe`); the game's own icon there is unverified until an export
+that has one (the hand-run had none, so Godot's own showed); if it does not take, the build still works with Godot's icon. The icon is the game's own (as Android's launcher icon), else its start
 screen.
 
 **Disk and time**: the server image adds only `windows_release_x86_64.exe` from the templates, 109,268,480 bytes
