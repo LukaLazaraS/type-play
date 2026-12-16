@@ -54,6 +54,9 @@ services:
       ANDROID_BUILD_TIMEOUT_MIN: "14"
       ANDROID_STORE: folder
       R2_EXPORTS_BUCKET: typeplay-exports
+      # Windows build and the Steam guide (apps/server/README.md "Windows export and the Steam guide"): "1" every paid
+      # account, "admins" ADMIN_EMAILS only (the live trial), else off. Godot's Windows release template is in the image.
+      WINDOWS_EXPORT: "admins"
       # Paddle (payments part 2, apps/server/README.md "Billing"): the keys come from api.env; these name the
       # environment and the catalog. Empty PADDLE_ENV = billing off (the API refuses a key without it).
       # sandbox: real Paddle sandbox, usable on the live site only by ADMIN_EMAILS; live after Paddle's approval.
