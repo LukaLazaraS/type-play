@@ -99,6 +99,8 @@ const NEEDS: Partial<Record<GameTag, GameTag>> = { firstperson: "3d", thirdperso
 const SHORT = "Say a little more: what kind of game, and what you do in it.";
 /** Signed out at the open launch: what Free gives, before Google. */
 const FREE_NOTE = `Free to start: ${siteCredits.freePerMonth} credits a month on Fast. Your idea stays here while you sign in, ready to build.`;
+/** The sign-in under the idea comes back with this (`?ready=1`): the page goes down to Build once signed in. */
+const READY = "ready";
 const SHORT_PICKED = "Say a little more: what you do in your game.";
 /** Signed out from the status bar's Sign in on another page (?signin=1&next=): where the sign-in leads, and the idea. */
 const BACK_NOTE = "After you sign in, you go back to the page you were on. Your idea stays here.";
@@ -196,6 +198,22 @@ export function CreateApp() {
     if (toCheckout && session.status === "in") router.replace(toCheckout);
   }, [toCheckout, session.status, router]);
 
+  // Back from the sign-in under the idea (?ready=1, 2026-12-16 first-message walk): the parts that just appeared (the
+  // screens, the AI with its credits, Build) were a screen or two under the top, Build at ~1,600 px on a 1440x900 screen.
+  // With an idea in the box the page goes down to Build once, the AI choice above it, and the keyboard's focus lands on
+  // Build; then the address goes back to /create.
+  const goRow = useRef<HTMLDivElement>(null);
+  const backFromSignIn = params.get(READY) === "1";
+  useEffect(() => {
+    if (!backFromSignIn || session.status !== "in" || !goRow.current) return;
+    // At once, like a link to a place on the page: the page has only just opened, so there is no motion to follow.
+    if (text.trim()) {
+      goRow.current.scrollIntoView({ block: "end", behavior: "instant" });
+      goRow.current.querySelector<HTMLButtonElement>("button[type=submit]")?.focus({ preventScroll: true });
+    }
+    router.replace("/create", { scroll: false });
+  }, [backFromSignIn, session.status, router, text]);
+
   const change = (value: string) => {
     setEdited(value);
     save(value);
@@ -283,16 +301,17 @@ export function CreateApp() {
         : session.status === "out"
           ? <NotOnSale plan={planOff} />
           : notOnSale.plan(planOff);
-  // Signed out: Google's button. A plan's visitor (?plan=) came to go on, so it sits right under the answer, on the first
-  // screen of a phone; everyone else meets it after the idea and the picks, where it was.
-  const signInPart = (
-    <>
-      {session.status === "loading" && <div className="make__wait" aria-hidden="true" />}
-      {session.status === "out" && (
+  // Signed out: Google's button. A plan's visitor (?plan=) and the status bar's Sign in came to sign in, so it sits right
+  // under the answer, above the idea; everyone else meets it right under their idea (2026-12-16, first-message walk: after
+  // the genres and tags it was at 954 px on a 1440x900 screen and 1,095 on a 390x844 phone, out of the first screen of a
+  // visitor who had just pressed Make my game). The picks stay open under it and are kept through the sign-in.
+  // While the session loads, the place the signed-in parts take at the foot (so nothing under the idea jumps).
+  const loadingPart = session.status === "loading" && <div className="make__wait" aria-hidden="true" />;
+  const signedOutPart = session.status === "out" && (
         <div className="make__signin">
           {error && <ErrorLine>{error}</ErrorLine>}
           <SignIn
-            next={toCheckout ?? (planOff ? `/create?plan=${plan}` : back)}
+            next={toCheckout ?? (planOff ? `/create?plan=${plan}` : signinAsked ? back : `/create?${READY}=1`)}
             note={
               toCheckout
                 ? "Sign in first; the checkout opens right after."
@@ -310,7 +329,11 @@ export function CreateApp() {
             }
           />
         </div>
-      )}
+  );
+  const signInPart = (
+    <>
+      {loadingPart}
+      {signedOutPart}
     </>
   );
   return (
@@ -343,6 +366,8 @@ export function CreateApp() {
           />
           {pictureError && <ErrorLine>{pictureError}</ErrorLine>}
         </div>
+
+        {!plan && !signinAsked && signedOutPart}
 
         <IconChoice
           name="genre"
@@ -382,7 +407,7 @@ export function CreateApp() {
           />
         </div>
 
-        {!plan && !signinAsked && signInPart}
+        {!plan && !signinAsked && loadingPart}
 
         {signedIn && (
           <>
@@ -424,7 +449,7 @@ export function CreateApp() {
             >
               {questions.tick}
             </Checkbox>
-            <div className="make__go">
+            <div className="make__go" ref={goRow}>
               <p className="make__balance">
                 {me ? (
                   <>

@@ -65,6 +65,14 @@ export const PICKS_KEY = "typeplay.picks";
 /** The longest idea or change a message holds: the API refuses longer ones (apps/server, MAX_PROMPT). */
 export const MAX_TEXT = 4000;
 
+/** How long a new game takes, by AI: the home page's measured figures (beta 1's built answers p10 to p90 and our own runs,
+ * 2026-11-19; app/page.tsx says where they come from), also said on the stage while a first build runs (2026-12-16: it
+ * said "a few minutes" to a stranger whose Fast game takes 10 to 25). */
+export const newGameMinutes: Record<ModelChoice, string> = { fast: "10 to 25", smart: "8 to 30", best: "12 to 25" };
+/** The stage's note under a first build's progress. */
+export const firstBuildNote = (ai: string, minutes: string) =>
+  `A new game on ${ai} usually takes ${minutes} minutes. You can leave this page: it keeps building.`;
+
 /** The model picker: one honest line each, for a new game and for a change (docs/pricing.md). */
 export const models: { id: ModelChoice; name: string; newGame: string; edit: string }[] = [
   { id: "fast", name: "Fast", newGame: "Cheap. Fine for simple games.", edit: "Quick and cheap. Good for simple changes." },

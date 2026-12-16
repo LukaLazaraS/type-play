@@ -14,7 +14,7 @@ import { Tabs } from "@/components/ui/PillBar";
 import { Pulse } from "@/components/ui/Pulse";
 import { android } from "@/content/android";
 import { appstore } from "@/content/appstore";
-import { assets as assetWords, fitHint, inLine, questions, tune as tuneWords, update } from "@/content/app";
+import { assets as assetWords, firstBuildNote, fitHint, inLine, models, newGameMinutes, questions, tune as tuneWords, update } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
 import { api } from "@/lib/api";
 import { aheadWord, clock, placeWords, playsWord, tooLong, waitWord, whenParts } from "@/lib/format";
@@ -644,7 +644,13 @@ export function Stage({
               </p>
               {/* Said once the build is under way: while the idea is read the AI may still ask first (2026-11-04), and then
                   it waits for the player instead of building. */}
-              {live?.text && live.text !== "Reading your idea" && <p className="stage__note">This takes a few minutes. You can leave this page: it keeps building.</p>}
+              {live?.text && live.text !== "Reading your idea" && (
+                <p className="stage__note">
+                  {runningMessage?.model
+                    ? firstBuildNote(models.find((m) => m.id === runningMessage.model)?.name ?? "", newGameMinutes[runningMessage.model])
+                    : "This takes a few minutes. You can leave this page: it keeps building."}
+                </p>
+              )}
               <NotifyAsk tone="ink" />
               <WhileYouWait
                 projectId={project.id}

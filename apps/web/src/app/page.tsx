@@ -4,7 +4,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { structuredData } from "@/content/seo";
 import { Demo } from "@/components/Demo";
 import { DemoVideo } from "@/components/DemoVideo";
-import { app } from "@/content/app";
+import { app, newGameMinutes } from "@/content/app";
 import { closedBeta } from "@/content/beta";
 import { sale } from "@/content/billing";
 import { demoEdits, demoGame, demoSteps } from "@/content/demo";
@@ -44,14 +44,14 @@ const ais: { id: ModelChoice; name: string; text: string; figures: string[] }[] 
     id: "fast",
     name: "Fast",
     text: `The cheapest, and the one on Free. Good for small changes; say exactly what you want. New games come out in two steps: a playable core first, then the rest. ${demoGame.name}'s Fast changes above took longer: it is a big Best game, changed on our PC beside other builds.`,
-    figures: ["new game 10 to 25 min", "change 2 to 7 min", `about ${t.fastGame} credits a new game`],
+    figures: [`new game ${newGameMinutes.fast} min`, "change 2 to 7 min", `about ${t.fastGame} credits a new game`],
   },
-  { id: "smart", name: "Smart", text: "The default for new games. Night Runner above is a Smart build.", figures: ["new game 8 to 30 min", `about ${t.smartGame} credits a new game`] },
+  { id: "smart", name: "Smart", text: "The default for new games. Night Runner above is a Smart build.", figures: [`new game ${newGameMinutes.smart} min`, `about ${t.smartGame} credits a new game`] },
   {
     id: "best",
     name: "Best",
     text: `The strongest, with better character art. ${bestBuilds} of the ${pageGames.length} games on this page are Best builds.`,
-    figures: ["new game 12 to 25 min", `about ${t.bestGame} credits a new game`],
+    figures: [`new game ${newGameMinutes.best} min`, `about ${t.bestGame} credits a new game`],
   },
 ];
 // The closing box's line, by the two build flags (content/beta.ts closedBeta, content/billing.ts sale).

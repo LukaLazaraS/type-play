@@ -658,6 +658,9 @@ body:has(.ws) .ground-band {
   align-items: center;
   justify-content: space-between;
   gap: 14px 20px;
+  /* Back from the sign-in the page goes down to this row (CreateApp ?ready=1): Build and its focus ring whole, the card's
+     foot in view under it. */
+  scroll-margin-bottom: 40px;
 }
 .make__balance {
   margin: 0;

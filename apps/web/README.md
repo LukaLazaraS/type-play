@@ -134,7 +134,7 @@ chat, composer, game stage, versions), `src/app/create/CreateApp.tsx`, `src/app/
   idea while the visitor signs in (`typeplay.picks`), cleared once the build starts or a new idea comes from the home
   page. /create starts clean each time it is shown (`components/app/StartsClean.tsx`: Next keeps visited pages hidden in an `<Activity>` with
   their state, `next.config.ts` `cacheComponents`); while its cost question is open, Build my game is `aria-disabled` (grey, keeps the focus,
-  ignores presses), as is the chat's Send. Walk-through: `scripts/shot-create-return.mjs`. Walk-through: `scripts/shot-kinds.mjs` (its own stack and database, `useOwnStack`: desktop, 200% zoom, phones at
+  ignores presses), as is the chat's Send. Walk-through: `scripts/shot-create-return.mjs`; a stranger's way from home to the first game, both orders at 1440 and 390 (signed out the sign-in sits under the idea; back from it with `?ready=1` the page goes to Build): `scripts/shot-first-message.mjs`. Walk-through: `scripts/shot-kinds.mjs` (its own stack and database, `useOwnStack`: desktop, 200% zoom, phones at
   390, 320 and 280 px, the sending state, picks kept by an older page).
 - **Share page `/play/<id>`** (public, no sign-in; `app/play/[id]/`): the game in its frame, its name,
   "Made with TypePlay" and **Make your own** (/create). Per-page title, description and canonical
