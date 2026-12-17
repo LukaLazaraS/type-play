@@ -27,3 +27,6 @@ apps/server/src/generated/
 
 deploy/.build-api/
 deploy/release-api.tgz
+
+# The demo clip's raw recordings and frames (rebuildable: apps/web/scripts/demo-clip.mjs, demo-edit.mjs)
+docs/launch/demo/raw/
