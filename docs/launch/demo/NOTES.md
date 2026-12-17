@@ -6,15 +6,17 @@ Android, voice or chat-change beat, because none was recorded.
 
 ## The files
 
-| File | Use | Duration | Size | fps | Resolution |
-|---|---|---|---|---|---|
-| [typeplay-demo-45s-16x9.mp4](typeplay-demo-45s-16x9.mp4) | YouTube, Product Hunt, X | 43.23 s | 6.90 MB | 30 | 1920x1080 |
-| [typeplay-demo-45s-9x16.mp4](typeplay-demo-45s-9x16.mp4) | Shorts, Reels, TikTok | 42.93 s | 6.74 MB | 30 | 1080x1920 |
-| [typeplay-demo-15s-9x16.mp4](typeplay-demo-15s-9x16.mp4) | Meta ad, Shorts (works muted) | 14.87 s | 3.36 MB | 30 | 1080x1920 |
-| [typeplay-demo.gif](typeplay-demo.gif) | Reddit, README, Product Hunt (loops) | 9.83 s | 6.78 MB | 12 | 800x450 |
+| File | Use | Duration | Size | fps | Resolution | Sound |
+|---|---|---|---|---|---|---|
+| [typeplay-demo-45s-16x9.mp4](typeplay-demo-45s-16x9.mp4) | YouTube, Product Hunt, X | 42.67 s | 6.57 MB | 30 | 1920x1080 | AAC 48 kHz stereo, -16.0 LUFS, true peak -2.4 dBTP |
+| [typeplay-demo-45s-9x16.mp4](typeplay-demo-45s-9x16.mp4) | Shorts, Reels, TikTok | 42.30 s | 8.13 MB | 30 | 1080x1920 | AAC 48 kHz stereo, -16.0 LUFS, true peak -2.7 dBTP |
+| [typeplay-demo-15s-9x16.mp4](typeplay-demo-15s-9x16.mp4) | Meta ad, Shorts (works muted) | 14.60 s | 3.50 MB | 30 | 1080x1920 | AAC 48 kHz stereo, -16.0 LUFS, true peak -3.1 dBTP |
+| [typeplay-demo.gif](typeplay-demo.gif) | Reddit, README, Product Hunt (loops) | 9.83 s | 6.78 MB | 12 | 800x450 | none (v1, unchanged) |
 
-All measured with ffprobe 8.0 after fix round 1. The MP4s are H.264, TV range (tagged `tv`, BT.601), with no audio track: every cut is silent. Meta and Reddit autoplay muted, and HQ has no
-licensed music library on this PC (the channels' `sound/music` folders are empty). Add music in the editor if you want it.
+v2 (2026-12-17): measured with ffprobe 8.0 and ffmpeg `ebur128=peak=true`. The MP4s are H.264, TV range (tagged `tv`,
+BT.601), with the game's own sound: its code-made pops, level-clear chime and loss thud (`sfx.gd`) under the play parts,
+silence under the typing, the wait and the end card. No music, no voice, nothing added. Each track is one linear gain to
+-16 LUFS (two-pass loudnorm, true-peak ceiling -1.5 dB). The posts still work muted.
 
 ## How it was recorded, and why
 
@@ -84,6 +86,28 @@ app's "Open in a new tab" opens), served by `apps/games/scripts/serve.mjs` (`dem
 retaken on a fresh stack with no build. It is the same sentence, price line and "20 credits left" as the first take. The 16:9
 cut's 3 s Build press ("Starting…") is the first take's own screencast, the one real build, upscaled from 1280x720.
 
+### How the sound was taken (v2)
+
+The game was played again with the same play script, on the same build `rzd59w8z4g-v1` on the games origin
+(`demo-play-alone.mjs <buildId> both 16`; no app stack, no build, 0 credits), and its sound was recorded **in the same take
+as its frames**: new play frames and their sound replaced v1's play takes (the board is random, so v1's moves could not be
+reused). `demo-audio-tap.mjs` adds a script before the page loads that wraps `AudioNode.connect`: whatever Godot connects
+to the speakers (its sample bus and audio worklet) also feeds an AudioWorklet tap that sends the PCM, with the context's
+frame numbers, to the page; context-time/wall-clock pairs (fit residual 6-7 ms) put every sample on the screencast's own
+clock. Edge ran headless with `--autoplay-policy=no-user-gesture-required --mute-audio` (nothing on the PC's speakers).
+`demo-edit.mjs` cuts each play segment's sound at the same source seconds as its frames, builds one track per cut and
+muxes it as AAC 48 kHz; it now also sorts frames by time (a few screencast frames arrive out of order and added length:
+the cuts are 0.3-0.6 s shorter than v1). The 16:9 phone beat carries the computer take's sound (the big picture).
+
+**Sync, measured** (`demo-sync-check.mjs`: each sound's start against the frame where the score changes, which the game
+sets on the same engine frame as it plays the sound): in the raw takes the sound leads the picture by a median 19 ms
+(computer, 35 sounds) and 12 ms (phone, 34 sounds), under one frame. In the finished 45 s 9:16 play part: median -21 ms,
+11 of 11 sounds within 2 frames bar one at -102 ms, a 200 ms gap in the source's screencast (the picture held, the sound
+did not); the 15 s cut: -5 and +17 ms. Two frames at 30 fps are 67 ms.
+
+v2 cut times: hook from source 11.25 s (v1 11.0: its first 0.4 s was a still board; now the first move moves at 0.1 s),
+15 s hook 11.25-13.85; the rest as v1's timeline.
+
 ## Captions
 
 All in Gabarito (the site's display font, read from `apps/web/.next`), white on ink #170d33, with hot orange #ff5a36 for
@@ -98,7 +122,31 @@ end card. End card: "Type it. Play it.", "typeplay.app", "Free to start. 13+" on
 
 "Same game, phone size." is worded on purpose: the phone is an emulated phone viewport in Edge, not a real phone.
 
-## What the rivals' demos taught (from docs/references.md; their videos were not re-watched this time)
+**v2 caption fix:** in the 9:16 cuts the first play caption ("It plays in your browser." on 45 s, "Then I played it." on
+15 s) sat at 20% of the height and covered the "Level clear!" card's top for ~2 s. It now sits at 62%, inside the card's
+empty lower part, below its "Next level" button and hint; checked on contact sheets (one frame every 0.1 s, the 2 s
+around the card) in all three cuts. On 16:9 the low caption covers only the card's small "Tap or press Space" hint. The
+GIF has no Level clear card under a caption and stays v1.
+
+## Rivals (watched 2026-12-17)
+
+Their own public clips, fetched with yt-dlp, no login; links and 6 frames each in [rivals/](rivals/links.txt) (frames at
+0.3, 1.5, 2.9 s and 30/55/85% of the length; 0.5 MB in all). "Sound" is measured (level), not listened to: music vs voice is unverified.
+
+- **Rosebud**, [Describe a Game. Play It.](https://www.youtube.com/watch?v=4kC0u3Gtz1A), 88 s, sound: opens on a rich 3D
+  game mid-play with a big two-line caption "Every game here started as one sentence", then the agent's log ("Rosie plans
+  it, codes it, draws it"). Better than ours: richer games, a hook in frame 1. Ours better: 2x shorter, the real wait and
+  price, one game shown end to end.
+- **Astrocade**, [Introducing Astrocade](https://www.youtube.com/watch?v=kg3lZ-xlVlg), 66 s, loud sound: first 3 s are
+  kinetic text on purple ("WHAT IF YOU COULD PLAY ANYTHING YOU CAN DESCRIBE?"), no product. Ours better: the product
+  from frame 1; theirs more energy.
+- **Lovable**, [You can just start.](https://www.youtube.com/watch?v=SDBCEY7Fr9w), 74 s, sound: a black-and-white brand
+  film (a START key, dials, archival type), product only in the last third. Not a demo; ours shows the product throughout.
+- **Rork**, [Introducing Rork](https://www.youtube.com/watch?v=A81IxmcWsYc), 59 s, silent: a plain screen recording of
+  the site in a window ("Build any mobile app, fast."), small UI, no captions. Ours better: bigger picture, captions, sound.
+
+Fixed from this: our hook's first 0.4 s was a still board while Rosebud's frame 1 is mid-action, so the hook now starts on
+the first move. Next step, not a re-cut: a richer-looking game (3D or more effects) for the hook needs a new build.
 
 Rosebud's "Describe a Game. Play It." video, followed by four one-line steps, and Tesana's playing-game videos lead with the
 result. So this clip opens on the game popping and only then shows the sentence. Unlike them, it shows the real wait with the
@@ -121,7 +169,7 @@ clock and the real credit price, which is the honest gap the rivals hide (demo-v
 - **GIF.** It fades from ink at the start and back to ink at the end, for a smooth loop seam. A small "typeplay.app" tag shows
   top right, and the play part is cropped to the game over its blur. That made it 6.78 MB (was 2.40 MB), still under 8 MB.
 - **16:9 end card:** "Free to start. 13+" is 1.5× larger.
-- **Not done:** item 9. The 9:16 play captions can still cover the top of the "Level clear!" card for about 2 s.
+- **Not done in round 1:** item 9 (a 9:16 play caption over the "Level clear!" card); fixed in v2 (Captions).
 
 ## Rebuild
 
@@ -130,7 +178,7 @@ clock and the real credit price, which is the honest gap the rivals hide (demo-v
    `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-clip.mjs` (frames into `docs/launch/demo/raw/`, git-ignored).
    `DEMO_FAKE=1` is a dry run on the fake agent; `DEMO_TYPE_ONLY=1` retakes only the typing. After the build it waits for
    command files in `raw/cmd/` (stop with `raw/cmd/stop.mjs`).
-3. Play takes: `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-play-alone.mjs <buildId> both 16`
+3. Play takes: `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-play-alone.mjs <buildId> both 16` (with the sound since v2; `demo-sync-check.mjs <rawDir>` measures the sync)
    (`demo-play.mjs` holds the board reader).
 4. Cut: set the moments in `raw/timeline.json` (source seconds), then
    `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-edit.mjs` (about 4 min). It writes the four files here.
@@ -141,6 +189,8 @@ folder `data/projects/rzd59w8z4g` (git-ignored).
 
 ## Not checked
 
-- Sound: none is in the files. The game's own sounds were not recorded (the headless screencast has no audio).
+- Sound by ear: the levels and sync are measured; nobody listened to the cuts (check once on a speaker).
 - A real phone: the phone shots are an emulated touch viewport.
-- The rivals' videos were not re-watched (budget); the notes above come from docs/references.md.
+
+`raw/` (v1 and v2 frames, 2.4 GB, git-ignored) was deleted on 2026-12-17 after the v2 cuts passed their checks, so the
+cuts can't be re-edited from frames: a rebuild records again (steps 2-3 above).

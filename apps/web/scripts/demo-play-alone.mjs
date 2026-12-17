@@ -1,12 +1,14 @@
 // The demo clip's play takes without the app's stack (2026-12-17: the recorder's stack had ended after the build): the
 // version 1 build on the games origin's own play page (what the app's "Open in a new tab" opens), served by
 // apps/games/scripts/serve.mjs on a free port, in the clip's two viewports, played for real by demo-play.mjs's reader.
+// v2: the game's own sound is taken in the same take (demo-audio-tap.mjs): <tag>/audio.wav and audio.wav.json.
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-play-alone.mjs <buildId> [d|p|both] [moves] [rawDir]
 import { chromium } from "playwright";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { freePorts } from "../../../scripts/test-run.mjs";
+import { addAudioTap, AUDIO_ARGS, saveAudio } from "./demo-audio-tap.mjs";
 import { cellCss, moves, readBoard, swipe, tap, VIEW } from "./demo-play.mjs";
 
 const root = join(import.meta.dirname, "../../..");
@@ -47,7 +49,7 @@ const viewBoxOn = async (page) => {
   return { s, x: b.x + (b.width - VIEW[0] * s) / 2, y: b.y + (b.height - VIEW[1] * s) / 2 };
 };
 
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const browser = await chromium.launch({ channel: "msedge", headless: true, args: AUDIO_ARGS });
 try {
   await new Promise((r) => setTimeout(r, 1500));
   const url = `http://127.0.0.1:${port}/play.html?g=${encodeURIComponent(buildId)}`;
@@ -58,6 +60,7 @@ try {
   const out = {};
   for (const [k, tag, size, opts, touch] of runs) {
     const ctx = await browser.newContext(opts);
+    await addAudioTap(ctx);
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: "domcontentloaded" });
     const rec = await cast(page, tag, size);
@@ -83,6 +86,7 @@ try {
     }
     await page.waitForTimeout(1500);
     await rec.stop();
+    log(tag, "sound", await saveAudio(page, join(raw, tag, "audio.wav")));
     await page.screenshot({ path: join(raw, `${tag}-end.png`) });
     out[k] = played;
     log(tag, played.filter((p) => p.m).length, "moves");

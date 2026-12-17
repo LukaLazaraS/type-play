@@ -5,6 +5,11 @@
 // `next dev`) as transparent PNGs, in ink #170d33, hot orange #ff5a36 and white only, and laid over with ffmpeg.
 // Through the CPU limiter (ffmpeg and the browser inherit it):
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-edit.mjs [rawDir]
+// DEMO_CUTS=w45,v45,v15 renders only those cuts (v2 left the GIF as it was).
+// v2 (sound): a play take recorded with its sound (demo-play-alone.mjs, <tag>/audio.wav + .json) gives its real-speed
+// pieces their own sound, on the frames' clock; every other part is silence. The track is built once for the whole cut
+// (each segment's audio as long as its encoded video), brought to -16 LUFS with a two-pass loudnorm (true peak -1.5 dB)
+// and muxed as AAC 48 kHz stereo.
 // The cut list (TIMELINE below) names the moments by source time, read off raw/state.json and the frames.
 import { chromium } from "playwright";
 import { spawnSync } from "node:child_process";
@@ -36,8 +41,14 @@ function source(tag) {
   if (existsSync(join(dir, "frames.json"))) {
     const list = JSON.parse(readFileSync(join(dir, "frames.json"), "utf8"));
     const t0 = list[0].t;
-    frames = list.filter((x) => x.f).map((x) => ({ file: join(dir, x.f), t: x.t - t0 }));
+    // Sorted by time (v2): a few screencast frames arrive out of order, and a frame shown "back in time" added length.
+    frames = list.filter((x) => x.f).map((x) => ({ file: join(dir, x.f), t: x.t - t0 })).sort((a, b) => a.t - b.t);
     frames.end = list.at(-1).end ? list.at(-1).end - t0 : frames.at(-1).t + 1 / FPS;
+    if (existsSync(join(dir, "audio.wav.json"))) {
+      // The sound's second 0 on the frames' clock: both are wall times (epoch s).
+      const a = JSON.parse(readFileSync(join(dir, "audio.wav.json"), "utf8"));
+      frames.audio = { wav: join(dir, "audio.wav"), at: t0 - a.startEpoch };
+    }
   } else {
     const files = readdirSync(dir).filter((f) => f.endsWith(".jpg")).sort();
     const t0 = Number(files[0].slice(0, -4));
@@ -181,7 +192,9 @@ function segment(cut, { src, pieces, fit = "fit", cropY = 0, region, fgH, pip, f
     filters.push(`[${k + first}:v]format=rgba,fade=t=in:st=${o.at}:d=${f}:alpha=1,fade=t=out:st=${(end - f).toFixed(3)}:d=${f}:alpha=1[o${k}]`);
     filters.push(`[v${k}][o${k}]overlay=0:0:enable='between(t,${o.at},${end.toFixed(3)})'[v${k + 1}]`);
   });
-  cut.segments.push({ file, inputs, filters: filters.join(";"), last: `[v${overlays.length}]`, total });
+  // Sound: the real-speed pieces of a source with a sound take; the rest of the segment is silence.
+  const sound = src !== "end" && source(src).audio ? pieces.filter((p) => (p.speed ?? 1) === 1).length === pieces.length && source(src).audio : null;
+  cut.segments.push({ file, inputs, filters: filters.join(";"), last: `[v${overlays.length}]`, total, sound: sound && { ...sound, pieces } });
   return total;
 }
 function render(cut) {
@@ -190,6 +203,15 @@ function render(cut) {
   }
   const list = join(work, `${cut.name}.txt`);
   writeFileSync(list, cut.segments.map((s) => `file '${s.file.replace(/\\/g, "/")}'`).join("\n") + "\n");
+  if (!cut.gif) {
+    soundTrack(cut);
+    const joined = join(work, `${cut.name}-video.mp4`);
+    ff(["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined]);
+    ff(["-i", joined, "-i", cut.track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", "-movflags", "+faststart", join(outDir, cut.file)]);
+    const bytes = statSync(join(outDir, cut.file)).size;
+    console.log(`${cut.file}: ${cut.segments.reduce((a, s) => a + s.total, 0).toFixed(2)} s, ${(bytes / 1e6).toFixed(2)} MB, sound ${cut.loud}`);
+    return;
+  }
   if (cut.gif) {
     const joined = join(work, `${cut.name}.mp4`);
     ff(["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", joined]);
@@ -199,6 +221,42 @@ function render(cut) {
   }
   const bytes = statSync(join(outDir, cut.file)).size;
   console.log(`${cut.file}: ${cut.segments.reduce((a, s) => a + s.total, 0).toFixed(2)} s, ${(bytes / 1e6).toFixed(2)} MB`);
+}
+
+// ---- Sound (v2): one 48 kHz stereo track per cut, each segment's part as long as its encoded video.
+const probeSeconds = (f) => Number(spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8", windowsHide: true }).stdout.trim());
+function soundTrack(cut) {
+  const parts = cut.segments.map((s, k) => {
+    const len = probeSeconds(s.file);
+    const out = join(work, `${cut.name}-a${String(k).padStart(2, "0")}.wav`);
+    const fmt = "aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo";
+    if (!s.sound) {
+      ff(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", len.toFixed(6), "-af", fmt, out]);
+      return out;
+    }
+    // Each piece [from, to] of the frames' clock is [from + at, to + at] of the sound; before its start is silence.
+    const chains = s.sound.pieces.map(({ from, to }, i) => {
+      const a = from + s.sound.at;
+      const b = to + s.sound.at;
+      const lead = Math.max(0, -a);
+      return `[0:a]atrim=start=${Math.max(0, a).toFixed(6)}:end=${Math.max(0, b).toFixed(6)},asetpts=PTS-STARTPTS,${fmt},adelay=${Math.round(lead * 1000)}:all=1,apad,atrim=end=${(b - a).toFixed(6)}[p${i}]`;
+    });
+    const n = s.sound.pieces.length;
+    const join2 = `${s.sound.pieces.map((_, i) => `[p${i}]`).join("")}concat=n=${n}:v=0:a=1,apad,atrim=end=${len.toFixed(6)}[a]`;
+    ff(["-i", s.sound.wav, "-filter_complex", `${chains.join(";")};${join2}`, "-map", "[a]", out]);
+    return out;
+  });
+  const list = join(work, `${cut.name}-a.txt`);
+  writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, "/")}'`).join("\n") + "\n");
+  const rawTrack = join(work, `${cut.name}-a-raw.wav`);
+  ff(["-f", "concat", "-safe", "0", "-i", list, "-c", "copy", rawTrack]);
+  // Two-pass loudnorm, linear (one gain for the whole track): -16 LUFS integrated, true peak -1.5 dB.
+  const LN = "I=-16:TP=-1.5:LRA=11";
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-i", rawTrack, "-af", `loudnorm=${LN}:print_format=json`, "-f", "null", "-"], { encoding: "utf8", windowsHide: true });
+  const m = JSON.parse(r.stderr.slice(r.stderr.lastIndexOf("{"), r.stderr.lastIndexOf("}") + 1));
+  cut.track = join(work, `${cut.name}-a.wav`);
+  ff(["-i", rawTrack, "-af", `loudnorm=${LN}:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true,aresample=48000`, "-ar", "48000", "-c:a", "pcm_s16le", cut.track]);
+  cut.loud = `in ${m.input_i} LUFS / ${m.input_tp} dBTP`;
 }
 
 // ---- The cut list. Source times (s) were read off the frames (NOTES.md "How it was cut").
@@ -266,7 +324,8 @@ const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
     src: "p-play",
     ...pc,
     pieces: [T.p.playLong],
-    overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", 3.6, 2.8), cap("5 levels to clear.", 7.0, 2.8), cap("Made on the Free plan.", 10.4, 2.8)],
+    // v2: the first play caption sits low (62%), in the card's empty lower part: at 20% it covered "Level clear!" for ~2 s.
+    overlays: [cap("It plays in your browser.", 0.3, 2.8, 0.62), cap("Match 3. They pop.", 3.6, 2.8), cap("5 levels to clear.", 7.0, 2.8), cap("Made on the Free plan.", 10.4, 2.8)],
   });
   segment(c, { src: "end", hold: 4, overlays: [{ kind: "end", text: END, at: 0, dur: 4 }] });
 }
@@ -276,7 +335,7 @@ const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
   segment(c, { src: "p-play", ...pc, pieces: [T.p.hook15], overlays: [cap("I typed *ONE* sentence.", 0.1, 2.5)] });
   segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: [T.p.typeShort], overlays: [cap("This is what I typed.", 0.15, 2.5)] });
   wait(c, "p-wait", 3.8, `Real time: ${realMin} min.`);
-  segment(c, { src: "p-play", ...pc, pieces: [T.p.playShort], overlays: [cap("Then I played it.", 0.15, 2.6)] });
+  segment(c, { src: "p-play", ...pc, pieces: [T.p.playShort], overlays: [cap("Then I played it.", 0.15, 2.6, 0.62)] });
   segment(c, { src: "end", hold: 3, overlays: [{ kind: "end", text: END, at: 0, dur: 3 }] });
 }
 {
@@ -289,5 +348,8 @@ const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
   segment(c, { src: "p-play", ...GAME, fade: [0.01, 0.4], pieces: [T.p.playGif], overlays: [cap("Then I played it.", 0.1, 3.2), tag(9)] });
 }
 
+const only = process.env.DEMO_CUTS?.split(",");
+if (only) cuts.splice(0, cuts.length, ...cuts.filter((c) => only.includes(c.name)));
+pngs.splice(0, pngs.length, ...pngs.filter((o) => cuts.some((c) => c.segments.some((s) => s.inputs.includes(o.file)))));
 await drawOverlays();
 for (const c of cuts) render(c);

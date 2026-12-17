@@ -1,0 +1,5 @@
+Rivals' public demo / launch clips, fetched 2026-12-17 with yt-dlp (no login). Frames: <name>-1..3 at 0.3, 1.5, 2.9 s; -4..6 at 30%, 55%, 85% of the length.
+rosebud    https://www.youtube.com/watch?v=4kC0u3Gtz1A   Rosebud AI, "Describe a Game. Play It.", 88 s
+astrocade  https://www.youtube.com/watch?v=kg3lZ-xlVlg   Astrocade, "Introducing Astrocade", 66 s
+lovable    https://www.youtube.com/watch?v=SDBCEY7Fr9w   Lovable, "You can just start.", 74 s
+rork       https://www.youtube.com/watch?v=A81IxmcWsYc   Rork, "Build any mobile app with AI | Introducing Rork", 59 s
