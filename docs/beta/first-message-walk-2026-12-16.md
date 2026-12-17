@@ -109,4 +109,4 @@ Checks: root `npm run check` green; `shot-first-message.mjs` 9 of 9 (the idea to
 
 - A real Google sign-in (the stand-in answers; Google's own window was checked live with a real sign-in on 11-20).
 - A real build's wait (the fake agent's ~45 s; the line's words don't depend on it).
-- The live site after the fixes: they ship with the next deploy (no deploy in this job).
+- ~~The live site after the fixes~~: **live 2026-12-17, build `c1178b4`** (live `a21a88b` + `d1d9e0a` only, branch `deploy-first-message`; rollback image `typeplay-web:rollback-20261217`). Checked live signed out, read only: /create's sign-in at 395 px on 1440x900 and 344 px on 390x844, right under the idea; the first build's note ("usually takes ... minutes") in the live scripts; home and /pricing unchanged at both widths. The wait note itself shows only during a signed-in build (no test account on live).
