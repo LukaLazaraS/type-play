@@ -69,9 +69,9 @@ function siteFont() {
 }
 const pngs = [];
 /** A transparent full-frame PNG for `kind` (cap, chip, end) with `text` ("*word*" in hot orange). */
-function overlay(kind, text, [w, h]) {
-  const file = join(work, `ov-${pngs.length}-${kind}-${w}x${h}.png`);
-  pngs.push({ file, kind, text, w, h });
+function overlay(o, [w, h]) {
+  const file = join(work, `ov-${pngs.length}-${o.kind}-${w}x${h}.png`);
+  pngs.push({ ...o, file, w, h });
   return file;
 }
 async function drawOverlays() {
@@ -85,20 +85,33 @@ async function drawOverlays() {
     let body;
     if (o.kind === "cap") {
       // 16:9: low centre. 9:16: the upper-middle band (never the bottom quarter or the right edge, YouTube's buttons).
-      const top = vertical ? o.h * 0.2 : o.h - 190 * s;
+      // `y` (a fraction of the height) moves one off what it would cover (the app's own line, a heading beside it).
+      const top = o.y != null ? o.h * o.y : vertical ? o.h * 0.2 : o.h - 190 * s;
       body = `<div style="position:absolute;left:0;right:0;top:${top}px;display:flex;justify-content:center">
         <div style="max-width:${vertical ? 860 * s : 1500 * s}px;padding:${22 * s}px ${44 * s}px;border-radius:${30 * s}px;background:${INK}eb;color:#fff;
           font:800 ${(vertical ? 84 : 72) * s}px/1.12 G;text-align:center;letter-spacing:-0.01em">${words(o.text)}</div></div>`;
     } else if (o.kind === "chip") {
-      const [x, y] = vertical ? [70 * s, o.h * 0.2 - 150 * s] : [64 * s, 56 * s];
+      // 16:9: under the site's header bar (it covered the TypePlay logo at y 56).
+      const [x, y] = vertical ? [70 * s, o.h * 0.2 - 150 * s] : [64 * s, 150 * s];
       body = `<div style="position:absolute;left:${x}px;top:${y}px;padding:${12 * s}px ${28 * s}px;border-radius:999px;background:${HOT};color:${INK};
         font:800 ${(vertical ? 54 : 46) * s}px/1.1 G">${words(o.text)}</div>`;
+    } else if (o.kind === "tag") {
+      body = `<div style="position:absolute;right:${20 * s}px;top:${18 * s}px;padding:${8 * s}px ${22 * s}px;border-radius:999px;background:${INK}e6;color:${HOT};
+        font:800 ${44 * s}px/1.1 G">${words(o.text)}</div>`;
+    } else if (o.kind === "phone") {
+      // A phone's bezel around the box [x, y, w, h]: ink, with an orange edge; its even-odd ring also covers the picture's
+      // square corners outside the screen's rounded ones.
+      const [x, y, w, h] = o.box;
+      const b = 16;
+      const rr = (X, Y, Wd, Ht, r) => `M${X + r},${Y}h${Wd - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${Ht - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${Wd - 2 * r}a${r},${r} 0 0 1 -${r},-${r}v-${Ht - 2 * r}a${r},${r} 0 0 1 ${r},-${r}z`;
+      body = `<svg width="${o.w}" height="${o.h}" style="position:absolute;inset:0"><path fill-rule="evenodd" fill="${INK}" stroke="${HOT}" stroke-width="4"
+        d="${rr(x - b, y - b, w + 2 * b, h + 2 * b, 58)} ${rr(x, y, w, h, 42)}"/></svg>`;
     } else {
       const [a, b, c] = o.text.split("|");
       body = `<div style="position:absolute;inset:0;background:${INK};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${36 * s}px;color:#fff;font-family:G;text-align:center">
         <div style="font-weight:800;font-size:${(vertical ? 128 : 120) * s}px;line-height:1">${words(a)}</div>
         <div style="font-weight:800;font-size:${(vertical ? 104 : 96) * s}px;line-height:1;color:${HOT}">${b}</div>
-        <div style="font-weight:600;font-size:${(vertical ? 54 : 48) * s}px;line-height:1;opacity:.92;margin-top:${12 * s}px">${c}</div></div>`;
+        <div style="font-weight:600;font-size:${(vertical ? 54 : 72) * s}px;line-height:1;opacity:.92;margin-top:${12 * s}px">${c}</div></div>`;
     }
     await page.setViewportSize({ width: o.w, height: o.h });
     await page.setContent(`<html><head><style>@font-face{font-family:G;src:url("${font}") format("woff2");font-weight:400 900}
@@ -111,39 +124,61 @@ async function drawOverlays() {
 
 // ---- Segments: a source's pieces (from, to, speed), fitted to the cut's frame, with overlays on the segment's own clock.
 let segN = 0;
-function segment(cut, { src, pieces, fit = "fit", cropY = 0, overlays = [], hold = 0 }) {
-  const [W, H] = cut.size;
-  const file = join(work, `${cut.name}-${String(segN++).padStart(2, "0")}.mp4`);
+/** A concat list of a source's pieces: each frame for as long as it was on screen (over `speed`). Returns its length. */
+function concatList(src, pieces, list) {
+  const frames = source(src);
   const lines = [];
   let total = 0;
-  if (src === "end") {
-    total = hold;
-  } else {
-    const frames = source(src);
-    for (const { from, to, speed = 1 } of pieces) {
-      let i = Math.max(0, frames.findLastIndex((f) => f.t <= from));
-      for (; i < frames.length && frames[i].t < to; i++) {
-        const a = Math.max(frames[i].t, from);
-        const b = Math.min(i + 1 < frames.length ? frames[i + 1].t : frames.end, to);
-        if (b <= a) continue;
-        lines.push(`file '${frames[i].file.replace(/\\/g, "/")}'`, `duration ${((b - a) / speed).toFixed(5)}`);
-        total += (b - a) / speed;
-      }
+  for (const { from, to, speed = 1 } of pieces) {
+    let i = Math.max(0, frames.findLastIndex((f) => f.t <= from));
+    for (; i < frames.length && frames[i].t < to; i++) {
+      const a = Math.max(frames[i].t, from);
+      const b = Math.min(i + 1 < frames.length ? frames[i + 1].t : frames.end, to);
+      if (b <= a) continue;
+      lines.push(`file '${frames[i].file.replace(/\\/g, "/")}'`, `duration ${((b - a) / speed).toFixed(5)}`);
+      total += (b - a) / speed;
     }
-    lines.push(lines.at(-2)); // the concat demuxer's last frame
   }
-  const list = `${file}.txt`;
+  lines.push(lines.at(-2)); // the concat demuxer's last frame
   writeFileSync(list, lines.join("\n") + "\n");
-  const inputs = src === "end" ? ["-f", "lavfi", "-t", String(total), "-i", `color=c=${INK}:s=${W}x${H}:r=${FPS}`] : ["-f", "concat", "-safe", "0", "-i", list];
-  // fit: the whole source inside the frame on ink; crop: the source at the frame's width, a window `cropY` down.
-  let v = src === "end" ? "[0:v]null" : fit === "crop" ? `[0:v]scale=${W}:-2:flags=lanczos,crop=${W}:${H}:0:${cropY}` : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${INK}`;
-  v += `,fps=${FPS},format=yuv420p[v0]`;
-  const filters = [v];
+  return total;
+}
+// Every part in TV range (round 1: JPEG frames decode full range, yuvj420p, and a concat of those with the TV-range end
+// card showed its ink as #23193b): convert, then tag the encode.
+const TV = `fps=${FPS},scale=out_range=tv,format=yuv420p`;
+/**
+ * fit: the whole source inside the frame on ink; crop: the source at the frame's width, a window `cropY` down; blur
+ * (round 1): `region` [w, h, x, y] of the source, as tall as the frame (or `fgH`), over a blurred, darker copy of itself.
+ * pip: a second source ({ src, pieces, h, x, y }) laid over at that size and place (the phone beside the computer).
+ * fade: [in, out] seconds from and to ink (the GIF's loop seam).
+ */
+function segment(cut, { src, pieces, fit = "fit", cropY = 0, region, fgH, pip, fade, overlays = [], hold = 0 }) {
+  const [W, H] = cut.size;
+  const file = join(work, `${cut.name}-${String(segN++).padStart(2, "0")}.mp4`);
+  const total = src === "end" ? hold : concatList(src, pieces, `${file}.txt`);
+  const inputs = src === "end" ? ["-f", "lavfi", "-t", String(total), "-i", `color=c=${INK}:s=${W}x${H}:r=${FPS}`] : ["-f", "concat", "-safe", "0", "-i", `${file}.txt`];
+  let v;
+  if (src === "end") v = "[0:v]null";
+  else if (fit === "crop") v = `[0:v]scale=${W}:-2:flags=lanczos,crop=${W}:${H}:0:${cropY}`;
+  else if (fit === "blur") {
+    const [rw, rh, rx, ry] = region;
+    v = `[0:v]crop=${rw}:${rh}:${rx}:${ry},split[ba][bb];[ba]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:3,eq=brightness=-0.16[bg];` +
+      `[bb]scale=-2:${fgH ?? H}:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`;
+  } else v = `[0:v]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${INK}`;
+  if (fade) v += `,fade=t=in:st=0:d=${fade[0]}:c=${INK.replace("#", "0x")},fade=t=out:st=${(total - fade[1]).toFixed(3)}:d=${fade[1]}:c=${INK.replace("#", "0x")}`;
+  const filters = [];
+  let first = 1;
+  if (pip) {
+    concatList(pip.src, pip.pieces, `${file}.pip.txt`);
+    inputs.push("-f", "concat", "-safe", "0", "-i", `${file}.pip.txt`);
+    filters.push(`${v},${TV}[vm]`, `[1:v]scale=-2:${pip.h}:flags=lanczos,${TV}[pp]`, `[vm][pp]overlay=${pip.x}:${pip.y}:shortest=1,format=yuv420p[v0]`);
+    first = 2;
+  } else filters.push(`${v},${TV}[v0]`);
   overlays.forEach((o, k) => {
-    inputs.push("-loop", "1", "-framerate", String(FPS), "-t", total.toFixed(3), "-i", overlay(o.kind, o.text, cut.size));
+    inputs.push("-loop", "1", "-framerate", String(FPS), "-t", total.toFixed(3), "-i", overlay(o, cut.size));
     const end = Math.min(o.at + o.dur, total);
     const f = 0.18;
-    filters.push(`[${k + 1}:v]format=rgba,fade=t=in:st=${o.at}:d=${f}:alpha=1,fade=t=out:st=${(end - f).toFixed(3)}:d=${f}:alpha=1[o${k}]`);
+    filters.push(`[${k + first}:v]format=rgba,fade=t=in:st=${o.at}:d=${f}:alpha=1,fade=t=out:st=${(end - f).toFixed(3)}:d=${f}:alpha=1[o${k}]`);
     filters.push(`[v${k}][o${k}]overlay=0:0:enable='between(t,${o.at},${end.toFixed(3)})'[v${k + 1}]`);
   });
   cut.segments.push({ file, inputs, filters: filters.join(";"), last: `[v${overlays.length}]`, total });
@@ -151,7 +186,7 @@ function segment(cut, { src, pieces, fit = "fit", cropY = 0, overlays = [], hold
 }
 function render(cut) {
   for (const s of cut.segments) {
-    ff([...s.inputs, "-filter_complex", s.filters, "-map", s.last, "-t", s.total.toFixed(3), "-r", String(FPS), "-c:v", "libx264", "-preset", "slow", "-crf", String(cut.crf ?? 18), "-pix_fmt", "yuv420p", "-an", s.file]);
+    ff([...s.inputs, "-filter_complex", s.filters, "-map", s.last, "-t", s.total.toFixed(3), "-r", String(FPS), "-c:v", "libx264", "-preset", "slow", "-crf", String(cut.crf ?? 18), "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "smpte170m", "-an", s.file]);
   }
   const list = join(work, `${cut.name}.txt`);
   writeFileSync(list, cut.segments.map((s) => `file '${s.file.replace(/\\/g, "/")}'`).join("\n") + "\n");
@@ -169,19 +204,21 @@ function render(cut) {
 // ---- The cut list. Source times (s) were read off the frames (NOTES.md "How it was cut").
 const T = JSON.parse(readFileSync(join(raw, "timeline.json"), "utf8"));
 const realMin = T.realMinutes; // the app's own clock at the end of the wait
-const cap = (text, at, dur) => ({ kind: "cap", text, at, dur });
+const cap = (text, at, dur, y) => ({ kind: "cap", text, at, dur, y });
 const chip = (text, at, dur) => ({ kind: "chip", text, at, dur });
 const END = "Type it. Play it.|typeplay.app|Free to start. 13+";
-/** The wait: the first second and the last at real speed (the clock readable), the rest sped up to fill `seconds`. */
-function wait(cut, src, seconds, caption) {
+/** The wait: the first second and the last at real speed (the clock readable), the rest sped up to fill `seconds`. On a
+ * vertical cut its caption sits lower (round 1: at 20% the game's title stuck out beside it). */
+function wait(cut, src, seconds, caption, extra = []) {
   const end = source(src).end - (T.waitTrim ?? 0); // the last seconds already show the finished game
   const start = T.waitStart?.[src] ?? 0; // the phone page's first seconds are its sign-in loading, before the clock
   const speed = (end - start - 2) / (seconds - 2);
+  const vertical = cut.size[1] > cut.size[0];
   return segment(cut, {
     src,
     ...cut.place?.wait,
     pieces: [{ from: start, to: start + 1 }, { from: start + 1, to: end - 1, speed }, { from: end - 1, to: end }],
-    overlays: [chip(`Sped up ×${Math.round(speed)}`, 1, seconds - 2), cap(caption, 0.3, seconds - 0.6)],
+    overlays: [chip(`Sped up ×${Math.round(speed)}`, 1, seconds - 2), cap(caption, 0.3, seconds - 0.6, vertical ? 0.62 : undefined), ...extra],
   });
 }
 const cuts = [];
@@ -190,23 +227,47 @@ const mk = (name, file, size, extra = {}) => {
   cuts.push(c);
   return c;
 };
+// Round 1: on 16:9 the tall game is the phone take's game (HUD and board, 1080x1300 of its 1080x2338) as tall as the
+// frame over a blurred copy of itself; the phone beat is the computer's page with the phone's page in a phone's frame beside it.
+const GAME = { fit: "blur", region: [1080, 1300, 0, 209] };
+const PIP = { h: 940, x: 1330, y: 70 };
+const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
 
-for (const [name, file, size, D, P] of [
-  ["w45", "typeplay-demo-45s-16x9.mp4", [1920, 1080], "d", false],
-  ["v45", "typeplay-demo-45s-9x16.mp4", [1080, 1920], "p", true],
-]) {
-  const c = mk(name, file, size, { place: P ? { wait: { fit: "crop", cropY: T.p.waitCropY } } : {} });
-  const pc = P ? { fit: "crop", cropY: T.p.playCropY } : {};
-  segment(c, { src: `${D}-play`, ...pc, pieces: [T[D].hook], overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
-  segment(c, { src: `${D}-type`, ...(P ? { fit: "crop", cropY: 0 } : {}), pieces: [T[D].typing], overlays: [cap("This is what I typed.", 0.3, 2.8)] });
-  segment(c, { src: `${D}-type`, ...(P ? { fit: "crop", cropY: T.p.priceCropY } : {}), pieces: [T[D].price], overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
-  // The real Build press: the first take's screencast (CSS-size frames, 1280x720), the one build of the clip.
-  if (!P) segment(c, { src: "old-d-type-cast", pieces: [T.d.press] });
-  wait(c, `${D}-wait`, 9, `Real time: ${realMin} min.`);
-  segment(c, { src: `${D}-still`, ...(P ? { fit: "crop", cropY: 0 } : {}), pieces: [{ from: 0, to: 3 }], overlays: [cap(`${T.credits} credits. Version 1.`, 0.2, 2.8)] });
-  segment(c, { src: `${D}-play`, ...pc, pieces: [T[D].play], overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", 3.6, 2.8)] });
-  // The other screen: on the 16:9 cut the phone-size page whole, on the vertical cut the computer's page whole.
-  segment(c, { src: `${P ? "d" : "p"}-play`, pieces: [T[P ? "d" : "p"].other], overlays: [cap(P ? "Same game on a computer." : "Same game, phone size.", 0.3, 2.8)] });
+{
+  const c = mk("w45", "typeplay-demo-45s-16x9.mp4", [1920, 1080]);
+  segment(c, { src: "p-play", ...GAME, pieces: [T.p.hook], overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
+  segment(c, { src: "d-type", pieces: [T.d.typing], overlays: [cap("This is what I typed.", 0.3, 2.8)] });
+  segment(c, { src: "d-type", pieces: [T.d.price], overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
+  // The real Build press: the first take's screencast (CSS-size frames, 1280x720), the one build of the clip; it ends on
+  // "Starting…", before the empty loading page.
+  segment(c, { src: "old-d-type-cast", pieces: [T.d.press] });
+  wait(c, "d-wait", 9, `Real time: ${realMin} min.`);
+  segment(c, { src: "d-still", pieces: [{ from: 0, to: 3 }], overlays: [cap(`${T.credits} credits. Version 1.`, 0.2, 2.8)] });
+  segment(c, { src: "p-play", ...GAME, pieces: [T.p.play], overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", 3.6, 2.8)] });
+  segment(c, {
+    src: "d-play",
+    pieces: [T.d.other],
+    pip: { src: "p-play", pieces: [T.p.other], ...PIP },
+    overlays: [{ kind: "phone", box: [PIP.x, PIP.y, pipW, PIP.h], at: 0, dur: 99 }, cap("Same game, phone size.", 0.3, 2.8), cap("Computer or phone.", 3.1, 2.2)],
+  });
+  segment(c, { src: "end", hold: 4, overlays: [{ kind: "end", text: END, at: 0, dur: 4 }] });
+}
+{
+  const c = mk("v45", "typeplay-demo-45s-9x16.mp4", [1080, 1920], { place: { wait: { fit: "crop", cropY: T.p.waitCropY } } });
+  const pc = { fit: "crop", cropY: T.p.playCropY };
+  segment(c, { src: "p-play", ...pc, pieces: [T.p.hook], overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
+  segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: [T.p.typing], overlays: [cap("This is what I typed.", 0.3, 2.8)] });
+  segment(c, { src: "p-type", fit: "crop", cropY: T.p.priceCropY, pieces: [T.p.price], overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
+  wait(c, "p-wait", 9, `Real time: ${realMin} min.`);
+  // Lower, so the app's own "version 1" line above it shows (round 1).
+  segment(c, { src: "p-still", fit: "crop", cropY: 0, pieces: [{ from: 0, to: 3 }], overlays: [cap(`${T.credits} credits. Version 1.`, 0.2, 2.8, 0.62)] });
+  // Round 1: the computer beat is gone (its game was ~340 px in a black box); its time went to more phone play.
+  segment(c, {
+    src: "p-play",
+    ...pc,
+    pieces: [T.p.playLong],
+    overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", 3.6, 2.8), cap("5 levels to clear.", 7.0, 2.8), cap("Made on the Free plan.", 10.4, 2.8)],
+  });
   segment(c, { src: "end", hold: 4, overlays: [{ kind: "end", text: END, at: 0, dur: 4 }] });
 }
 {
@@ -219,10 +280,13 @@ for (const [name, file, size, D, P] of [
   segment(c, { src: "end", hold: 3, overlays: [{ kind: "end", text: END, at: 0, dur: 3 }] });
 }
 {
+  // The GIF: a loop that fades from ink and back to ink (round 1: a smooth seam), the play part cropped to the game, and a
+  // small typeplay.app tag throughout.
   const c = mk("gif", "typeplay-demo.gif", [800, 450], { gif: { fps: 12 }, crf: 14 });
-  segment(c, { src: "d-type", pieces: [T.d.typeGif], overlays: [cap("I typed *ONE* sentence.", 0.1, 2.8)] });
-  wait(c, "d-wait", 3, `Real time: ${realMin} min.`);
-  segment(c, { src: "d-play", pieces: [T.d.playGif], overlays: [cap("Then I played it.", 0.1, 3.2)] });
+  const tag = (dur) => ({ kind: "tag", text: "typeplay.app", at: 0, dur });
+  segment(c, { src: "d-type", fade: [0.35, 0.01], pieces: [T.d.typeGif], overlays: [cap("I typed *ONE* sentence.", 0.1, 2.8), tag(9)] });
+  wait(c, "d-wait", 3, `Real time: ${realMin} min.`, [tag(9)]);
+  segment(c, { src: "p-play", ...GAME, fade: [0.01, 0.4], pieces: [T.p.playGif], overlays: [cap("Then I played it.", 0.1, 3.2), tag(9)] });
 }
 
 await drawOverlays();

@@ -8,12 +8,12 @@ Android, voice or chat-change beat, because none was recorded.
 
 | File | Use | Duration | Size | fps | Resolution |
 |---|---|---|---|---|---|
-| [typeplay-demo-45s-16x9.mp4](typeplay-demo-45s-16x9.mp4) | YouTube, Product Hunt, X | 45.63 s | 6.35 MB | 30 | 1920x1080 |
-| [typeplay-demo-45s-9x16.mp4](typeplay-demo-45s-9x16.mp4) | Shorts, Reels, TikTok | 43.37 s | 6.79 MB | 30 | 1080x1920 |
-| [typeplay-demo-15s-9x16.mp4](typeplay-demo-15s-9x16.mp4) | Meta ad, Shorts (works muted) | 14.87 s | 3.61 MB | 30 | 1080x1920 |
-| [typeplay-demo.gif](typeplay-demo.gif) | Reddit, README, Product Hunt (loops) | 10.00 s | 2.40 MB | 12 | 800x450 |
+| [typeplay-demo-45s-16x9.mp4](typeplay-demo-45s-16x9.mp4) | YouTube, Product Hunt, X | 43.23 s | 6.90 MB | 30 | 1920x1080 |
+| [typeplay-demo-45s-9x16.mp4](typeplay-demo-45s-9x16.mp4) | Shorts, Reels, TikTok | 42.93 s | 6.74 MB | 30 | 1080x1920 |
+| [typeplay-demo-15s-9x16.mp4](typeplay-demo-15s-9x16.mp4) | Meta ad, Shorts (works muted) | 14.87 s | 3.36 MB | 30 | 1080x1920 |
+| [typeplay-demo.gif](typeplay-demo.gif) | Reddit, README, Product Hunt (loops) | 9.83 s | 6.78 MB | 12 | 800x450 |
 
-All measured with ffprobe 8.0. H.264, no audio track: every cut is silent. Meta and Reddit autoplay muted, and HQ has no
+All measured with ffprobe 8.0 after fix round 1. The MP4s are H.264, TV range (tagged `tv`, BT.601), with no audio track: every cut is silent. Meta and Reddit autoplay muted, and HQ has no
 licensed music library on this PC (the channels' `sound/music` folders are empty). Add music in the editor if you want it.
 
 ## How it was recorded, and why
@@ -103,6 +103,25 @@ end card. End card: "Type it. Play it.", "typeplay.app", "Free to start. 13+" on
 Rosebud's "Describe a Game. Play It." video, followed by four one-line steps, and Tesana's playing-game videos lead with the
 result. So this clip opens on the game popping and only then shows the sentence. Unlike them, it shows the real wait with the
 clock and the real credit price, which is the honest gap the rivals hide (demo-video.md "What the rivals show").
+
+## Fix round 1 (2026-12-17, the final review; the same raw footage, demo-edit.mjs only)
+
+- **End-card ink.** The ink measured #23193b. JPEG frames decode as full range (yuvj420p), and joining those to the TV-range
+  end card made players misread the ink. Every part is now converted with `scale=out_range=tv` and encoded with
+  `-color_range tv`. Re-measured on the last frame of each MP4: ink **#160b31** (#170d33 within YUV rounding), orange **#ff5a36**.
+- **16:9, empty loading frame cut.** The Build press now ends on "Starting…" (first take 14.6 to 15.65 s).
+- **9:16, the "Same game on a computer." beat is gone.** Its game was ~340 px in a black box. Its time went to phone play
+  (14 to 27.5 s), with two more captions: "5 levels to clear." and "Made on the Free plan."
+- **16:9, the game is bigger.** The hook and play show the phone take's game (HUD and board) at the frame's full height over a
+  blurred copy of itself. The phone beat is now the computer's play page with the phone's page beside it, inside a drawn phone
+  bezel. Its captions: "Same game, phone size." then "Computer or phone."
+- **16:9 chip** moved under the site's header (it covered the logo).
+- **9:16 captions moved lower.** On the wait and on "4.4 credits. Version 1." they sit at 62% of the height, so the game's
+  title no longer sticks out beside them and the app's own lines show.
+- **GIF.** It fades from ink at the start and back to ink at the end, for a smooth loop seam. A small "typeplay.app" tag shows
+  top right, and the play part is cropped to the game over its blur. That made it 6.78 MB (was 2.40 MB), still under 8 MB.
+- **16:9 end card:** "Free to start. 13+" is 1.5× larger.
+- **Not done:** item 9. The 9:16 play captions can still cover the top of the "Level clear!" card for about 2 s.
 
 ## Rebuild
 
