@@ -2,8 +2,8 @@
 
 The ready-to-run kit for rows 4, 5 and 6 of [marketing-plan.md](marketing-plan.md) "The order, dates, owners and money".
 HQ job `typeplay-marketing-4to6-prep-20261218`. **Nothing was posted, submitted or mailed**, and no site was logged into.
-Each step runs on its date. The only thing left for Luka is his logins: Reddit and Indie Hackers (tabs open in the automation
-Edge since 12-18), Peerlist, Fazier and TinyLaunch (one each, on 12-21), and his OK on the creator list (section 3).
+Each step runs on its date. The only thing left for Luka is his logins: Indie Hackers (its sign-in tab is open in the automation Edge since
+12-18; Reddit is already signed in there, checked 12-18), Peerlist, Fazier and TinyLaunch (one each, on 12-21), and his OK on the creator list (section 3).
 
 **How the rules were read.** Reddit answers 403 to scripts from this PC (curl and WebFetch alike), and the Claude in Chrome
 extension refuses reddit.com. So every Reddit rule below is the subreddit's own rules page or sidebar, as saved by the
