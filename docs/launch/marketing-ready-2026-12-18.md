@@ -48,8 +48,12 @@ Checked out, and not used: **r/playmygame** bans it (rule 4: "We do not allow fu
 - Rule 3: no direct or indirect promotion of commercial services or products. Rule 4: commercial games allowed if the post
   explains how AI was used, with the "Commercial Self Promotion" flair. Rule 6: no excessive self-promotion; "services or
   job-seeking posts are not permitted". Rule 8: correct flair.
-- So no TypePlay post here. A comment that answers someone's question and names TypePlay as ours is "discussion", which
-  rule 3 allows; never more than that.
+- So no TypePlay launch post here. What rule 3 leaves open: "Discussion about them is fine", so a comment that answers
+  someone's question and names TypePlay as ours is allowed.
+- **Other ways, in order:** (1) on 12-19 HQ sends the mods one modmail from the signed-in account: "I make TypePlay
+  (commercial). May I post a dev log of how its agent tests Godot builds from screenshots, with no link unless asked?"
+  Their yes overrides rule 3 for that post. (2) Comments that answer questions (allowed now). (3) Once a jam or a user's
+  game exists, that game's maker posts its dev log under rule 4.
 
 **r/WebGames** ([rules snapshot 2026-08-01](http://web.archive.org/web/20260801185231/https://old.reddit.com/r/WebGames/about/rules))
 - P1: playable in a web browser, no download, no webtoys. P2: no repost within three months. P3: "The title of a post must
