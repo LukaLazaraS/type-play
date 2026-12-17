@@ -155,8 +155,8 @@ after 4 weeks, stop.
   `User.signupSource` ([apps/server/README.md](../../apps/server/README.md) "Sign-up source"). The tags are in the appendix.
 - **Per source:** sign-ups, **first message sent**, first game built, came back on a second day, payments. Launch week's
   stop point was the first message (0 of 2 sent one, findings doc), so a source is judged by first games, not by sign-ups.
-- **Readable without Luka:** today the source shows only on `/admin` → Marketing (Luka's sign-in). The `admin:live
-  overview` read command (findings doc, step 4) comes first, as a small code job on 12-18.
+- **Readable without Luka** (since 12-17): `npm run admin:live -w @typeplay/server -- overview [--since YYYY-MM-DD]`
+  prints the `/admin` Overview and these five numbers per source, read only (findings doc, step 4).
 - **Read twice a week** (Mon and Thu) by HQ, into a "Marketing log" section at the end of this file.
 
 ### The order, dates, owners and money
@@ -164,7 +164,7 @@ after 4 weeks, stop.
 | # | When | Step | Who | Cost | Expected sign-ups (est.) |
 |---|---|---|---|---|---|
 | 1 | Fri 12-18 → Sat 12-19 | **The demo clip, without a recording session.** HQ records the live app in a test browser: a fresh Free account types the Puzzle starter's sentence, builds on Fast, then plays. The wait is sped up and labeled, with captions in the [demo-video.md](demo-video.md) rules. Cuts: 45 s, 15 s, a GIF. Luka's voiced 5-minute video (parked #16, ~4 h) stays optional | HQ; Luka reviews (10 min) | $0 (one Fast build ≈ 1.7 credits charged, findings doc) | - |
-| 2 | Fri 12-18 | `admin:live overview` read command (sign-ups and first messages by source) | HQ (small code job) | $0 | - |
+| 2 | Fri 12-18 | `admin:live overview` read command (sign-ups and first messages by source). **Done 12-17**: `npm run admin:live -w @typeplay/server -- overview [--since]` ([apps/server/README.md](../../apps/server/README.md) "The Overview without the panel"); the baseline is the Marketing log's first entry | HQ (small code job) | $0 | - |
 | 3 | Fri 12-18 | **Message the 5 beta 1 testers** in Luka's own words (A9): it's open now; make one game with the 75-300 credits you have; send the link to a friend | **Luka, 5 min** | $0 | 0-5 |
 | 4 | Sat 12-19 → Wed 12-23, one a day | **Community posts**: r/SideProject (A1), r/aigamedev (A2), r/WebGames with one gallery game (A3), r/vibecoding (A1 adapted), Indie Hackers (A11). Read each sub's rules before posting (unverified from here) | Luka logs in once to Reddit and Indie Hackers in the automation Edge (5 min); HQ posts and drafts replies; Luka answers questions (15 min a day) | $0 | 5-40 |
 | 5 | Mon 12-21 → Wed 12-23 | **Free launch sites**: Peerlist Launchpad (Mondays), Fazier, TinyLaunch's free queue. BetaList, Microlaunch and Uneed now charge or have closed free queues ([LetsLaunch](https://letslaunch.today/blog/free-launch-platform-queues-2026), [Launch Almanac](https://launchalmanac.com/launch-directories-2026)): skip them | HQ submits the A7 texts; Luka logs in once per site (2 min each) | $0 | 5-20 |
@@ -495,3 +495,18 @@ play with no account. The Godot project can be downloaded.
 ## Marketing log
 
 (HQ adds the Monday and Thursday reads here: per source, sign-ups / first messages / first games / payments.)
+
+### 2026-12-17 (Thu), baseline before the first post
+
+`npm run admin:live -w @typeplay/server -- overview`, read 16:07 UTC (read only). Every account except the showcase's;
+Luka's own accounts and the 10-17 test account are in "(none)", so the baseline for new sources is 0.
+
+| Source | Sign-ups | 1st message | 1st game | Came back | Payments |
+|---|---|---|---|---|---|
+| (none) | 10 | 10 | 10 | 5 | 0 ($0.00) |
+| chatgpt.com | 2 | 0 | 0 | 0 | 0 ($0.00) |
+| **Total** | **12** | **10** | **10** | **5** | **0** |
+
+Since 2026-12-09 (`--since 2026-12-09`): only the 2 chatgpt.com sign-ups, 0 in every other column. Last 30 days: 5,601
+visitors (Cloudflare's daily uniques added up; bots included, so more than the 4,577 page views), 3 sign-ups, 27 builds
+started (14 built, 12 failed), $0.48 of AI, $0 income; funnel visitors → sign-ups → first build → paid: 5,601 → 3 → 1 → 0.

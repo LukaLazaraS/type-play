@@ -1,7 +1,7 @@
 // The admin panel's numbers and lists (apps/server/README.md "Admin panel"): read-only, straight from the database.
 // Windows: today = since 00:00 UTC, week = the last 7 days, month = the last 30 days. Money in USD cents; AI spend is
 // the larger of what the agent reported and what the key proxy metered (the same figure the charge uses).
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type {
   AdminGame,
   AdminGameRow,
@@ -15,7 +15,7 @@ import type {
 } from "@typeplay/shared";
 import { notFound } from "../common/api-error.js";
 import { config } from "../env.js";
-import { Prisma } from "../generated/prisma/client.js";
+import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { IN_GALLERY } from "../gallery/gallery.service.js";
 import { SHOWCASE_OWNER } from "../gallery/showcase-list.js";
 import { iconPath } from "../games/icon.js";
@@ -24,6 +24,7 @@ import { PrismaService } from "../prisma.js";
 import { visits } from "./cloudflare.js";
 
 const DAY = 86_400_000;
+export type SourceRow = { source: string; signUps: number; firstMessage: number; firstGame: number; cameBack: number; payments: number; paidCents: number };
 const LIST = 300;
 type Since = { day: string; week: string; month: string };
 type Tri = { day: number; week: number; month: number };
@@ -104,9 +105,11 @@ const STOP = new Set(
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  // A plain PrismaClient, so the admin CLI (`admin overview`, src/admin/admin-overview.ts) runs the same queries outside Nest.
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaClient) {}
 
-  async overview(now = new Date()): Promise<AdminOverview> {
+  /** `serverFiles: false` from a PC on the live database: the health part's server files are only on the server. */
+  async overview(now = new Date(), { serverFiles = true } = {}): Promise<AdminOverview> {
     const s = windows(now);
     const q = <T>(sql: Prisma.Sql) => this.prisma.$queryRaw<T[]>(sql);
     const [visit, signUps, active, started, built, failed, plays, gallery, income, aiSpend, sold, free, used, incomeBy, funnel, totals, health] = await Promise.all([
@@ -147,7 +150,7 @@ export class AdminService {
           (SELECT count(*) FROM "Project" WHERE shared)::int AS shared,
           (SELECT count(*) FROM "Project" p WHERE ${IN_GALLERY})::int AS listed,
           (SELECT count(DISTINCT "userId") FROM "Payment")::int AS payers`),
-      collectHealth(this.prisma, 24, now)
+      collectHealth(this.prisma, 24, now, { serverFiles })
         .then((h) => formatHealth(h, now).split("\n"))
         .catch((e: Error) => [`the health report couldn't be made: ${e.message}`]),
     ]);
@@ -312,6 +315,30 @@ export class AdminService {
       android: android.map((b) => ({ id: b.id, projectId: b.projectId, game: b.app.project.name, failCode: b.failCode, failMessage: b.failMessage?.slice(0, 300) ?? null, queuedAt: b.queuedAt.toISOString() })),
       feedback: feedback.map((f) => ({ id: f.id, userId: f.userId, email: f.user.email, projectId: f.projectId, page: f.page, text: f.text.slice(0, 600), createdAt: f.createdAt.toISOString(), done: !!f.doneAt })),
     };
+  }
+
+  /**
+   * Sign-ups by `User.signupSource` (null: "(none)"), of those who signed up on or after `since` (null: all time), the
+   * showcase account left out as everywhere here: sent a first message, built a first game (an answer that made a
+   * version), came back on a later UTC day than the sign-up's (a message they sent, a payment or a feedback note on that
+   * day), payments (count, and net cents: paid minus refunded, a chargeback counts 0). Counts only, no addresses.
+   */
+  async bySource(since: Date | null): Promise<SourceRow[]> {
+    const from = since ?? new Date(0);
+    const later = (t: Prisma.Sql) => Prisma.sql`(${t})::date > u."createdAt"::date`;
+    const rows = await this.prisma.$queryRaw<SourceRow[]>`
+      SELECT coalesce(u."signupSource", '(none)') AS source, count(*)::int AS "signUps",
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "Message" m WHERE m."authorId" = u.id AND m.role = 'user'))::int AS "firstMessage",
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "Message" m WHERE m."authorId" = u.id AND m.role = 'agent' AND ${BUILT}))::int AS "firstGame",
+        count(*) FILTER (WHERE
+          EXISTS (SELECT 1 FROM "Message" m WHERE m."authorId" = u.id AND m.role = 'user' AND ${later(Prisma.sql`m."createdAt"`)})
+          OR EXISTS (SELECT 1 FROM "Payment" y WHERE y."userId" = u.id AND ${later(Prisma.sql`y."paidAt"`)})
+          OR EXISTS (SELECT 1 FROM "Feedback" f WHERE f."userId" = u.id AND ${later(Prisma.sql`f."createdAt"`)}))::int AS "cameBack",
+        coalesce(sum((SELECT count(*) FROM "Payment" y WHERE y."userId" = u.id)), 0)::int AS payments,
+        coalesce(sum((SELECT coalesce(sum(CASE WHEN y.status = 'charged_back' THEN 0 ELSE y."paidCents" - y."refundedCents" END), 0) FROM "Payment" y WHERE y."userId" = u.id)), 0)::int AS "paidCents"
+      FROM "User" u WHERE ${NOT_SHOWCASE} AND u."createdAt" >= ${from.toISOString()}::timestamp
+      GROUP BY 1 ORDER BY "signUps" DESC, source`;
+    return rows;
   }
 
   async marketing(now = new Date()): Promise<AdminMarketing> {

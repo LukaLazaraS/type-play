@@ -33,6 +33,7 @@
 //   npm run admin -w @typeplay/server -- feedback done <id>                 (dealt with: it leaves list --open)
 //   npm run admin -w @typeplay/server -- health [--days N]                   (read only: the daily health report HQ gets at 09:00 Tbilisi, for the last N days; src/notify/health-report.ts)
 //   npm run admin -w @typeplay/server -- stats [--since YYYY-MM-DD]         (read only: the funnel, builds by how they ended, AI cost per account; src/beta/admin-stats.ts)
+//   npm run admin -w @typeplay/server -- overview [--since YYYY-MM-DD]      (read only, no audit row: the panel's Overview and sign-ups by source; src/admin/admin-overview.ts)
 // The public gallery's moderation (src/gallery/admin-gallery.ts):
 //   npm run admin -w @typeplay/server -- gallery reports [--all]             (the open reports by game; --all: handled ones too)
 //   npm run admin -w @typeplay/server -- gallery hide <gameId> [reason]      (out of the gallery; the share link keeps working)
@@ -65,6 +66,7 @@ import { createPrisma } from "./prisma.js";
 import { RUN_USAGE, runAdmin } from "./runs/admin-run.js";
 import { BUILDS_USAGE, buildsAdmin } from "./runs/spend-guard.js";
 import { STATS_USAGE, statsAdmin } from "./beta/admin-stats.js";
+import { OVERVIEW_USAGE, overviewAdmin } from "./admin/admin-overview.js";
 import { collectHealth, formatHealth } from "./notify/health-report.js";
 import { WAITLIST_USAGE, waitlistAdmin } from "./beta/admin-waitlist.js";
 
@@ -266,6 +268,8 @@ async function main() {
     await feedbackAdmin(prisma, ledger, args, actor);
   } else if (cmd === "stats") {
     await statsAdmin(prisma, ledger, args, actor);
+  } else if (cmd === "overview") {
+    await overviewAdmin(prisma, args);
   } else if (cmd === "health") {
     // The daily health report (notify/health-report.ts), now, for the last N days (default 1); read only, nothing sent.
     const i = args.indexOf("--days");
@@ -288,7 +292,8 @@ async function main() {
         `       ${WAITLIST_USAGE}\n` +
         `       ${FEEDBACK_USAGE}
 ` +
-        `       ${STATS_USAGE}`,
+        `       ${STATS_USAGE}\n` +
+        `       ${OVERVIEW_USAGE}`,
     );
     process.exitCode = 2;
   }

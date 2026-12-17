@@ -1864,6 +1864,16 @@ in its storage (`apps/web/src/lib/source.ts`; no cookie, nothing sent before sig
 (`POST /me/source`), and the API keeps it on `User.signupSource` only if none is set and the account is under a day old.
 Links for posts and ads: `https://typeplay.app/?ref=tiktok` or `?utm_source=youtube`.
 
+**The Overview without the panel** (for HQ, no `/admin` sign-in): `npm run admin:live -w @typeplay/server -- overview
+[--since YYYY-MM-DD]` (`npm run admin` for this PC's database; `src/admin/admin-overview.ts`). Read only, no
+`BillingAudit` row: it prints `GET /admin/overview` as text (the same `AdminService.overview()`; visitors say "not
+connected" without `CLOUDFLARE_ANALYTICS_TOKEN` in the root `.env`; the health part is left out, `admin health` prints it)
+and then sign-ups by source (`AdminService.bySource`; counts only, never an email) of the accounts that signed up on or
+after `--since` (default all time): sign-ups, sent a first message, built a first game (an answer that made a version),
+**came back** (a message they sent, a payment or a feedback note on a later UTC day than the sign-up's day; plays don't
+count, a play of their game may be someone else's), payments (rows, and paid minus refunds, a chargeback $0). The
+showcase account is left out as on the panel; the ADMIN_EMAILS accounts are counted; null sources show as "(none)".
+
 **Visits (Cloudflare).** `src/admin/cloudflare.ts` reads the zone's GraphQL Analytics API (`httpRequests1dGroups`: daily
 unique visitors added up over the days, page views, countries), kept 10 minutes. It needs its own read-only token, never
 the deploy token (which stays off the server): Cloudflare → My Profile → API Tokens → Create Token → Custom token
