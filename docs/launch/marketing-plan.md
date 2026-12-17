@@ -11,15 +11,17 @@ source was found. Web sources were read on 2026-12-17 and most are secondary blo
   is a distribution problem before it is a product problem ([launch-week-findings](../beta/launch-week-findings-2026-12-16.md)).
 - **How the others got their first users:** none of them did it with SEO or directories. Each had one of three things:
   **an audience that already existed** (Lovable, Bolt), **a famous person's post with a demo video** (Rork), or
-  **communities with game jams** (Rosebud). SEO pages and paid ads came later (table in Q1).
+  **communities with game jams** (Rosebud). SEO pages and paid ads came later (table in Q1). **Today** (ad libraries,
+  checked 12-17): only Lovable (~600 Meta ads running) and Astrocade (86 new Meta videos in 5 days, for its player app)
+  run paid at scale. The small game makers stopped their Meta ads and kept Google Search text ads (Q5).
 - **Fastest $0 step, starting 12-18:** HQ makes a 45-second screen recording of the real app building a game (no recording
   session for Luka). Then one post a day in the communities that allow AI tools, the free launch sites, and a message from
   Luka to the 5 beta 1 testers. Every link carries a `?ref=` tag. **Target: 20+ sign-ups in the week of 12-21** (est.,
   table in Q4).
 - **Then:** free Ultra credits for 30 small creators (seeding, no cash), a TypePlay Shorts channel run by HQ, a game jam of
   our own on itch.io, Show HN on **Tue 2027-01-05** and Product Hunt on **Tue 2027-01-12**.
-- **Paid, as one $249 test from 01-12** (Google Search $100, Meta $100, There's An AI For That $49). Expect $4-15 a
-  sign-up (est.). If 3% of Free users pay (pricing.md's planning share), a paying user costs $140-500 against about $14 a
+- **Paid, as one $249 test from 01-12** (Google Search $150, Meta $50, There's An AI For That $49; the split changed
+  12-17 after checking the rivals' ads, Q5). Expect $4-15 a sign-up (est.). If 3% of Free users pay (pricing.md's planning share), a paying user costs $140-500 against about $14 a
   month each. So paid stays a test until we have measured conversion.
 - **Luka's channels:** large but a poor fit. The big channels' views are 76-100% Shorts, whose links can't be clicked.
   0.5-5% of views come from computers and 5-28% from English-speaking countries. Use them only for the free profile link
@@ -37,8 +39,8 @@ source was found. Web sources were read on 2026-12-17 and most are secondary blo
 | **Bolt** | **One tweet** from StackBlitz on 2024-10-03, to the audience StackBlitz had built over 7 years. Then it spread on X, Reddit, YouTube and TikTok | A demo anyone could try at once. $4M ARR in 4 weeks and $40M in 5 months; ~10 people | [Growth Unhinged interview](https://www.growthunhinged.com/p/boltnew-growth-journey), [Evil Martians](https://evilmartians.com/chronicles/bolt-new-from-stackblitz-how-they-surfed-the-ai-wave-with-no-wipeouts) |
 | **Rork** | Launched 2025-02-12 with a quiet tweet. On 02-24 an early angel investor (Matt Shumer) posted a **video saying it beat a bigger rival: 1M+ views**. About $100K of revenue in the 5 days after | One well-known person's post with a demo video. Before it, the founders were "$15K in debt" | [Daniel Dhawan's thread](https://x.com/daniel_dhawan/status/2038696008645845409), [hyper.ai summary of TechCrunch](https://hyper.ai/en/headlines/251594ed925ec7f782ddf1e6acd54936); our [D file](../research/competitors/D-rork-vibecode-a0-anything.md) §1.7 |
 | **Rosebud** | Before launch (2023) it **sponsored itch.io game jams** that pointed to its waitlist and Discord. Later: Hour of Code for schools and **~365 SEO blog posts** | The jam sponsorships and a Discord showcase channel; users say they "found Rosebud searching for game jams on itch.io" | [itch.io Future Inspire Jam #2](https://itch.io/jam/future-inspire-jam-2), [Rosebud ShawnBuilds story](https://lab.rosebud.ai/blog/shawnbuilds-success-story); our [A file](../research/competitors/A-rosebud-astrocade-upit.md) §1.7 |
-| **Astrocade** | Its own play feed and app, **creator payouts** ($10M fund, jams, ambassadors), Instagram, TikTok and Discord. YouTube ads are our estimate. Growth from 5M to 15M monthly users "primarily through word of mouth" | $125M raised, ~30 people | [TechCrunch 2026-12-09](https://techcrunch.com/2026/12/09/sequoia-backed-astrocade-bets-ai-generated-games-can-hook-you-but-roblox-and-google-are-building-rivals/), our [A file](../research/competitors/A-rosebud-astrocade-upit.md) §2.7 |
-| **Tesana** (our closest rival) | **Re-posting users' viral games on X** (11.8K followers), creators' reels shown on its home page, Show HN, GDC, a referral program. A Meta pixel suggests paid social (est.) | Loud amplification of what users made | our [B file](../research/competitors/B-tesana-seele-jabali-exists.md) §7, [competitors.md](../research/competitors.md) §9 |
+| **Astrocade** | Its own play feed and app, **creator payouts** ($10M fund, jams, ambassadors), Instagram, TikTok and Discord. Paid ads checked 12-17: ~300 Google ads in 30 days (~200 video, YouTube) and Meta videos for its Android app (Q5). Growth from 5M to 15M monthly users "primarily through word of mouth" | $125M raised, ~30 people | [TechCrunch 2026-12-09](https://techcrunch.com/2026/12/09/sequoia-backed-astrocade-bets-ai-generated-games-can-hook-you-but-roblox-and-google-are-building-rivals/), our [A file](../research/competitors/A-rosebud-astrocade-upit.md) §2.7 |
+| **Tesana** (our closest rival) | **Re-posting users' viral games on X** (11.8K followers), creators' reels shown on its home page, Show HN, GDC, a referral program. Paid is small: 15 Google ads ever, none in the last 30 days; no Meta ads found (checked 12-17, Q5) | Loud amplification of what users made | our [B file](../research/competitors/B-tesana-seele-jabali-exists.md) §7, [competitors.md](../research/competitors.md) §9 |
 | **Summer Engine** (counter-example) | SEO comparison pages only: **12 YouTube subscribers, 0 Product Hunt upvotes**. Its traffic is "mostly blog readers" | Proof that SEO alone gives readers, not users | [competitors.md](../research/competitors.md) §9 |
 
 **What the pattern means for us** (we have no audience and no money, so we copy what works at our size):
@@ -173,7 +175,7 @@ after 4 weeks, stop.
 | 10 | Tue 12-29 | **Luka's channels**: the profile links (Q3) and the one long video on Satisfying 2D Sims | HQ | $0 | 0-10 |
 | 11 | **Tue 2027-01-05**, 17:00 Tbilisi (08:00 New York) | **Show HN** (A4). Lead with what an HN reader can check: test-run Godot builds, the downloadable project, the price shown before every build. Only **2.3%** of submissions reach the front page ([awesome-directories](https://awesome-directories.com/blog/hacker-news-front-page-guide/)). Off it: 40-150 visitors; on it: 3,500-11,000 ([marcotm.com](https://marcotm.com/articles/stats-of-being-on-the-hacker-news-front-page/), [jakeinsight](https://jakeinsight.com/side-income/2026-04-11-developer-income-from-hackernews-show-hn-projects/)) | **Luka posts from his HN account and answers in his own words for ~3 h**; HQ drafts facts for replies | $0 | 2-15 (front page: 140-1,500) |
 | 12 | **Tue 2027-01-12**, 12:01 Tbilisi (00:01 Pacific) | **Product Hunt** (A5), after the holidays and with the demo clip and gallery shots ready. Not featured: 100-500 visitors and 1-15 sign-ups; featured: 1,000-5,000 and 10-150; one 2026 #8 got 10 sign-ups ([shno](https://www.shno.co/marketing-statistics/product-hunt-launch-statistics), [Kanbanq retrospective](https://www.kanbanq.app/blog/product-hunt-4-vs-8-retrospective)). Ask only real users and testers for support; no vote trading | **Luka: PH account and maker comment (30 min), replies on the day (2-3 h)**; HQ prepares everything | $0 | 1-150 |
-| 13 | Tue 01-12 → Tue 01-26 | **The paid test, $249**: There's An AI For That $49 (on PH day); **Google Search $100** (A13: "ai game maker", "ai game generator", "make a game with ai"; US, UK, CA, AU); **Meta $100** on the 15-s clip (A13: interests games and game development, 18+, the same four countries). **Stop a channel at $15 a sign-up or after 30 sign-ups with no first message** | **Luka: the three payments and ad-account setup (~30 min)**; HQ writes the ads and reads the results | $249 | 15-90 |
+| 13 | Tue 01-12 → Tue 01-26 | **The paid test, $249**: There's An AI For That $49 (on PH day); **Google Search $150** (Q5: the channel the game makers kept; A13: "ai game maker", "ai game generator", "make a game with ai"; US, UK, CA, AU); **Meta $50** on the 15-s clip (A13: interests games and game development, 18+, the same four countries). **Stop a channel at $15 a sign-up or after 30 sign-ups with no first message** | **Luka: the three payments and ad-account setup (~30 min)**; HQ writes the ads and reads the results | $249 | 15-90 |
 | 14 | Tue 01-26 | **Decide by data**: double the best source per first game, drop the rest, and write the February plan here | HQ; Luka reads | - | - |
 
 **Totals (est.):** about **70-610 sign-ups by 01-26**, the sum of the column without a Show HN front page. The middle case passes **300 by the end of
@@ -207,6 +209,98 @@ deserves its own job. If step 4's sign-ups reach 30 with few first games, it mov
 | Product Hunt: account, maker comment, replies on the day | 01-11 → 01-12 | ~180 |
 | Pay for There's An AI For That, Google Ads and Meta; set up the ad accounts | 01-12 | ~30 |
 | Optional: the voiced 5-minute video (parked #16) | any time | ~240 |
+
+---
+
+## Q5. What the competitors run today (checked 2026-12-17)
+
+HQ job `typeplay-marketing-ads-check-20261217`. Read on 2026-12-17 in the automation Edge, signed in as Luka's usual
+account, read only: nothing was posted, bought or signed up for. **Sources:** the Meta Ad Library
+([facebook.com/ads/library](https://www.facebook.com/ads/library/), all countries, all ads, each brand's own Page by its
+page id) and the Google Ads Transparency Center
+([adstransparency.google.com](https://adstransparency.google.com/?region=anywhere), by domain, region "anywhere"). The
+counts are the libraries' own rounded numbers ("~600"). Each Page was read once, until the scroll stopped loading. After
+about 40 searches, Meta answered every search with "No ads match", including pages that had shown 86 ads minutes before.
+So the reads made after that point (Tesana's game page, a second card shot of each ad) are **unverified**. Screenshots:
+[docs/research/marketing-2026-12/](../research/marketing-2026-12/) (each shows 3-4 of the brand's ads).
+
+### Ads, brand by brand
+
+"Meta" covers Facebook, Instagram, Messenger, Threads and Audience Network. "Google 30 d" means ads shown in the last 30
+days, on Search and YouTube together (one ad can count on both). Month counts and format shares are of the ads a Page
+loaded: all of them for the small Pages, 280-380 for the big ones.
+
+| Brand | Meta: active now / all time | Meta since → last start | Meta format | Google: all / 30 d (30 d by type) | What the ads say | Shots |
+|---|---|---|---|---|---|---|
+| **Lovable** (benchmark) | **~600 / ~1,700** (page "Lovable.dev") | 2025-12 → 12-16; 109 new in Nov, 42 in Dec | video 55% of active | **~8k / ~3k** (text ~2k, video ~2k, image 63) | "Turn your idea into a working app in minutes. No coding required." "You just describe what you want. AI turns it into a working product." Button: Sign up. Also creators' posts run as ads ("Mewtru with Lovable.dev") | [Meta](../research/marketing-2026-12/lovable-meta-active.png), [Google](../research/marketing-2026-12/lovable-google-30d.png) |
+| **Astrocade** | **~86 / ~226** (two Pages) | "Astrocade" 2026-02 → 10-08 (none now); "Astrocade Official" **all 86 started 12-13 → 12-17** | video 100% now | **~700 / ~300** (text 71, image ~200, video ~200) | **It sells playing, not making.** Now: game clips pointing to its **Google Play** app, "Free Game. No Ads.", button "Play game". Earlier: "Play more, scroll less. Same five minutes, way better feeling.", "TikTok of Games". On Google: "TikTok of Games: Discover a New Game Every Day", and one maker ad: "Build 2D/3D games for free… ChatGPT for Games! Vibe coded games." | [Meta now](../research/marketing-2026-12/astrocade-meta-active.png), [Meta earlier](../research/marketing-2026-12/astrocade-meta-earlier.png), [Google](../research/marketing-2026-12/astrocade-google-30d.png) |
+| **SEELE** | **0 / ~378** (three Pages; Meta disabled one, "Seele AI", for "not following our Advertising Standards") | 2025-12 → 2026-08-06; none since | image or text ~90% | **~3k / ~200** (text ~200, image 48, video 27) | "Become the creator of your own game… Describe It & Play Instantly", "Text to Playable Games", "Register for 200 bonus coins & founder discounts". On Google now: "Your Prompt Is Now A Game. Describe the game you want." | [Meta](../research/marketing-2026-12/seele-meta-creator.png), [Meta 2](../research/marketing-2026-12/seele-meta-technology.png), [Google](../research/marketing-2026-12/seele-google-30d.png) |
+| **MakePlay** | **0 / ~330** | 2026-07-29 → 12-15 (125 started in Aug, 58 in Oct, 45 in Nov) | video 42% | **~300 / ~200** (text 29, image 35, video 39; Search 43, YouTube 56; one advertiser is Japanese) | "The easiest way to make a game! ✅ Free ✅ no coding required. Just describe your game idea and watch AI build it instantly." "Create a Pixel Game in Minutes" | [Meta](../research/marketing-2026-12/makeplay-meta.png), [Google](../research/marketing-2026-12/makeplay-google-30d.png) |
+| **Rork** | **0 / ~1,190** (two Pages) | 2025-12-11 → 2026-10-29; peaks Mar (151) and Sep (139) | video 44-93% | **93 / 8** (all 8 text, Search) | "Stop waiting for developers… turn plain English into a fully working native app in seconds" (one text ran as 769 ads); "Your business is unique. Your app should be too." Later, creator-style posts | [Meta 1](../research/marketing-2026-12/rork-meta-page1.png), [Meta 2](../research/marketing-2026-12/rork-meta-page2.png), [Google](../research/marketing-2026-12/rork-google-30d.png) |
+| **Bolt** | **~8 / ~440** | 2025-11 → 12-16; bursts Feb (67) and Oct (83) | video 45% of all, 0% of active | **~500 / 78** (text 69, image 9) | "If you can describe it, you can build it"; "Try Bolt Pro with $100 in credit" | [Meta](../research/marketing-2026-12/bolt-meta-active.png), [Google](../research/marketing-2026-12/bolt-google-30d.png) |
+| **GDevelop** | 4 / 9 | 2025-10 → 2026-04 | image | 0 / 0 | "From Scratch to a Successful Game", "The Bundle to Start Game Making", Get offer | [Meta](../research/marketing-2026-12/gdevelop-meta-active.png) |
+| **Rosebud** | none found (keyword "rosebud" gives ~2,400 other brands; the page "Rosebud.app" has 0 ads) | - | - | **5 / 1** (text) | - | [Google](../research/marketing-2026-12/rosebud-google-all.png) |
+| **Tesana** (closest rival) | none found: the Page named "Tesana" sells herbs (tesana.de). The game's own Page was not found in the first 221 of ~620 keyword hits; the next search fell under the rate limit: **unverified** | - | - | **15 / 0** (advertiser Dreamsands Inc; text 6, image 8, video 1) | - | [Google](../research/marketing-2026-12/tesana-google-all.png) |
+| **Summer Engine** | none found | - | - | 0 / 0 | - | - |
+
+**What the ads show:**
+
+1. **Paid ads that keep running are a sign they pay back, and only the big-money players keep it up.** Lovable runs ~600
+   Meta ads and ~3k Google ads in 30 days. Astrocade ($125M raised, Q1) started **86 Meta video ads in 5 days**, all for
+   its Android player app. Neither would scale ads that lose money for long.
+2. **The small game makers tried Meta and stopped.** SEELE ran ~378 Meta ads from Dec 2025 to Aug 2026, then none. Rork
+   ran ~1,190 in ten months and has none active. MakePlay has none active after ~330. GDevelop runs 4. None of them
+   publishes why. The pattern fits Meta ads not paying back at their size (our reading, **unverified**).
+3. **What they keep is Google Search.** In the last 30 days SEELE showed ~200 text ads, MakePlay 43 on Search, Bolt 78 and
+   Rork 8, all text ads on queries like ours. A person searching "ai game maker" already wants the product.
+4. **One message, everywhere:** *describe it, play it, no coding, free.* SEELE: "Describe It & Play Instantly"; MakePlay:
+   "Free, no coding required. Just describe your game idea"; Lovable: "Turn your idea into a working app in minutes". Ours
+   (A13, "Type it. Play it.") already says this. We may not copy their "instantly" or "in seconds": a first Fast game
+   takes 10 to 25 minutes (Q4 risk), and our rules ban those words.
+5. **Video is the format at scale** (Lovable 55%, Astrocade 100%, MakePlay 42%); image and text are the cheaper tests (SEELE
+   ~90% image or text on Meta, and every Google Search ad). Our 15-second clip (Q4 step 1) is the right Meta format.
+6. **Rosebud grew with almost no ads**: 1 Google ad in 30 days, none on Meta, yet its traffic rose (below). Its growth came
+   from SEO and its community, as Q1 says.
+
+### Where their visitors come from (third-party estimates)
+
+**Source:** Semrush's public overview pages (`semrush.com/website/<domain>/overview/`, "Last updated: December 11, 2026",
+November 2026 data; [astrocade example](../research/marketing-2026-12/astrocade-semrush.png)). These are **third-party
+estimates**, not the sites' own numbers. **Similarweb's site pages were closed to us:** they asked for a "confirm you are
+human" check and their data API answered 403, and we did not get past the check. Semrush's free page shows
+**"Top Sources" for desktop visits only**. The full split by direct, search, social, referral, paid and mail, and the top
+social networks, are behind a Semrush login: **unverified** (Other ways: a free Semrush account by Luka, 2 min, gives 10 reports a
+day; or Similarweb's browser extension in his own Edge). Tesana, SEELE, Summer Engine and MakePlay have no public
+Semrush page; their last numbers are Similarweb's September figures in [competitors.md](../research/competitors.md) §4.
+
+| Site | Visits, Nov 2026 | Trend (Sep → Oct → Nov) | Mobile share | Desktop top sources (share of desktop visits) | Top countries |
+|---|--:|---|--:|---|---|
+| lovable.dev | 31.5M | 34.9M → 33.3M → 31.5M | 15% | Direct 45.2%, Google organic 8.6%, Stripe 2.3% | US, Brazil, India |
+| bolt.new | 3.73M | 4.09M → 4.25M → 3.73M | 30% | Direct 49.7%, Google 7.2%, stackblitz.com 2.1% | US, India, Brazil |
+| astrocade.com | 3.14M | 2.59M → 3.21M → 3.14M | **78%** | Direct 37.7%, Google 10.9%, **YouTube 3.0%** | India 31%, US 18%, Bangladesh 10% |
+| rosebud.ai | 1.31M | 757K → 978K → **1.31M** | 45% | Direct 40.6%, Google 18.9%, Bing 1.0% | US, India, UK |
+| gdevelop.io | 1.05M | 945K → 1.08M → 1.05M | 28% | Direct 51.3%, Google 18.4%, Bing 1.4% | US, Brazil, India |
+| rork.com | 447K | 566K → 566K → **447K** | 20% | Direct 56.7%, Google 8.7%, YouTube 0.7% | US, India, UK |
+
+**What the traffic shows:** "Direct" leads everywhere (38-57%). Direct is the brand at work: people typing the name after
+a post, a video, an ad or a friend. Google organic comes second (7-19%), and it is highest for the two that run almost no ads
+(Rosebud 18.9%, GDevelop 18.4%). Rork's visits fell **21%** in November, the month after its Meta ads stopped (10-29).
+That fits paid having driven part of its traffic (**unverified** as cause). Astrocade is a phone audience (78% mobile,
+India first), which fits its ads selling an Android player app.
+
+### Q2 updated: is advertising worth it for us
+
+- **The rivals' behaviour confirms Q2.** Paid works at scale for products that already convert (Lovable) or that have
+  $125M to spend on players (Astrocade). The small game makers' Meta campaigns stopped after months, and what they kept
+  is **Google Search text ads**. Our plan's rule stays: **our own sign-up → first game → paid rate is measured before
+  paid scales.**
+- **The $249 test stays at $249 and changes its split: Google Search $150, Meta $50, There's An AI For That $49**
+  (it was $100 / $100 / $49). Search is the channel the game makers kept. Meta's $50 is still enough to test the 15-s clip
+  as the one video read. The stop rule is unchanged ($15 a sign-up, or 30 sign-ups with no first message).
+- **Copy what works in their words, not their promises.** Lead with "describe it, play it, free to start, no coding". Leave
+  out "instantly", which our 10-25-minute first build can't keep.
+- **Not now:** paid ads for a player app (Astrocade's model). We have no app in the stores, and our desktop-first preview
+  (CLAUDE.md "Known traps") loses a 78%-mobile audience.
 
 ---
 
