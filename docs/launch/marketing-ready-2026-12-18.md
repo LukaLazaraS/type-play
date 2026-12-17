@@ -257,4 +257,53 @@ submitting. Without it, Fazier is $29 (Lite), which the plan has no money for in
 
 ## Section 3. The 30-creator list (step 6)
 
-(filled below)
+**For Luka: OK the list (5 min), or strike rows.** Nobody was contacted. The mail is A8 from Luka's Gmail on Mon 12-28, as
+the plan says: a free Ultra month (600 credits, `admin grant`), no script, no duty to post, and "if you post, say the
+access was gifted". Each mail's link is `https://typeplay.app/?ref=creator-<handle>`.
+
+**How it was read (12-18).** YouTube: each channel's `/videos` page and video pages, read by a research agent; subscribers
+from the channel page (rounded as YouTube shows them), emails copied from a video description or the About page, never
+guessed. X and TikTok: each profile opened once by HQ in the automation Edge (public page; TikTok's was already signed in
+from earlier crossposting jobs and was only read). **X hides posts from a reader who is not logged in, and TikTok's video
+list did not load** ("Something went wrong"), so for those rows the fit comes from the creator's own bio and the recent post
+is marked unverified. HQ reads one recent post for each before the 12-28 mail (Luka's X login from step 7 shows them;
+other ways: the creator's linked site, or a search for the handle). "Platform" contact means no public email: YouTube's
+business-inquiries form, an X DM or a TikTok message.
+
+| # | Platform | Creator | Link | Followers (read 12-18) | A recent post that fits | Public contact | Why they fit |
+|---|---|---|---|---|---|---|---|
+| 1 | YouTube | AI Oriented (Chong-U) | [@AIOriented](https://www.youtube.com/@AIOriented) | 34.2K | [GPT-6.3 Astra Built My DREAM Mech Game in 2 Days](https://youtu.be/BjvgKNxYkUo) (12-17) | Platform; site aioriented.dev; also X [@chongdashu](https://x.com/chongdashu) (15.4K) | Ships games with AI every week and teaches it ("build, finish and SHIP games using AI") |
+| 2 | YouTube | JC BuenaVentura | [@The_Ai_Vice](https://www.youtube.com/@The_Ai_Vice) | 14.6K | [Don't Start Godot VFX Until You Try…](https://youtu.be/XWmlzrSUUg8) (12-18) | Raydevzllc@gmail.com (About page) | Daily Godot-with-AI videos |
+| 3 | YouTube | MrWonderHow | [@mrwonderhow24](https://www.youtube.com/@mrwonderhow24) | 13.7K | [How to Make an AI Sprite Walk Cycle Without Flicker in Godot](https://youtu.be/fVYXAHkuVQ4) (12-17) | Platform (Patreon) | Godot + AI tutorials, daily |
+| 4 | YouTube | Letta Corporation | [@lettacorporation](https://www.youtube.com/@lettacorporation) | 20.6K | [Godot + Claude Fable 5.2 vs Star: Who Builds the Better 3D Dolphin Game?](https://youtu.be/iakEx43H33E) (12-18) | marketing@lettacorporation.com (video description) | Builds Godot games with AI daily; takes sponsors |
+| 5 | YouTube | Can It Code? | [@CanItCode](https://www.youtube.com/@CanItCode) | 26.6K | [Can Nano Banana 3 Make REAL Pixel Art for Games?](https://youtu.be/cr_1P_t2SoI) (12-14) | Platform | Tests AI tools on game-dev tasks: a TypePlay test is his format |
+| 6 | YouTube | JAKL Studios | [@JAKLStudios](https://www.youtube.com/@JAKLStudios) | 5.2K | [AI Game Dev: Stop Prompting Game Feel (Build This)](https://youtu.be/OG1PAabZ2mE) (12-16) | Platform; site jaklstudios.com | AI game-dev tips for developers (small; its X has 4 followers) |
+| 7 | YouTube | Easy AI Coding | [@EasyAICoding](https://www.youtube.com/@EasyAICoding) | 11.7K | [How to Make Video Games with Claude (Beginner Tutorial)](https://youtu.be/8oxdWUJgjlA) (12-15) | helloeasyaicoding@gmail.com (video description) | Beginners making games with AI: our exact user |
+| 8 | YouTube | Uniday Studio | [@UnidayStudio](https://www.youtube.com/@UnidayStudio) | 91.5K | [Unity, Unreal or Godot: Which is BEST for Creating GAMES with AI?](https://youtu.be/2Rs2sbnWzQE) (12-18) | Platform; unidaystudio.com.br/links | Compares engines for AI game-making; Godot included (Portuguese) |
+| 9 | YouTube | Mikey No Code | [@mikeynocode](https://www.youtube.com/@mikeynocode) | 185K | [How to Make a Game with AI From Scratch (2027 Tutorial)](https://youtu.be/HkaRaiE6H6c) (12-17) | Platform; site mikeyno-code.com | No-code AI audience, already making game tutorials (near the 200K cap) |
+| 10 | YouTube | Bijan Bowen | [@Bijanbowen](https://www.youtube.com/@Bijanbowen) | 85.7K | [GPT-6.3 Astra Is INSANE at Game Development – Full Test!](https://youtu.be/V8bwQmNM1Y8) (date not read) | Platform | Tests AI models on building games |
+| 11 | YouTube | コスパエンジニア | [@youichiuda](https://www.youtube.com/@youichiuda) | 11.8K | [Softlock Finder for Godot](https://youtu.be/JfgDTimqtI4) (12-17) | Platform; y1uda.itch.io | Directs AI to build Godot games (Japanese) |
+| 12 | YouTube | Zee GameDev | [@ZeeGameDev](https://www.youtube.com/@ZeeGameDev) | 90.8K | [How to use MCP in Rustudio to create games with AI](https://youtu.be/lrSDy-Mkvsc) (12-18) | zeecontatosofc@gmail.com (About page) | AI game creation (Portuguese) |
+| 13 | YouTube | NoCode StartUp | [@nocodestartup](https://www.youtube.com/@nocodestartup) | 178K | [I tested over 100 AI tools and these are the 7 best](https://youtu.be/T-8MqfF_zSw) (3 weeks ago) | Platform; linktr.ee/nocodestartup_ | No-code AI tool reviews |
+| 14 | YouTube | zagawee | [@ZachIsAGardner](https://www.youtube.com/@ZachIsAGardner) | 17.6K | [Indie Game Dev Changes their Mind about Gen AI?](https://youtu.be/WjckDTvlE7g) (12-12) | Platform | Indie dev openly reconsidering AI (commentary: weaker fit) |
+| 15 | YouTube | Enigma | [@enigma33121](https://www.youtube.com/@enigma33121) | 10.1K | [Fable 5.2 Built a Backrooms Game That Actually Terrified Me](https://youtu.be/VwNxjdEaDG4) (12-15) | enigmayt632@gmail.com (video description) | Has AI build whole games on camera: a prompt-to-game demo fits |
+| 16 | YouTube | SmartyRBX | [@SmartyRBX](https://www.youtube.com/@SmartyRBX) | 159K | [Roblox AI vs Manual Coding (HEATED DEBATE)](https://youtu.be/wEX0Q97rceM) (12-17) | smarty@smartyrbx.com (video description) | Young game-dev audience on AI making games (Roblox) |
+| 17 | YouTube | Tim Ruswick | [@tim-ruswick](https://www.youtube.com/@tim-ruswick) | 72.7K | [Everyone Got This AI Game Wrong](https://youtu.be/FjtEo6hK0Tg) (12-16) | Platform | Game-dev commentary on vibe-coded games |
+| 18 | YouTube | O. and Co. Games | [@OandCoGames](https://www.youtube.com/@OandCoGames) | 23.9K | [If you're an indie game dev who's scared of the future of AI, watch this.](https://youtu.be/I5BR0aa65oA) (12-05) | Platform (an address in the page data was not confirmed as a contact: not used) | Indie dev with a pro-AI take |
+| 19 | YouTube | Clydiie | [@Clydiie](https://www.youtube.com/@Clydiie) | 24K | Godot devlogs with some AI-tool coverage (title not read: unverified) | Platform | Godot audience (weaker AI fit) |
+| 20 | YouTube | Coding With Paul | [@CodingWithPaulBrats](https://www.youtube.com/@CodingWithPaulBrats) | 16.2K | AI coding commentary (title not read: unverified) | Platform | AI-coding audience |
+| 21 | YouTube | Game Dev for Noobs | [@GameDevForNoobs](https://www.youtube.com/@GameDevForNoobs) | 14.8K | Godot beginner tutorials (title not read: unverified) | Platform | Godot beginners, who'd value a downloadable project (weaker AI fit) |
+| 22 | X | Danny Limanseta | [@DannyLimanseta](https://x.com/DannyLimanseta) | 34.8K | Unverified (X hides posts when logged out) | DM; site dannylimanseta.com | Bio: "I make games with AI" |
+| 23 | X | 1DC | [@1DigitalC](https://x.com/1DigitalC) | 22.2K | Unverified | DM; linktr.ee/1digitalc | Bio: "AI Systems Builder & Operator · Indie Game Dev" |
+| 24 | X | frederik | [@froessell](https://x.com/froessell) | 8.9K | Unverified | DM; unfair.so/x/@froessell | Bio: "now shipping games solo with Claude Code… with my real numbers" |
+| 25 | X | Pastor | [@FussyPastor](https://x.com/FussyPastor) | 7.5K | Unverified | DM; pastorfussyc.at | CEO of a game studio (@illi_gg) and music producer (weaker fit) |
+| 26 | TikTok | vibecodingiseasy | [@vibecodingiseasy](https://www.tiktok.com/@vibecodingiseasy) | 42.2K | Unverified (video list did not load) | Theaivirals@gmail.com (bio) | A vibe-coding account; found in TikTok's search for "vibe coding games" |
+| 27 | TikTok | aicodetools | [@aicodetools](https://www.tiktok.com/@aicodetools) | 19.5K | Unverified | Platform (no bio) | AI coding tools account |
+| 28 | TikTok | IndieGameDeveloper | [@indiegamedeveloper](https://www.tiktok.com/@indiegamedeveloper) | 12.7K | Unverified | Platform ("Contact for a collaboration") | Bio: "GameDev · AI"; asks for collaborations |
+| 29 | TikTok | Viki | [@coding_viking](https://www.tiktok.com/@coding_viking) | 6.4K | Unverified | Platform | Bio: "Vibe Coding, Tech & Fun" |
+| 30 | TikTok | andythropic | [@andythropic](https://www.tiktok.com/@andythropic) | 20.1K | Unverified | andythropic@gmail.com (bio) | CS student and Roblox dev: young game-dev audience |
+
+**By platform: YouTube 21, X 4, TikTok 5 = 30.** Row 1's X account is the same person, so it is not counted twice. Also
+seen on TikTok and left out: Mariana Antaya (109.5K, AI/ML and cars, agency mail: not games) and a web-agency account
+(off topic). Checked and dropped as under 5K or off topic: @georgevibing (3.8K), @gushio (415), @digiconfucius (91),
+@atla_ (2.0K), @4todl (78), and the TikTok candidates the research found by search (56 to 834 followers).
