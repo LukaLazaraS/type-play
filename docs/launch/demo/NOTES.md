@@ -6,6 +6,9 @@ Android, voice or chat-change beat, because none was recorded.
 
 ## The files
 
+The cuts are not in git (renders): they sit here on disk and, as the durable copy, in the GitHub release
+[demo-clip-v2-20261217](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v2-20261217). A new version is a new release.
+
 | File | Use | Duration | Size | fps | Resolution | Sound |
 |---|---|---|---|---|---|---|
 | [typeplay-demo-45s-16x9.mp4](typeplay-demo-45s-16x9.mp4) | YouTube, Product Hunt, X | 42.67 s | 6.57 MB | 30 | 1920x1080 | AAC 48 kHz stereo, -16.0 LUFS, true peak -2.4 dBTP |

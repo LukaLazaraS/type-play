@@ -30,3 +30,6 @@ deploy/release-api.tgz
 
 # The demo clip's raw recordings and frames (rebuildable: apps/web/scripts/demo-clip.mjs, demo-edit.mjs)
 docs/launch/demo/raw/
+# The finished cuts: binaries live as GitHub Release assets (release demo-clip-v2-20261217), not in git history
+docs/launch/demo/*.mp4
+docs/launch/demo/*.gif
