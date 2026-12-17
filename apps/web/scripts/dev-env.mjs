@@ -283,8 +283,10 @@ export function fillPublicSupabase() {
  * in when the root .env isn't there, as in a fresh worktree. `stopApi()` ends the API alone (a check with the API down),
  * `startApi()` brings it back;
  * `stop()` ends everything and puts tsconfig.json back (`next dev` writes its type folders into it).
+ * `realAgent: true` (opt-in, 2026-12-17, for demo-clip.mjs): the API runs the real game agent on this PC (AGENT_FAKE off;
+ * the dev default AGENT_AUTH=max, Luka's login: real builds that use tokens) instead of the fake one.
  */
-export async function startStack(name, [sitePort, apiPort, gamesPort], { api = {}, site = {} } = {}) {
+export async function startStack(name, [sitePort, apiPort, gamesPort], { api = {}, site = {}, realAgent = false } = {}) {
   const webDir = join(root, "apps/web");
   fillPublicSupabase();
   const tsconfig = join(webDir, "tsconfig.json");
@@ -320,8 +322,8 @@ export async function startStack(name, [sitePort, apiPort, gamesPort], { api = {
   try {
     let apiProc = null;
     const startApi = async () => {
-      apiProc = start("api", ["dist/main.js"], join(root, "apps/server"), { PORT: String(apiPort), DEV_AUTH: "1", AGENT_FAKE: "1", ADMIN_EMAILS: "", CORS_ORIGINS: base, BILLING_JOBS: "0", ...api });
-      await until("the API", async () => (await (await fetch(`${apiBase}/health`)).json()).agent === "fake", 60, apiProc.log);
+      apiProc = start("api", ["dist/main.js"], join(root, "apps/server"), { PORT: String(apiPort), DEV_AUTH: "1", AGENT_FAKE: realAgent ? "" : "1", ADMIN_EMAILS: "", CORS_ORIGINS: base, BILLING_JOBS: "0", ...api });
+      await until("the API", async () => (await (await fetch(`${apiBase}/health`)).json()).agent === (realAgent ? api.AGENT_AUTH || "max" : "fake"), 60, apiProc.log);
     };
     await startApi();
     const gamesProc = start("games", [join(root, "apps/games/scripts/serve.mjs"), String(gamesPort)], root, {});
