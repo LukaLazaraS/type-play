@@ -27,7 +27,8 @@ Use these as defaults, then make the game the player's own: theme, pieces, one t
   greedy test bot (the swap that lines up the most pieces) plays each level. Level 1 is easy but
   real play, never won by one swap:
   Level 1 (8x8): 5 kinds, goal 50 pieces, 25 moves; the greedy bot's median 5-8 moves
-  (7x7: goal 40, 6x6: goal 30; a score or colour goal set to the same play). Each later level
+  (7x7: goal 40, 6x6: goal 30; a score or colour goal set to the same play; specials clear more,
+  so raise the goal until the game's own bot needs 5+: one test build needed 80). Each later level
   needs a higher bot median or gives fewer spare moves than the one before (bigger goal, fewer
   moves, a new goal type, holes or ice, a 6th kind); star targets come from its scores.
   Level-select map: a winding trail of stops (stars, a lock on locked ones) through a drawn
