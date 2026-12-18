@@ -103,8 +103,8 @@ and fills in today's real numbers where `{…}` stands.
 
 #### Sat 12-19 · r/SideProject (A1, fitted)
 
-- **Type:** video post, the 45-s 16:9 cut ([typeplay-demo-45s-16x9.mp4](demo/typeplay-demo-45s-16x9.mp4); release
-  [demo-clip-v2-20261217](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v2-20261217)). The body goes
+- **Type:** video post, the 45-s 16:9 cut ([typeplay-demo-45s-16x9-v3.mp4](demo/typeplay-demo-45s-16x9-v3.mp4); release
+  [demo-clip-v3-20261218](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v3-20261218)). The body goes
   in the post's text; the link in it.
 - **Title:** `TypePlay - type one sentence, play the game an AI builds for you in the browser`
 - **Body:**
@@ -113,7 +113,7 @@ and fills in today's real numbers where `{…}` stands.
 > engine, test-runs it and checks it from screenshots, and then you play it in your browser. You change it by chatting
 > ("make it night", "add a boss"), and every change is a version you can go back to.
 >
-> The clip is one real build on the free AI, sped up: 22 minutes and 4.4 credits for a 5-level puzzle.
+> The clip is one real build on the free AI, sped up: 26 minutes and 7.1 credits (the estimate said 4.5) for a 3-level puzzle.
 >
 > What I learned:
 > - One-shot games disappoint, so it's built around changing the game afterwards, with the price shown before every message.
@@ -132,7 +132,7 @@ and fills in today's real numbers where `{…}` stands.
 
 #### Sun 12-20 · r/nocode (replaces r/aigamedev; A2 rewritten as a value post)
 
-- **Flair:** Promoted. **Type:** text post with the 15-s 9:16 clip ([typeplay-demo-15s-9x16.mp4](demo/typeplay-demo-15s-9x16.mp4)).
+- **Flair:** Promoted. **Type:** text post with the 15-s 9:16 clip ([typeplay-demo-15s-9x16-v3.mp4](demo/typeplay-demo-15s-9x16-v3.mp4)).
 - **Title:** `What I learned making an AI agent build games people can actually play (disclosure: I make TypePlay)`
 - **Body:**
 > Disclosure first: I make TypePlay, a no-code game maker. This isn't a launch post (that goes in the monthly thread); it's
