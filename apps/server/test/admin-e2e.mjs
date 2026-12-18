@@ -131,6 +131,15 @@ try {
     ok(none.status === 403 && bad.status === 403 && normal.status === 403 && normal.body?.error === "admin_only", `${method} ${path}: 403 signed out, bad token, normal user (${none.status}/${bad.status}/${normal.status})`);
     if (admin) ok(admin.status === 200, `${method} ${path}: 200 for the admin (${admin.status})`);
   }
+  // AdminController is @Public() (AdminGuard reads the token itself; the e2e's public-surface check lists it), so every
+  // route on it must be in the list above: one added later without a 403 check fails here.
+  {
+    const src = readFileSync(join(here, "src/admin/admin.controller.ts"), "utf8");
+    const adminPart = src.slice(src.indexOf('@Controller("admin")'), src.indexOf("@Controller(", src.indexOf('@Controller("admin")') + 1));
+    const declared = [...adminPart.matchAll(/@(Get|Post|Put|Patch|Delete)\("([^"]*)"\)/g)].map(([, m, p]) => `${m.toUpperCase()} /admin/${p.replace(/:[a-z]+/gi, ":id")}`).sort();
+    const tested = routes.map(([m, p]) => `${m} ${[p1, g1, g3].reduce((q, id) => q.replace(`/${id}`, "/:id"), p)}`).sort();
+    ok(declared.length > 0 && declared.join() === tested.join(), `every route of the public AdminController has its 403 check (declared ${declared.join(", ")}; tested ${tested.join(", ")})`);
+  }
   ok((await one(`SELECT "hiddenAt" h FROM "Project" WHERE id = $1`, [g1])).h === null, "the normal user's hide changed nothing");
 
   // A charged run's ledger rows: the charge (negative) and a correction back (positive), as the ledger writes them.
