@@ -49,25 +49,26 @@ export const askFirstLimit = (plan: PlanId) => (plan === "free" ? 8 : 25);
 /** Builds one user may have going at once (docs/pricing.md: High and above "two builds at once"). */
 export const runsAtOnce = (plan: PlanId) => (plan === "free" || plan === "medium" ? 1 : 2);
 
-/** Typical cost and range per message at medium effort, in credits (docs/pricing.md "Measured 2026-11-19 in beta 1"):
- * what beta 1's built answers were charged (live, read 2026-11-19 with `admin stats`: 54 answers), checked against our
- * own runs (packages/agent/RESULTS.md, runs.jsonl: Sonnet medium new games 9-23 credits since 10-27). Until then the
- * table came from single test runs and understated Smart and Best 2-4×. Fast new games: our three local Haiku builds
- * since the 11-04 rules (questions, pictures) were charged 3.1, 4.6 and 7.6 credits (RESULTS.md attach-ref-robot $0.184,
- * runs.jsonl real-fast and beta1-fast-frog); the beta's two Fast new games were from October, before those rules. */
+/** Typical cost and range per message at medium effort, in credits (docs/pricing.md "Measured 2026-12-18"). Recalibrated
+ * 2026-12-18 (PLAN package 10) on 101 real charges: beta 1's built answers on the live API (`admin:live stats --charges`)
+ * and this PC's agent runs since the current rules (runs.jsonl), in test/estimate-charges.json. "typical" is never below
+ * the measured median charge (the demo v3 build was shown 4.5 and charged 7.1); low and high are about p10 and p90.
+ * test/estimate.mjs holds every group to its held-out builds (within 20% of their median) and fails when they drift.
+ * 2026-11-19 (beta 1): the table first came from real charges; before, single test runs understated Smart and Best 2-4x. */
 const TABLE: Record<"new" | "edit", Record<ModelChoice, [typical: number, low: number, high: number]>> = {
   edit: { fast: [0.4, 0.2, 0.7], smart: [4.5, 2.5, 9], best: [10, 3, 14] },
-  new: { fast: [4.5, 3, 8], smart: [15, 10, 22], best: [45, 25, 60] },
+  new: { fast: [4.8, 3, 8], smart: [18.5, 12.5, 23], best: [46, 25, 60] },
 };
 
 export const EFFORTS: Effort[] = ["low", "medium", "high"];
 
 /** How effort moves the cost against medium (the table above), per kind, measured: a Best new game at high effort was
- * charged a median 56.3 credits in beta 1 against 45 at medium (1.25×), a Best change 21.5 against 9.7 (~2×); low from
+ * charged a median 58 credits against 45.5 at medium (1.3×), a change at high 21.5 (Best) and 8.5 (Smart, 14 runs)
+ * against 9.7 and 4.15 at medium (2.15×; 2026-12-18, it was 1.25× and 2×, under both medians); low from
  * RESULTS.md (Haiku low $0.038 vs medium $0.049 on a change, 0.8×; a new game low vs medium saved ~12%, 0.9×). */
 const EFFORT_FACTOR: Record<"new" | "edit", Record<Effort, number>> = {
-  new: { low: 0.9, medium: 1, high: 1.25 },
-  edit: { low: 0.8, medium: 1, high: 2 },
+  new: { low: 0.9, medium: 1, high: 1.3 },
+  edit: { low: 0.8, medium: 1, high: 2.15 },
 };
 
 export function estimate(kind: "new" | "edit", model: ModelChoice, plan: PlanId, effort: Effort = "medium"): Estimate {

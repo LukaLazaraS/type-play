@@ -10,7 +10,7 @@ import { TextArea } from "@/components/ui/Field";
 import { questions as words } from "@/content/app";
 import { paddleOn } from "@/content/billing";
 import { ApiFailure } from "@/lib/api";
-import { estimateWord } from "@/lib/format";
+import { estimateCredits } from "@/lib/format";
 
 /** A pick per question: an answer's place ("0".."3"), You decide, or the player's own words. */
 const DECIDE = "decide";
@@ -169,7 +169,7 @@ export function QuestionsCard({
           {words.build}
         </Button>
         <span id={costId} className="questions__cost figures">
-          {words.buildsOn(model, cost ? estimateWord(cost.typical) : null)}
+          {words.buildsOn(model, cost ? estimateCredits(cost) : null)}
         </span>
       </div>
       {error && (

@@ -8504,3 +8504,10 @@ a.datarows__link:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The cap warning before Build (CreateApp, lib/capWarning.ts, 2026-12-18): its own row of the Build area, under the
+   balance and above the cost and Build, so it is read before Build is pressed. */
+.make__cap {
+  flex-basis: 100%;
+  max-width: 62ch;
+}

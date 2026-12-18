@@ -48,12 +48,12 @@ export type Cost = readonly [usually: number, low: number, high: number];
  * What one message costs, in credits, at the usual (medium) effort, per AI: a change to a game, and a new game. The low
  * end is a small change or a simple game, the high end a big one (a new mechanic; levels, menus, upgrades). This is the
  * app's own estimate, the price shown next to Send (apps/server/src/credits/credits.ts `TABLE`, from beta 1's charges:
- * docs/pricing.md "Measured 2026-11-19 in beta 1"), so the pricing page and the app never disagree: `npm run check`
+ * docs/pricing.md "Measured 2026-12-18"), so the pricing page and the app never disagree: `npm run check`
  * fails when the two differ (apps/web/scripts/numbers-check.mjs, which also checks the plans against the API).
  */
 export const estimates: Record<"edit" | "new", Record<"fast" | "smart" | "best", Cost>> = {
   edit: { fast: [0.4, 0.2, 0.7], smart: [4.5, 2.5, 9], best: [10, 3, 14] },
-  new: { fast: [4.5, 3, 8], smart: [15, 10, 22], best: [45, 25, 60] },
+  new: { fast: [4.8, 3, 8], smart: [18.5, 12.5, 23], best: [46, 25, 60] },
 };
 
 export type AI = keyof (typeof estimates)["new"];
@@ -66,7 +66,7 @@ export const AIS: { id: AI; name: string }[] = [
 /**
  * The pricing page's "What credits buy" (components/CreditsTable.tsx): one message a row, the AIs across, every number
  * from `estimates` above, so it moves with the app's own estimate. A change and a simple new game at the estimate's
- * "usually" (the same figure the plan cards count games by: 100 credits / 15 = "about 6 Smart new games"); a big new game
+ * "usually" (the same figure the plan cards count games by: 100 credits / 18.5 = "about 5 Smart new games"); a big new game
  * at the range's top, "about" (nothing caps a charge: a message pays for the work it did). Each example is a real message we measured: "Make it night time." cost 0.3-0.4 on Fast on
  * three of the showcase games (agent/runs.jsonl, edit-show-*), the frog game 4.6 on Fast (beta1-fast-frog, 2026-11-19),
  * and a tower defence with a start menu, 3 levels and 4 towers to upgrade 8.2 on Fast and 18 on Smart (RESULTS.md 10-18;
@@ -137,9 +137,9 @@ export type Plan = {
 // Names are game graphics settings (Luka, 2026-10-16). Every paid plan has the same AI (Fast, Smart
 // and Best on every message); a bigger plan only buys more credits per dollar: High +10%, Ultra
 // +20%, Ultra+ +30% against Medium. The game counts come from the estimate's "usually" (above), so they move with it:
-// a Smart new game 15 credits, a Best one 45, a Fast one 4.5, a Fast change 0.4 (docs/pricing.md "What a plan buys").
+// a Smart new game 18.5 credits, a Best one 46, a Fast one 4.8, a Fast change 0.4 (2026-12-18; docs/pricing.md "What a plan buys").
 const t = credits.typical;
-/** "about 18 Smart new games or 6 Best": what a month of a paid plan's credits buys. */
+/** "about 14 Smart new games or 5 Best": what a month of a paid plan's credits buys. */
 const buys = (n: number) => `about ${about(n, t.smartGame)} Smart new games or ${about(n, t.bestGame)} Best`;
 
 export const plans: Plan[] = [

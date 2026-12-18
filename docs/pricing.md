@@ -75,16 +75,49 @@ under the table; Fast new game from our three local Haiku builds since the 11-04
 `packages/agent/RESULTS.md` attach-ref-robot, `runs.jsonl` real-fast and beta1-fast-frog; the beta's two were from October,
 before those rules). The API's estimate
 next to the send button is this table (`apps/server/src/credits/credits.ts` `TABLE`); effort moves it per kind: a new
-game ×0.9 at low and ×1.25 at high, a change ×0.8 and ×2.
+game ×0.9 at low and ×1.3 at high, a change ×0.8 and ×2.15 (2026-12-18). Since 2026-12-18 the app shows the range
+"about 5–8 credits" when the top is 25% or more above "usually" (one number otherwise), and the table is tested against
+real charges (below, "Measured 2026-12-18").
 
 | Message | AI it runs on | Credits, usually (range) | User price on Medium |
 |---|---|---|---|
 | Fast edit | Haiku 5.5 | 0.4 (0.2-0.7) | $0.08 |
-| Fast new game | Haiku 5.5, 2 steps | 4.5 (3-8) | $0.90 |
+| Fast new game | Haiku 5.5, 2 steps | 4.8 (3-8) | $0.96 |
 | Smart edit | Sonnet 5.5 medium | 4.5 (2.5-9) | $0.90 |
-| Smart new game | Sonnet 5.5 medium + genre skill | 15 (10-22) | $3.00 |
+| Smart new game | Sonnet 5.5 medium + genre skill | 18.5 (12.5-23) | $3.70 |
 | Best edit | Opus 5.5 medium | 10 (3-14) | $2.00 |
-| Best new game | Opus 5.5 medium | 45 (25-60) | $9.00 |
+| Best new game | Opus 5.5 medium | 46 (25-60) | $9.20 |
+
+**Measured 2026-12-18** (HQ job `typeplay-estimate-calibration-20261218`; the demo v3 Fast build was shown 4.5 and
+charged 7.1, `docs/launch/demo/NOTES.md`). 101 real charges: beta 1's 56 built answers on live (10-17 to 11-19, read
+with `npm run admin:live -w @typeplay/server -- stats --charges`: one line per answer, no account, no words; no players'
+builds on live since) and our own ok runs since 10-27 in `runs.jsonl` (Fast new games only since the 11-04 rules). Credits
+charged, p10 / median / p90, against what the app showed:
+
+| Group | Builds | p10 / median / p90 | Shown before | Shown now |
+|---|---|---|---|---|
+| Fast new game, medium | 17 | 2.7 / 4.6 / 7.1 (max 7.6) | 4.5 | 4.8, shown "5–8" |
+| Smart new game, medium | 9 | 12.7 / 18.2 / 23 | 15 | 18.5, shown "about 19" (top 23) |
+| Best new game, high | 11 | 39.3 / 58 / 63 (max 76.3) | 56.3 | 59.8, shown "60–78" |
+| Best new game, medium | 3 | median 45.5 | 45 | 46, shown "46–60" |
+| Fast edit, medium | 20 | 0.2 / 0.4 / 0.7 (max 2.4) | 0.4 | 0.4, shown "0.4–0.7" |
+| Smart edit, medium | 8 | median 4.15 | 4.5 | 4.5, shown "5–9" |
+| Smart edit, high | 14 | median 8.5 | 9 | 9.7, shown "10–20" |
+| Best edit, high | 11 | median 21.5 | 20 | 21.5, shown "22–31" |
+| Best edit, medium | 7 | median 9.7 | 10 | 10, shown "10–14" |
+
+Why the demo build cost more than shown: one number was shown for a wide spread (6 of 17 Fast new games cost more than
+5); puzzle builds since the 12-17 genre work (the level-1 bot test, the goal set from the game's own bot, 3 levels) cost
+more than arcade ones (median 5.9 vs 4.5; their core step $0.20-0.37 vs $0.11-0.34; the demo's was $0.372, 34 turns); the
+side calls (reply, ideas, pitch, icon, size check) grew from ~$0.003 to ~$0.017 a build since the 12-04 icon, +0.3
+credit. No retries. Smart new games, Best new games at high and Best changes at high showed a "usually" below their median.
+
+The test (`apps/server/test/estimate.mjs` on `test/estimate-charges.json`, part of the server's `npm run check`): each
+group of 4+ builds is split by date, every second build held out; on the held-out builds "usually" must be within ±20%
+of their median and never below the group's median, and at least 80% must cost no more than the range's top. Error
+against the held-out medians: mean 8% new and old table, worst 15% new (Smart new game, +15%) vs 13% old; the old table
+was below the median in 4 of 7 groups, and 21 of 43 held-out builds cost more than the old "usually" vs 1 of 43 above the
+new range's top. A genre factor (puzzle dearer) is not in: 3 puzzle builds are too few.
 
 **Measured 2026-11-19 in beta 1** (live, read with `npm run admin:live -w @typeplay/server -- stats`; 54 built answers
 of 9 testers, 10-27 to 11-16; credits charged, p10 / median / p90, against the estimate the app showed then). New games:
@@ -117,10 +150,10 @@ edits" per 100 credits is ~200-230 at the mean (0.44-0.51 credits) and ~250-330 
 send button understates a new mechanic by up to 3×. Nothing above is changed in the table or on the site: the numbers
 are Luka's call (parked, "For Luka's website review"). (2026-11-19: the table and the site changed to beta 1's numbers, above.)
 
-What a plan buys (Smart new game 15, Best new game 45, Fast new game 4.5, Fast edit 0.4; 2026-11-19): Medium ≈ 6 Smart
-new games, 2 Best, or 250 Fast edits (≈ 4 Smart games with 20 Fast edits each); High ≈ 18 Smart or 6 Best; Ultra ≈ 40
-or 13 Best; Ultra+ ≈ 85 or 28 Best. Free ≈ 4 Fast new games or 50 Fast edits. The plan cards (`site.ts`) say these: Free
-"about 4 Fast new games", Medium "about 6 Smart new games, 2 Best, or 250 Fast changes", High to Ultra+ "about N Smart
+What a plan buys (Smart new game 18.5, Best new game 46, Fast new game 4.8, Fast edit 0.4; 2026-12-18): Medium ≈ 5 Smart
+new games, 2 Best, or 250 Fast edits (≈ 3 Smart games with 20 Fast edits each); High ≈ 14 Smart or 5 Best; Ultra ≈ 32
+or 13 Best; Ultra+ ≈ 70 or 28 Best. Free ≈ 4 Fast new games or 50 Fast edits. The plan cards (`site.ts`) say these: Free
+"about 4 Fast new games", Medium "about 5 Smart new games, 2 Best, or 250 Fast changes", High to Ultra+ "about N Smart
 new games or N Best", computed from the estimate's "usually" and rounded down. Under the plans, "What credits buy"
 (2026-11-20) shows one message per row and AI, with its dollars at Medium's $0.20: a change and a simple new game at the
 estimate's "usually", a big new game (levels, menus, upgrades) at the top of its range, "about" (nothing caps a charge: you pay for the

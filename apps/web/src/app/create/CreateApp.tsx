@@ -10,11 +10,14 @@ import { PlatformSwitch } from "@/components/app/PlatformSwitch";
 import { SignIn } from "@/components/app/SignIn";
 import { useEstimates } from "@/components/app/useEstimates";
 import { Ask } from "@/components/ui/Ask";
+import { Callout } from "@/components/ui/Callout";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { ErrorLine } from "@/components/ui/ErrorLine";
+import { TextLink } from "@/components/ui/TextLink";
+import { capWarning } from "@/lib/capWarning";
 import { TextArea } from "@/components/ui/Field";
 import { HintLines } from "@/components/ui/HintLines";
 import { IconChoice } from "@/components/ui/IconChoice";
@@ -25,7 +28,7 @@ import { checkoutHref, notOnSale, paddleOn, planFacts, planIdOf } from "@/conten
 import { genreName } from "@/content/gallery";
 import { credits as siteCredits } from "@/content/site";
 import { api, ApiFailure } from "@/lib/api";
-import { credits, creditsWord, estimateWord } from "@/lib/format";
+import { credits, creditsWord, estimateText, estimateWord } from "@/lib/format";
 import { safeNext } from "@/lib/safe-next";
 import { refreshMe, saveAskFirst, useSession } from "@/lib/session";
 
@@ -288,6 +291,8 @@ export function CreateApp() {
   // Not enough credits for the picked AI (this month's, or today's on Free): Build is off and
   // Get credits is the one thing to press, instead of a send the API would refuse.
   const short = !!est && !!me && (me.credits.available < est.low || (me.credits.todayLeft !== null && me.credits.todayLeft < est.low));
+  // Allowed, but its upper end passes today's or this month's credits: said before Build, never blocking it (2026-12-18).
+  const cap = short ? null : capWarning(est, me?.credits, siteCredits.freePerDay, paddleOn);
 
   if (toCheckout && signedIn) return <PageWidget busy />;
   // A plan's button that can't sell (billing off) is answered at the top, signed in or out: the plan isn't on sale, then
@@ -457,7 +462,14 @@ export function CreateApp() {
                     {est && me.credits.available < est.low ? (
                       <>: not enough for this one.</>
                     ) : est && me.credits.todayLeft !== null && me.credits.todayLeft < est.low ? (
-                      <>, but today&apos;s free credits are used up. More tomorrow{paddleOn ? ", or on a paid plan now" : ""}.</>
+                      me.credits.todayLeft <= 0 ? (
+                        <>, but today&apos;s free credits are used up. More tomorrow{paddleOn ? ", or on a paid plan now" : ""}.</>
+                      ) : (
+                        <>
+                          , but only {credits(me.credits.todayLeft)} today, and a new game needs at least {credits(est.low)}. More tomorrow
+                          {paddleOn ? ", or on a paid plan now" : ""}.
+                        </>
+                      )
                     ) : (
                       <>
                         {me.credits.todayLeft !== null && <>, {credits(me.credits.todayLeft)} more today on Free</>}.
@@ -469,9 +481,20 @@ export function CreateApp() {
                   (session.problem ?? "Checking your credits…")
                 )}
               </p>
+              {cap && (
+                <Callout id="make-cap" className="make__cap" data-cap-warning={cap.kind}>
+                  {cap.text}
+                  {cap.link && (
+                    <>
+                      {" "}
+                      <TextLink href={cap.link.href}>{cap.link.label}</TextLink>
+                    </>
+                  )}
+                </Callout>
+              )}
               <div className="make__send">
-                {est && <span className="figures">about {estimateWord(est.typical)}</span>}
-                <Button type="submit" disabled={short} aria-disabled={ask !== null || undefined} busy={busy} busyLabel="Starting…">
+                {est && <span className="figures">{estimateText(est)}</span>}
+                <Button type="submit" disabled={short} aria-disabled={ask !== null || undefined} aria-describedby={cap ? "make-cap" : undefined} busy={busy} busyLabel="Starting…">
                   Build my game
                 </Button>
                 {/* With billing off there are no credits to get: /billing only says nothing is on sale, so no link. */}

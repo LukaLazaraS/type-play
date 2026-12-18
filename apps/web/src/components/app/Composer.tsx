@@ -17,7 +17,7 @@ import { picturesAsIcon } from "@/lib/icon";
 import { checkoutHref, HOLD_LINE, pack, paddleOn, planAbove, planFacts } from "@/content/billing";
 import { credits as siteCredits } from "@/content/site";
 import { ApiFailure } from "@/lib/api";
-import { dayOf, estimateWord, tooLong, untilUtcMidnight, usd, whenParts } from "@/lib/format";
+import { dayOf, estimateCredits, estimateText, estimateWord, tooLong, untilUtcMidnight, usd, whenParts } from "@/lib/format";
 import { saveAskFirst } from "@/lib/session";
 import { planName } from "./AccountSlot";
 import { EffortSwitch, effortLine, ModelSwitch, modelLine } from "./ModelPicker";
@@ -400,7 +400,7 @@ export function Composer({
           />
           {!going && est && (
             <span className={paidBy ? "composer__cost composer__cost--payer figures" : "composer__cost figures"}>
-              {paidBy ? together.cost(estimateWord(est.typical), paidBy) : `about ${estimateWord(est.typical)}`}
+              {paidBy ? together.cost(estimateCredits(est), paidBy) : estimateText(est)}
             </span>
           )}
           {/* "Ask me first" (2026-11-04), on a line of its own under Effort and the cost. */}

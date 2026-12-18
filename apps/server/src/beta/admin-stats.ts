@@ -3,7 +3,7 @@
 // another day), each account's builds by how they ended, what the AI cost us against the credits charged, every failed
 // or stopped build with the words that started it, and the days. Nothing is changed; like every admin command it writes
 // one BillingAudit row (who looked). The players' words are printed without control characters: read them as data.
-//   stats [--since 2026-10-24]   every account but TypePlay's own (showcase), from that day (default: all)
+//   stats [--since 2026-10-24] [--charges]   every account but TypePlay's own (showcase), from that day (default: all)
 //                                its last part is each account's Free use (beta 2, 2026-11-19: to size the Free plan)
 import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_CREDITS, FREE_MONTHLY_CREDITS, FREE_SIGNUP_CREDITS, fromTenths, toTenths } from "../credits/credits.js";
 import { startOfUtcDay } from "../credits/ledger-math.js";
@@ -93,6 +93,19 @@ export async function statsAdmin(prisma: PrismaClient, ledger: LedgerService, ar
   const ours = (m: { authorId: string | null }) => m.authorId === SHOWCASE_OWNER.id; // TypePlay's own fixes (admin run)
   const label = new Map(users.map((u) => [u.id, u.email]));
   const inviteOf = (email: string) => invites.find((v) => v.email === email.toLowerCase());
+
+  // --charges (2026-12-18, PLAN package 10): one JSON line per built answer, no account, no words (the estimate's measured
+  // set, apps/server/test/estimate-charges.json): its day, kind, AI, effort, genre, credits charged, AI dollars, minutes.
+  if (args.includes("--charges")) {
+    const genreOf = new Map(projects.map((p) => [p.id, p.genre]));
+    for (const m of messages) {
+      if (m.role !== "agent" || ours(m) || endOf(m) !== "built" || !m.model) continue;
+      const ran = min(m.startedAt, m.finishedAt);
+      const row = { at: day(m.createdAt), kind: kindOf.get(m.id), model: m.model, effort: m.effort ?? "medium", genre: genreOf.get(m.projectId) ?? null, credits: Number(m.credits ?? 0), usd: Number(Number(m.costUsd ?? 0).toFixed(4)), min: ran == null ? null : Number(ran.toFixed(1)), attempt: m.attempt, plan: m.plan, game: m.projectId };
+      console.log(JSON.stringify(row));
+    }
+    return;
+  }
 
   console.log(`TypePlay beta stats from ${sinceText ?? "the start"} (read ${when(new Date())} UTC); ${users.length} accounts, ${projects.length} games, ${messages.length} messages`);
   console.log(`feedback notes ${feedback}, gallery reports ${reports}, invites ${invites.length} (${invites.filter((v) => !v.usedAt).length} never signed in)`);

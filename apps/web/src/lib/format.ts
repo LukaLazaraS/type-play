@@ -17,6 +17,22 @@ export const creditsWord = (n: number) => `${credits(n)} ${Math.round(n * 10) ==
 export const estimateWord = (n: number, upper = false) =>
   n >= 10 ? `${one.format(upper ? Math.ceil(n - 1e-9) : Math.round(n))} credits` : creditsWord(n);
 
+/**
+ * The cost shown before a message runs (2026-12-18, PLAN package 10): one number hid how wide builds spread (a Fast new
+ * game "about 4.5 credits" was charged 2.7 to 7.6; the demo build 7.1), so where the upper end is 25% or more above the
+ * usual cost it is a range from the usual to the upper end, both rounded up: "about 5-8 credits", "about 0.4-0.7
+ * credits"; otherwise "about 4.5 credits" (estimateText; estimateCredits without the "about"). Never a number below the usual (the API keeps that at or above the median
+ * charge, apps/server/test/estimate.mjs), never an upper end below the hold.
+ */
+export function estimateCredits({ typical, high }: { typical: number; high: number }): string {
+  if (high < typical * 1.25) return estimateWord(typical);
+  const up = (n: number) => (n >= 1 ? Math.ceil(n - 1e-9) : Math.ceil(n * 10 - 1e-9) / 10);
+  const [from, to] = [up(typical), up(high)];
+  return from >= to ? estimateWord(typical) : `${one.format(from)}–${one.format(to)} credits`; // an en dash, read "to"
+}
+/** "about 5-8 credits", "about 18 credits": estimateCredits with its "about". */
+export const estimateText = (est: { typical: number; high: number }) => `about ${estimateCredits(est)}`;
+
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 /** "1 play", "940 plays", "1.2K plays", "10M plays": a play count as the gallery and the Share menu say it. */
