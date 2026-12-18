@@ -6,6 +6,7 @@ import type { CreditBalance, Effort, Estimate, Me, MessageImage, ModelChoice, Qu
 import { Ask } from "@/components/ui/Ask";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
+import { CapNote } from "@/components/ui/CapNote";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ErrorLine } from "@/components/ui/ErrorLine";
 import { TextArea } from "@/components/ui/Field";
@@ -17,6 +18,7 @@ import { picturesAsIcon } from "@/lib/icon";
 import { checkoutHref, HOLD_LINE, pack, paddleOn, planAbove, planFacts } from "@/content/billing";
 import { credits as siteCredits } from "@/content/site";
 import { ApiFailure } from "@/lib/api";
+import { capWarning } from "@/lib/capWarning";
 import { dayOf, estimateCredits, estimateText, estimateWord, tooLong, untilUtcMidnight, usd, whenParts } from "@/lib/format";
 import { saveAskFirst } from "@/lib/session";
 import { planName } from "./AccountSlot";
@@ -133,6 +135,8 @@ export function Composer({
   const model: ModelChoice = answering?.model ?? chosen;
   const sendEffort: Effort = answering?.effort ?? effort;
   const est = estimates[model];
+  // Past the account's credits or Free's day, said before Send (lib/capWarning.ts); someone else's game: their credits, not known here.
+  const cap = paidBy ? null : capWarning(est, me?.credits, paddleOn);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelKind | null>(null);
@@ -379,6 +383,7 @@ export function Composer({
             busy={busy}
             disabled={exporting || going}
             aria-disabled={ask !== null || undefined}
+            aria-describedby={!going && cap ? `cap-${kind}` : undefined}
           >
             <ArrowUp size={16} weight="bold" aria-hidden="true" />
             <span className="composer__label">Send</span>
@@ -403,6 +408,7 @@ export function Composer({
               {paidBy ? together.cost(estimateCredits(est), paidBy) : estimateText(est)}
             </span>
           )}
+          {!going && cap && <CapNote cap={cap} id={`cap-${kind}`} className="composer__cap" />}
           {/* "Ask me first" (2026-11-04), on a line of its own under Effort and the cost. */}
           <Checkbox
             size="small"

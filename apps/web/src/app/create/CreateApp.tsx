@@ -10,13 +10,12 @@ import { PlatformSwitch } from "@/components/app/PlatformSwitch";
 import { SignIn } from "@/components/app/SignIn";
 import { useEstimates } from "@/components/app/useEstimates";
 import { Ask } from "@/components/ui/Ask";
-import { Callout } from "@/components/ui/Callout";
 import { Button } from "@/components/ui/Button";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { ErrorLine } from "@/components/ui/ErrorLine";
-import { TextLink } from "@/components/ui/TextLink";
+import { CapNote } from "@/components/ui/CapNote";
 import { capWarning } from "@/lib/capWarning";
 import { TextArea } from "@/components/ui/Field";
 import { HintLines } from "@/components/ui/HintLines";
@@ -292,7 +291,7 @@ export function CreateApp() {
   // Get credits is the one thing to press, instead of a send the API would refuse.
   const short = !!est && !!me && (me.credits.available < est.low || (me.credits.todayLeft !== null && me.credits.todayLeft < est.low));
   // Allowed, but its upper end passes today's or this month's credits: said before Build, never blocking it (2026-12-18).
-  const cap = short ? null : capWarning(est, me?.credits, siteCredits.freePerDay, paddleOn);
+  const cap = short ? null : capWarning(est, me?.credits, paddleOn);
 
   if (toCheckout && signedIn) return <PageWidget busy />;
   // A plan's button that can't sell (billing off) is answered at the top, signed in or out: the plan isn't on sale, then
@@ -482,15 +481,7 @@ export function CreateApp() {
                 )}
               </p>
               {cap && (
-                <Callout id="make-cap" className="make__cap" data-cap-warning={cap.kind}>
-                  {cap.text}
-                  {cap.link && (
-                    <>
-                      {" "}
-                      <TextLink href={cap.link.href}>{cap.link.label}</TextLink>
-                    </>
-                  )}
-                </Callout>
+                <CapNote cap={cap} id="make-cap" className="make__cap" />
               )}
               <div className="make__send">
                 {est && <span className="figures">{estimateText(est)}</span>}

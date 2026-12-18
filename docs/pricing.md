@@ -112,12 +112,18 @@ more than arcade ones (median 5.9 vs 4.5; their core step $0.20-0.37 vs $0.11-0.
 side calls (reply, ideas, pitch, icon, size check) grew from ~$0.003 to ~$0.017 a build since the 12-04 icon, +0.3
 credit. No retries. Smart new games, Best new games at high and Best changes at high showed a "usually" below their median.
 
-The test (`apps/server/test/estimate.mjs` on `test/estimate-charges.json`, part of the server's `npm run check`): each
-group of 4+ builds is split by date, every second build held out; on the held-out builds "usually" must be within ±20%
-of their median and never below the group's median, and at least 80% must cost no more than the range's top. Error
-against the held-out medians: mean 8% new and old table, worst 15% new (Smart new game, +15%) vs 13% old; the old table
-was below the median in 4 of 7 groups, and 21 of 43 held-out builds cost more than the old "usually" vs 1 of 43 above the
-new range's top. A genre factor (puzzle dearer) is not in: 3 puzzle builds are too few.
+The test (`apps/server/test/estimate.mjs` on `test/estimate-charges.json`, part of the server's `npm run check`) is a fit
+check, not a held-out test: the table was set on all 101 charges. For each group of 8+ builds "usually" must be within
+±20% of the group's median and never below it, and at least 80% of its builds must cost no more than the range's top; it
+fails when new charges drift. Against those medians: mean error 5% new, 6% old; worst 14% new (Smart change at high, +14%)
+vs 18% old (Smart new game, -18%); the old table was below the median in 4 of 7 groups, and 43 of 90 of these builds cost
+more than the old "usually" vs 1 of 90 above the new range's top. **Held out for real** (printed by the same test, not held
+to it): each group split by day into halves, a number set from the first half's median misses the second half's median by
+more than 20% in 3 of 7 groups (Smart new game +25%, Fast change -22%, Best change at high -41%; mean 14%), so one number
+can't be promised within 20% from this much data; the app shows a range for those spreads, and in all 7 groups the second
+half's median is at or under the range's top. Smart new game's start minimum (the range's low end) went from 10 to 12.5
+credits; Free's start rule is unchanged (today's 5 must cover the low end, 3 for a Fast new game).
+A genre factor (puzzle dearer) is not in: 3 puzzle builds are too few.
 
 **Measured 2026-11-19 in beta 1** (live, read with `npm run admin:live -w @typeplay/server -- stats`; 54 built answers
 of 9 testers, 10-27 to 11-16; credits charged, p10 / median / p90, against the estimate the app showed then). New games:

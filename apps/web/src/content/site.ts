@@ -111,7 +111,7 @@ export const credits = {
 
 /**
  * About how many messages `budget` credits buy at `each` credits apiece, said so it never promises more than they buy:
- * rounded down, and from 50 up down to a multiple of 5 (1,300 credits at 15 a Smart game: "about 85", not 86.7).
+ * rounded down, and from 50 up down to a multiple of 5 (1,300 credits at 18.5 a Smart game: "about 70", not 70.3).
  * In tenths, so 100 credits at 0.4 is exactly 250.
  */
 export function about(budget: number, each: number): number {
@@ -152,7 +152,7 @@ export const plans: Plan[] = [
     row: 1,
     summary: "No card needed. Make games on Fast and play them in the browser.",
     features: [
-      `${credits.freePerMonth} credits a month, up to ${credits.freePerDay} a day: about ${about(credits.freePerMonth, t.fastGame)} Fast new games`,
+      `${credits.freePerMonth} credits a month: about ${about(credits.freePerMonth, t.fastGame)} Fast new games. A build starts while today's ${credits.freePerDay} last and may finish on the month's`,
       "Fast for new games and changes",
       // page-copy-proposals.md B1: the share page needs no account. No project download (Luka, 2026-11-27, D1 declined:
       // players take the Android files, never the whole project).

@@ -36,7 +36,7 @@ export const notOnSale = {
   /** What to do instead in the closed beta: credits by hand, for the invited testers (the address follows as a link). */
   beta: "During the closed beta, we add credits by hand: write to",
   /** What to do instead at the open launch. */
-  free: `Free is how to start: ${credits.freePerMonth} credits a month on Fast, up to ${credits.freePerDay} a day.`,
+  free: `Free is how to start: ${credits.freePerMonth} credits a month on Fast; a build starts while today's ${credits.freePerDay} last.`,
 } as const;
 
 /**

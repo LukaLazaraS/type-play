@@ -21,10 +21,10 @@ const check = process.argv.includes("--check");
 mkdirSync(out, { recursive: true });
 
 const CASES = {
-  fresh: { available: 20, todayLeft: 5, warn: true, buildOn: true },
-  used1: { available: 19, todayLeft: 4, warn: true, buildOn: true },
-  used3: { available: 17, todayLeft: 2, warn: false, buildOn: false },
-  month: { available: 4, todayLeft: 4, warn: true, buildOn: true },
+  fresh: { available: 20, todayLeft: 5, warn: "day", buildOn: true },
+  used1: { available: 19, todayLeft: 4, warn: "day", buildOn: true },
+  used3: { available: 17, todayLeft: 2, warn: null, buildOn: false },
+  month: { available: 4, todayLeft: 4, warn: "month", buildOn: true },
 };
 const SIZES = [
   { name: "390", viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -72,7 +72,10 @@ try {
       await page.reload({ waitUntil: "domcontentloaded" });
       await build.waitFor({ timeout: 30_000 });
       await page.locator(".make__send .figures").waitFor({ timeout: 30_000 });
+      // The dev server's Next.js badge sits over the Build area on a phone: not part of the page.
+      await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
       await page.waitForTimeout(400);
+      const kind = await page.locator("[data-cap-warning]").getAttribute("data-cap-warning").catch(() => null);
       const warning = page.locator("[data-cap-warning]");
       const shown = await warning.isVisible();
       const words = shown ? (await warning.innerText()).replace(/\s+/g, " ").trim() : "";
@@ -81,7 +84,7 @@ try {
       const enabled = await build.isEnabled();
       console.log(`  ${name} ${id}: cost "${cost}"; balance "${balance}"; Build ${enabled ? "on" : "off"}${shown ? `; warning "${words}"` : ""}`);
       if (check) {
-        ok(shown === c.warn, `${name} ${id}: the warning ${c.warn ? "shows" : "does not show"} before Build`);
+        ok(shown === !!c.warn && (!c.warn || kind === c.warn), `${name} ${id}: ${c.warn ? `the ${c.warn === "month" ? "warning (hot dot)" : "quiet note"} shows` : "nothing shows"} before Build`);
         ok(enabled === c.buildOn, `${name} ${id}: Build is ${c.buildOn ? "on (never blocked by the warning)" : "off (below the build's low end)"}`);
         if (c.warn && shown) {
           // Above Build in the reading order, so it is read before Build is pressed.
@@ -98,8 +101,9 @@ try {
         if (text === "200") await doubleText(page);
         await page.locator(".make__go").scrollIntoViewIfNeeded();
         await page.evaluate(() => {
-          const go = document.querySelector(".make__go");
-          if (go) window.scrollBy(0, go.getBoundingClientRect().top - window.innerHeight * 0.45);
+          // Build at the frame's foot, so the note and Build are in one picture (at 200% on a phone the note's top may be cut).
+          const b = [...document.querySelectorAll("button")].find((x) => x.textContent?.includes("Build my game"));
+          if (b) window.scrollBy(0, b.getBoundingClientRect().bottom - window.innerHeight + 24);
         });
         await page.waitForTimeout(250);
         await page.screenshot({ path: join(out, `${label}-${id}-${name}-text${text}.png`) });

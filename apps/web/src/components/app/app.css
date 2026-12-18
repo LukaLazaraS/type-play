@@ -447,15 +447,16 @@ body:has(.ws) .ground-band {
 .callout--sky {
   color: var(--on-sky);
 }
+/* In em (8px at 15px), so the dot grows with larger text and stays on the first line's middle (2026-12-18). */
 .callout::before {
   content: "";
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
+  width: 0.54em;
+  height: 0.54em;
+  margin-right: 0.54em;
   border-radius: 999px;
   background: var(--hot);
-  vertical-align: 1px;
+  vertical-align: 0.08em;
 }
 /* mark="check" (something done): a check in the text's own colour where the hot dot goes. */
 .callout--check::before {
@@ -1456,6 +1457,11 @@ body:has(.ws) .ground-band {
 /* The composer's tick on a line of its own, under Effort and the cost. */
 .checkbox.composer__ask {
   flex-basis: 100%;
+}
+/* The cap note before Send (ui/CapNote.tsx): a line of its own under Effort and the cost. */
+.composer__cap {
+  flex-basis: 100%;
+  font-size: 14px;
 }
 /* Answering: Send alone at the row's end. */
 .composer__row[data-answering] {
@@ -8505,9 +8511,19 @@ a.datarows__link:focus-visible {
   }
 }
 
-/* The cap warning before Build (CreateApp, lib/capWarning.ts, 2026-12-18): its own row of the Build area, under the
-   balance and above the cost and Build, so it is read before Build is pressed. */
+/* What a message may use past a limit (ui/CapNote.tsx, lib/capWarning.ts, 2026-12-18): past the account's credits the
+   Callout with the hot dot; past Free's day a quiet line in the balance line's muted 15px. On /create its own row of the
+   Build area, under the balance and above the cost and Build, so it is read before Build is pressed. */
+.cap-note {
+  max-width: 62ch;
+}
+.cap-note--quiet {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--on-paper-muted);
+  overflow-wrap: break-word;
+}
 .make__cap {
   flex-basis: 100%;
-  max-width: 62ch;
 }
