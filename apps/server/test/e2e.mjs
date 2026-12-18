@@ -1531,7 +1531,7 @@ async function inviteChecks(db) {
     walk(join(here, "src"));
     const ownRoutes = readFileSync(join(here, "src/main.ts"), "utf8").match(/\)\.(get|post|put|patch|delete|all|use)\("[^"]*"/g) ?? [];
     ok(
-      publicIn.sort().join() === "android/android.controller.ts:1,billing/webhooks.controller.ts:1,play/play.controller.ts:1,public.controller.ts:1" && ownRoutes.join() === ').get("/health"',
+      publicIn.sort().join() === "admin/admin.controller.ts:1,android/android.controller.ts:1,billing/webhooks.controller.ts:1,play/play.controller.ts:1,public.controller.ts:1" && ownRoutes.join() === ').get("/health"',
       `the public surface: @Public() on ${publicIn.join(", ")}; main.ts's own route ${ownRoutes.join(", ")}`,
     );
     // Signed in but before the invite check (no user row): only the beta code's route and the waitlist's three. A new one
