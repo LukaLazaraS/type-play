@@ -104,7 +104,8 @@ so every game works with all of them:
 - **Every action answers**: a pop (scale tween, `TRANS_BACK`), a particle burst, a floating
   "+5", a shake or red flash on damage; screens fade in and ignore taps for 0.3 s.
 - **Levels differ in more than numbers** (layout, goal, a new enemy or piece): level 1 easy
-  to win, the last a real challenge; all level numbers in one data script.
+  to win but never by one action (it takes real play), each later one harder, the last a real
+  challenge; all level numbers in one data script.
 
 ## Colours that read (the check measures every screenshot)
 
