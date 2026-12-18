@@ -80,6 +80,10 @@ each fruit by its body colour from the game's own `fruit.gd`, and takes the geom
 (40, 280) in a 720x1280 view. It swipes the best swap (a mouse drag on the computer; on the phone, a tap on the fruit and then
 on its neighbour, which the game also takes) and taps the "Next level" card when it shows. In the takes, one swap on level 1
 set off a cascade that cleared the level at once, and levels 2 to 4 show combos up to x6.
+**Fixed for new games 2026-12-18 (live in the API the same day):** the cause was 3 fruit kinds on level 1 (`levels.gd`). The
+puzzle genre now asks for at least 5 kinds, measured level-1 numbers and a level-1 bot test (`packages/agent/genres/puzzle/GENRE.md`,
+guarded by `packages/agent/tests/match3-level1.mjs`). A new Fast build of the same sentence (`u9y31xqabs-v1`) took 7-15 moves
+to clear level 1, against 1-2 for `rzd59w8z4g-v1` (`apps/web/scripts/play-level1.mjs`). This clip's takes still show the old build.
 
 **What changed on the way:** the recorder crashed after the build, on a CDP touch swipe ("Internal error", headless Edge). Its
 stack went down with it. So the play takes were recorded on the version 1 build's own play page on the games origin (what the
