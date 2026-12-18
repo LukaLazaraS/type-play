@@ -2790,14 +2790,14 @@ async function main() {
   ok(me.body.credits.available === 20 && me.body.credits.todayLeft === 5, "20 credits, 5 today");
   ok(me.body.credits.expiring?.amount === 20 && daysUntil(me.body.credits.expiring.at) >= 27 && daysUntil(me.body.credits.expiring.at) <= 32, "the 20 free credits end in a month (credits.expiring)");
   const est = await api(A, "GET", "/estimate?kind=new&model=fast");
-  ok(est.body.typical === 4.5 && est.body.low === 3 && est.body.high === 8 && est.body.needsConfirm === false, "estimate fast new: 4.5 (3-8), no ask on Free");
+  ok(est.body.typical === 4.8 && est.body.low === 3 && est.body.high === 8 && est.body.needsConfirm === false, "estimate fast new: 4.8 (3-8), no ask on Free");
   ok((await api(A, "GET", "/estimate?kind=x&model=fast")).body?.error === "bad_request", "bad estimate: bad_request");
   const high = (await api(A, "GET", "/estimate?kind=new&model=fast&effort=high")).body;
-  ok(high.typical === 5.6 && high.low === 3.8 && high.high === 10 && high.needsConfirm && high.effort === "high", "estimate fast new, high effort: x1.25 (a new game's factor), past Free's ask-first 8: asks");
+  ok(high.typical === 6.2 && high.low === 3.9 && high.high === 10.4 && high.needsConfirm && high.effort === "high", "estimate fast new, high effort: x1.3 (a new game's factor), past Free's ask-first 8: asks");
   const lowE = (await api(A, "GET", "/estimate?kind=edit&model=fast&effort=low")).body;
   ok(lowE.typical === 0.3 && lowE.low === 0.2 && lowE.high === 0.6 && lowE.effort === "low", "estimate fast edit, low effort: x0.8");
   const highE = (await api(A, "GET", "/estimate?kind=edit&model=fast&effort=high")).body;
-  ok(highE.typical === 0.8 && highE.low === 0.4 && highE.high === 1.4 && highE.effort === "high", "estimate fast edit, high effort: x2 (a change's factor)");
+  ok(highE.typical === 0.9 && highE.low === 0.4 && highE.high === 1.5 && highE.effort === "high", "estimate fast edit, high effort: x2.15 (a change's factor)");
   ok((await api(A, "GET", "/estimate?kind=new&model=fast&effort=max")).body?.error === "bad_request", "bad effort: bad_request");
 
   console.log("create a game");
