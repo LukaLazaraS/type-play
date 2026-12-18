@@ -5,19 +5,26 @@
 // on the computer, CDP touch on the phone), and the board is read again after the pops settle. Nothing is staged.
 import sharp from "sharp";
 
-const VIEW = [720, 1280];
-const CELL = 80;
-const ORIGIN = [40, 280];
-const N = 8;
-// fruit.gd's body colours (sRGB 0-255): apple, strawberry, orange, grape, lemon.
-const REF = [
-  [245, 66, 77],
-  [250, 77, 97],
-  [255, 153, 41],
-  [153, 92, 235],
-  [255, 230, 71],
-];
-const SEED = [255, 235, 128];
+/** A match-3 game's board as the reader sees it: the view, the cells (size, top-left corner, columns, rows), each piece
+ * kind's body colour (sRGB 0-255, index = kind) and, where two kinds share a colour, `twin`: the pair and the colour of the
+ * marks only the second has. DEMO is the demo game's (rzd59w8z4g, from its board_view.gd and fruit.gd: apple, strawberry,
+ * orange, grape, lemon; the strawberry's seeds tell it from the apple). Other games pass their own (play-level1.mjs). */
+const DEMO = {
+  view: [720, 1280],
+  cell: 80,
+  origin: [40, 280],
+  cols: 8,
+  rows: 8,
+  ref: [
+    [245, 66, 77],
+    [250, 77, 97],
+    [255, 153, 41],
+    [153, 92, 235],
+    [255, 230, 71],
+  ],
+  twin: { pair: [0, 1], mark: [255, 235, 128] },
+};
+const VIEW = DEMO.view;
 
 /** Where the game's 720x1280 view sits on the page (CSS px): the canvas, letterboxed by Godot's "keep" stretch. */
 async function viewBox(page) {
@@ -26,20 +33,21 @@ async function viewBox(page) {
   const s = Math.min(b.width / VIEW[0], b.height / VIEW[1]);
   return { s, x: b.x + (b.width - VIEW[0] * s) / 2, y: b.y + (b.height - VIEW[1] * s) / 2 };
 }
-const cellCss = (v, c, r) => [v.x + (ORIGIN[0] + (c + 0.5) * CELL) * v.s, v.y + (ORIGIN[1] + (r + 0.5) * CELL) * v.s];
+const cellCss = (v, c, r, geo = DEMO) => [v.x + (geo.origin[0] + (c + 0.5) * geo.cell) * v.s, v.y + (geo.origin[1] + (r + 0.5) * geo.cell) * v.s];
 
 /** The fruit on each cell, read off a picture of the page: per cell, the patch's pixels nearest each body colour. */
-async function readBoard(page, v, dpr) {
+async function readBoard(page, v, dpr, geo = DEMO) {
   const buf = await page.screenshot({ type: "png" });
   const { data, info } = await sharp(buf).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const grid = [];
-  for (let r = 0; r < N; r++) {
+  const { ref, twin } = geo;
+  for (let r = 0; r < geo.rows; r++) {
     const row = [];
-    for (let c = 0; c < N; c++) {
-      const [cx, cy] = cellCss(v, c, r);
-      const counts = [0, 0, 0, 0, 0];
+    for (let c = 0; c < geo.cols; c++) {
+      const [cx, cy] = cellCss(v, c, r, geo);
+      const counts = ref.map(() => 0);
       let seeds = 0;
-      const half = 22 * v.s;
+      const half = geo.cell * 0.275 * v.s;
       for (let dy = -half; dy <= half; dy += 1 / dpr) {
         for (let dx = -half; dx <= half; dx += 1 / dpr) {
           const px = Math.round((cx + dx) * dpr);
@@ -47,16 +55,19 @@ async function readBoard(page, v, dpr) {
           if (px < 0 || py < 0 || px >= info.width || py >= info.height) continue;
           const i = (py * info.width + px) * 3;
           const p = [data[i], data[i + 1], data[i + 2]];
-          const d = REF.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+          const d = ref.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
           const k = d.indexOf(Math.min(...d));
           if (d[k] < 26) counts[k]++;
-          if (Math.hypot(p[0] - SEED[0], p[1] - SEED[1], p[2] - SEED[2]) < 22) seeds++;
+          if (twin && Math.hypot(p[0] - twin.mark[0], p[1] - twin.mark[1], p[2] - twin.mark[2]) < 22) seeds++;
         }
       }
       let k = counts.indexOf(Math.max(...counts));
       if (counts[k] < 8) k = -1;
-      // Apple and strawberry are close reds: the strawberry has seeds.
-      if (k === 0 || k === 1) k = seeds > 3 ? 1 : counts[0] >= counts[1] ? 0 : 1;
+      // Two kinds of one colour (the demo's apple and strawberry, close reds): the second has the marks (seeds).
+      if (twin && twin.pair.includes(k)) {
+        const [a, b] = twin.pair;
+        k = seeds > 3 ? b : counts[a] >= counts[b] ? a : b;
+      }
       row.push(k);
     }
     grid.push(row);
@@ -66,24 +77,26 @@ async function readBoard(page, v, dpr) {
 
 /** Every swap that makes a line of 3+, with the number of fruit it clears (longest first, then lowest on the board). */
 function moves(g) {
+  const rows = g.length;
+  const cols = g[0].length;
   const lineAt = (b, r, c) => {
     const k = b[r][c];
     if (k < 0) return 0;
     let h = 1;
     for (let x = c - 1; x >= 0 && b[r][x] === k; x--) h++;
-    for (let x = c + 1; x < N && b[r][x] === k; x++) h++;
+    for (let x = c + 1; x < cols && b[r][x] === k; x++) h++;
     let v = 1;
     for (let y = r - 1; y >= 0 && b[y][c] === k; y--) v++;
-    for (let y = r + 1; y < N && b[y][c] === k; y++) v++;
+    for (let y = r + 1; y < rows && b[y][c] === k; y++) v++;
     return (h >= 3 ? h : 0) + (v >= 3 ? v : 0);
   };
   const found = [];
-  for (let r = 0; r < N; r++)
-    for (let c = 0; c < N; c++)
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
       for (const [dr, dc] of [[0, 1], [1, 0]]) {
         const r2 = r + dr;
         const c2 = c + dc;
-        if (r2 >= N || c2 >= N || g[r][c] < 0 || g[r2][c2] < 0 || g[r][c] === g[r2][c2]) continue;
+        if (r2 >= rows || c2 >= cols || g[r][c] < 0 || g[r2][c2] < 0 || g[r][c] === g[r2][c2]) continue;
         const b = g.map((row) => row.slice());
         [b[r][c], b[r2][c2]] = [b[r2][c2], b[r][c]];
         const score = lineAt(b, r, c) + lineAt(b, r2, c2);
@@ -191,4 +204,4 @@ export default async function play(ctx, { only, count = 14 } = {}) {
   }
   return out;
 }
-export { readBoard, moves, viewBox, cellCss, swipe, tap, VIEW };
+export { readBoard, moves, viewBox, cellCss, swipe, tap, VIEW, DEMO };
