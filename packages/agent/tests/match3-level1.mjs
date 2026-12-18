@@ -138,6 +138,8 @@ export function ruleFromGenre(text) {
 }
 
 // A game's level 1: the first entry in levels.gd with goal / moves / kinds, the size from board.gd.
+// A dev tool for one game, not a full parser: it takes the first {…} in levels.gd as level 1 and treats every goal as
+// pieces cleared (a colour or score goal is not modelled).
 function ruleFromGame(dir) {
   const gd = readdirSync(dir).filter((f) => f.endsWith(".gd")).map((f) => readFileSync(join(dir, f), "utf8"));
   const lv = readFileSync(join(dir, "levels.gd"), "utf8");

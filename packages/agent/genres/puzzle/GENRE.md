@@ -19,7 +19,7 @@ Use these as defaults, then make the game the player's own: theme, pieces, one t
   move, clear → gravity → refill → repeat until stable (cascades), each cascade step scoring
   more (combo ×2, ×3…); if no move is possible, reshuffle with a short message. At least 5
   piece kinds on any board 6x6 and up: with 3, random refills keep making lines and one swap's
-  cascade clears 30+ pieces; with 4, about 1 level in 8 is still won by one swap (measured).
+  cascade clears 30+ pieces; with 4 and goal 30, 1 level in 7 is still won by one swap (measured).
 - **Match-3 with levels**: a moves limit and a goal that changes between levels (score;
   collect N of a colour; break ice tiles); boards change shape (holes, ice) as levels go on;
   HUD panel: big moves number, the goal with gem icons and counts, score with a star bar.
@@ -27,8 +27,9 @@ Use these as defaults, then make the game the player's own: theme, pieces, one t
   greedy test bot (the swap that lines up the most pieces) plays each level. Level 1 is easy but
   real play, never won by one swap:
   Level 1 (8x8): 5 kinds, goal 50 pieces, 25 moves; the greedy bot's median 5-8 moves
-  (7x7: goal 40, 6x6: goal 30; a score or colour goal set to the same play; specials clear more,
-  so raise the goal until the game's own bot needs 5+: one test build needed 80). Each later level
+  (7x7: goal 40, 6x6: goal 30; a score or colour goal set to the same play). A bot that counts
+  the whole move (cascades, specials) clears more than these plain numbers assume: set the goal
+  from the game's own bot, aiming its median at 6-8 (one build needed goal 80). Each later level
   needs a higher bot median or gives fewer spare moves than the one before (bigger goal, fewer
   moves, a new goal type, holes or ice, a 6th kind); star targets come from its scores.
   Level-select map: a winding trail of stops (stars, a lock on locked ones) through a drawn
@@ -43,8 +44,9 @@ Use these as defaults, then make the game the player's own: theme, pieces, one t
   (0-3, 0.25), "Hints" 3 (0-9, 1) where there are hints.
 - **Test**: `test/core_test.tscn`: the board loads valid (match-3: no starting matches, a move
   exists; levels: the solver solves level 1; match-3 with levels: the greedy bot plays level 1
-  from 30 boards seeded with `seed(i)`, wins every one within the moves limit, none in 1 move,
-  median ≥ 5 moves), a valid move changes the board as the rules say, an invalid move is
+  from 30 boards, board i from fixed seed i in the generator that also makes its refills (`seed(i)`,
+  or the board's own `rng.seed = i`), wins every one within the moves limit, none in 1 move,
+  median ≥ 5 moves and ≤ the moves limit / 3), a valid move changes the board as the rules say, an invalid move is
   rejected, and winning/losing shows the right screen.
   `test/stress_test` ("Fast games"): the biggest board of the last level, a bot making moves the
   whole time (match-3: cascades and specials going off).
