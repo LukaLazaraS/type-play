@@ -9,7 +9,9 @@ import { join } from "node:path";
 
 const [dir, ...tags] = process.argv.slice(2);
 const VIEW = [720, 1280];
-const SCORE = [28, 40, 260, 60]; // x, y, w, h in the game's view: the score label (hud.gd _text("0", 46, 28, 36, 300 ...))
+// x, y, w, h in the game's view: the score label (hud.gd _text("0", 46, 28, 36, 300 ...)); DEMO_SCORE="x,y,w,h" for
+// another build's HUD (v3, 2026-12-18).
+const SCORE = process.env.DEMO_SCORE ? process.env.DEMO_SCORE.split(",").map(Number) : [28, 40, 260, 60];
 
 function onsets(wav) {
   const buf = readFileSync(wav);

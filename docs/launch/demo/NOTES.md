@@ -7,7 +7,19 @@ Android, voice or chat-change beat, because none was recorded.
 ## The files
 
 The cuts are not in git (renders): they sit here on disk and, as the durable copy, in the GitHub release
-[demo-clip-v2-20261217](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v2-20261217). A new version is a new release.
+[demo-clip-v3-20261218](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v3-20261218) (v2: [demo-clip-v2-20261217](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v2-20261217)). A new version is a new release.
+
+**Current: v3 (2026-12-18)**, a new real build whose level 1 takes real play: several swaps, then "Level clear!" (v2's
+level 1 cleared in one swap's cascade). Details in "v3" below. Release [demo-clip-v3-20261218](https://github.com/LukaLazaraS/type-play/releases/tag/demo-clip-v3-20261218).
+
+| File | Use | Duration | Size | fps | Resolution | Sound |
+|---|---|---|---|---|---|---|
+| [typeplay-demo-45s-16x9-v3.mp4](typeplay-demo-45s-16x9-v3.mp4) | YouTube, Product Hunt, X | 41.70 s | 6.08 MB | 30 | 1920x1080 | AAC 48 kHz, -16.0 LUFS, true peak -5.6 dBTP |
+| [typeplay-demo-45s-9x16-v3.mp4](typeplay-demo-45s-9x16-v3.mp4) | Shorts, Reels, TikTok | 42.00 s | 8.61 MB | 30 | 1080x1920 | AAC 48 kHz, -16.0 LUFS, true peak -5.6 dBTP |
+| [typeplay-demo-15s-9x16-v3.mp4](typeplay-demo-15s-9x16-v3.mp4) | Meta ad, Shorts (works muted) | 14.60 s | 3.17 MB | 30 | 1080x1920 | AAC 48 kHz, -16.0 LUFS, true peak -6.5 dBTP |
+| [typeplay-demo-v3.gif](typeplay-demo-v3.gif) | Reddit, README, Product Hunt (loops) | 9.83 s | 5.57 MB | 12 | 800x450 | none |
+
+v2 (history, still on disk beside v3):
 
 | File | Use | Duration | Size | fps | Resolution | Sound |
 |---|---|---|---|---|---|---|
@@ -178,17 +190,106 @@ clock and the real credit price, which is the honest gap the rivals hide (demo-v
 - **16:9 end card:** "Free to start. 13+" is 1.5× larger.
 - **Not done in round 1:** item 9 (a 9:16 play caption over the "Level clear!" card); fixed in v2 (Captions).
 
+## v3 (2026-12-18): a new build whose level 1 takes real play
+
+Why: v2's game ("Fruit Crush") cleared level 1 with one swap's cascade, so the clip showed one move and "Level clear!". The
+puzzle genre was fixed (commits `bbf221b`, `8473b0d`, `1999074`), and v3 records a new build made after that fix. Same cut
+structure, captions, caption places, colours, end card and v2 fixes (TV range, ink, phone bezel, GIF fade and tag).
+
+**The build** (one real build, no retake): `l7ej8wf7ds-v1`, "Fruit Swap", 3 levels (Sunny Orchard: clear 100 fruits in 25
+moves; Berry Lane: 30 cherries in 22; Lemon Hill: 120 in 22). Fast (claude-haiku-5-5), medium effort.
+
+| What | Number | Source |
+|---|---|---|
+| Price shown before Build | "about 4.5 credits" | /create |
+| Build time | **26 min** ("Fast · 26 min · 7.1 credits · version 1"; the clock read 26:20 on the last running frame). The API's record is 11:50:01.9 to 12:16:22.5 UTC (26.3 min) | the game page; the API |
+| Credits charged | **7.1** ("7.1 credits used"), more than the 4.5 shown before Build and more than Free's 5 a day | the game page; API |
+| Credits after | 12.9 left (was 20), 0 more today ("Today's free credits are used up. More tomorrow.") | the header; `/me` |
+| AI cost (API-equivalent) | **$0.405** over 25.9 min: step 1/2 core, 18.7 min, $0.372 (34 turns); step 2/2 polish, 7.2 min, $0.033. About $0.019 more for the icon, pitch, message, ideas and the classify | `packages/agent/runs.jsonl` line 274 (game `l7ej8wf7ds`) |
+
+**Product finding (not fixed by this job):** this build's 7.1 credits overran the shown 4.5-credit estimate by 58% and went
+over the Free plan's 5-a-day cap in one build.
+
+**Level 1, measured:** `play-level1.mjs` on this build: 10, 10, 14, 14, 17 moves to the card (median 14), none bounced. The
+play take's own run (both viewports) reached the card after 12 bot moves (11 swaps and 1 bounce), card "Level clear! 2020
+points · 14 moves left".
+
+**Play takes:** `demo-play-alone.mjs l7ej8wf7ds-v1 both 24 <raw> <geometry.json>`. 24 moves, not 16: level 1 takes 10-17,
+and the take goes on into level 2 for the phone beat. This build's board is the same 8x8 at (40, 280), but its title's Play
+button is at (360, 668) and the card's Next level at (360, 795), so the script takes an optional geometry file (`start`, `card`,
+`cardHold`; this one was `{"start":[360,668],"card":[360,795],"cardHold":2600,...}` with the six fruit colours as `ref`).
+`cardHold` keeps the card up 2.6 s before the tap (the first take tapped it after ~1.1 s; that take is in `raw/take1/`).
+
+**Level 1 in each cut, first render** (round 1 below changed the 9:16 45 s and 15 s rows; jump cuts between swaps, every piece at real speed with its own sound; no speed-ramp, so no
+"Sped up" chip on play; source seconds of `p-play`, cut times from the cut's start):
+
+| Cut | Level-1 swaps shown before "Level clear!" | Pieces | Card on screen |
+|---|---|---|---|
+| 45 s 16:9 | hook 2 (14.65-16.15, 20.9-22.4); play 4: score 60 → 1580 → 1890 → 1920 → 2020 (10.35-11.85, 27.1-28.6, 31.25-32.55, 33.3-34.85) | play 23.2-31.7 s | 28.8-31.7 s |
+| 45 s 9:16 | hook 2 (as 16:9); play 6: 60 → 530 → 1190 → 1640 → 1920 → 2020 (10.35-11.85, 17.05-18.55, 22.95-24.45, 27.1-28.6, 31.25-32.55, 33.3-34.85), then level 2 (38.6-43.0) | play 22.0-38.0 s | 30.6-33.6 s |
+| 15 s 9:16 | hook 2 (14.65-15.95, 20.9-22.2); play 2: 1890 → 1960 → 2020 (31.35-32.35, 33.45-34.85) | play 8.2-11.6 s | 10.3-11.6 s |
+| GIF | 2: 1640 → 1960 → 2020 (27.2-28.4, 33.4-34.85) | play 6.0-9.8 s | 8.3-9.8 s |
+
+The card appears at source ~34.5 s, so the play captions end before it (16:9 "Match 3. They pop." 3.0+2.2 s, 15 s and GIF
+"Then I played it." 1.7 s and 1.9 s); 9:16's "3 levels to clear." shows above the card, with it. The moments, caption times,
+level count and game region are in `raw/timeline.json` (`gameRegion` [1080, 1410, 0, 209]: v2's 1300 cut off this board's
+bottom row and the card's button).
+
+**Wait speed-ups** (clock 0:12 to 26:20 in every cut): 16:9 9 s ×224, 9:16 9 s ×224, 15 s 3.2 s ×1305 (was 3.8 s: the two
+level-1 swaps and the card took the time), GIF 3 s ×1568 (first render; round 1 below changed the 15 s and GIF waits).
+
+**Captions with this build's numbers:** "Free plan. Estimate: 4.5 credits.", "Real time: 26 min.", "Used 7.1 credits.
+Version 1.", "3 levels to clear." (round 1 wording).
+
+**Sync:** this game plays a swap sound when a swap starts, 0.16 s (the swap tween) before the pop and the score change, so
+the swap sounds read -146 to -194 ms against the score and are not drift; the pops are the measure. Raw takes
+(`demo-sync-check.mjs`, `DEMO_SCORE` set to this HUD): d-play median -19 ms (27 of 29 matched), p-play -11 ms (41 of 43),
+take 1's p-play -13 ms (50 of 52). Finished cuts, first render (the same rule on the cut's own frames and track, hook and play parts): 16:9 hook +3 / play -23 ms; 9:16 hook
++3 / play -17 ms (-28 to +27); 15 s hook +3 / play +23 ms. Every pop is within 28 ms, under 1 frame.
+
+**Checked:** ffprobe (sizes above, 30 fps / GIF 12, v2's resolutions, every cut no longer than v2's: 41.70 ≤ 42.67, 42.00 ≤
+42.30, 14.60 ≤ 14.60, 9.83 ≤ 9.83); `ebur128=peak=true` -16.0 LUFS on all three MP4s; frames every 1 s and a 0.1 s sheet
+around "Level clear!" in each cut, looked at: several swaps before the card, no one-swap clear, no caption over the card, no
+sign-in, email or dev badge. v2's four files unchanged (same sizes).
+
+**v3 fix round 1 (2026-12-18, the independent review; the same raw/, no new build or take):**
+1. **The bounce line.** In the main play take (take 2) the bot's one bounced swap (~29.45 s) left "Those don't line up. Try
+   another swap!" under the board through the last swaps and under the card, which read as the play failing. The 9:16 45 s
+   and 15 s play parts now come from the first take (`raw/take1/p-play`), which never bounced (9 swaps, 25 → 16 moves, card
+   "Level clear! 2440 points · 16 moves left" from 30.05 to 31.45 s; its sound sync -13 ms). 9:16 45 s: 6 swaps (10.35-11.85,
+   14.7-16.4, 18.9-20.2, 23.1-24.4, 25.2-26.4, 27.3-31.45 with its cascade and the card), then level 2 (31.55-36.4); the card
+   shows at 31.75-33.15 s of the cut. 15 s: 3 swaps from 62/100 (23.15-24.3, 25.25-26.1, 27.35-28.45), then the card
+   (30.0-31.4); card at 11.2-12.6 s. The hooks keep take 2's swaps from before the bounce; 16:9 and the GIF keep take 2,
+   whose crop to the game hides that line.
+2. **The typed sentence** is held whole, with its period, for 1.5 s or more: 9:16 45 s `p-type` 6.5-10.5 (1.5 s), 15 s
+   8.0-10.5 (1.5 s), 16:9 `d-type` 6.9-10.9 (1.9 s), GIF 7.9-10.4. Same lengths as before (the GIF's is 0.5 s shorter).
+3. **15 s:** the end card is 2.0 s (was 3.0) and the wait 3.0 s (was 3.2), so the play part is 4.5 s (was 3.4).
+4. **Price captions** (the manager's decision: the gap shown openly): "Free plan. Estimate: 4.5 credits." and "Used 7.1
+   credits. Version 1." on every cut that has them; "Real time: 26 min." stays.
+5. **GIF:** its wait is 3.5 s (was 3), so "Sped up ×1044" shows 1.5 s.
+Re-checked after round 1: ffprobe and loudness (table above), every cut no longer than v2's; sync on the finished play parts:
+16:9 play -23 ms, 9:16 hook +3 / play -3 ms (-60 to +28, 16 pops), 15 s hook +3 / play +7 ms (0 to +21), all within 2
+frames; 1 s frames and the 0.1 s Level clear! sheets looked at: no bounce line in any 9:16 level-1 shot, no caption over the
+card. Wait speed-ups now: 16:9 and 9:16 ×224, 15 s 3.0 s ×1565, GIF 3.5 s ×1044.
+
+**Code:** `demo-edit.mjs`: `DEMO_SUFFIX=-v3` writes the `-v3` names; a timeline moment may be a list of pieces; `T.d.pressSrc`,
+`T.gameRegion`, `T.levels`, `T.wait15`, `T.capTimes`, and since round 1 `T.chargeCap`, `T.end15`, `T.waitGif`,
+`T.p.playLongSrc` / `playShortSrc` (all optional, v2's values without them). `demo-play-alone.mjs`: the
+optional geometry file. `demo-sync-check.mjs`: `DEMO_SCORE`.
+
 ## Rebuild
 
 1. `npm run build -w @typeplay/server` (the API is run from `dist`).
-2. Recording, which makes one real Fast build (~4.4 credits of a throwaway Free account, ~$0.24 of AI, ~22 min):
+2. Recording, which makes one real Fast build on a throwaway Free account (v2: 22 min, 4.4 credits, $0.24 of AI; v3: 26 min,
+   7.1 credits, $0.41):
    `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-clip.mjs` (frames into `docs/launch/demo/raw/`, git-ignored).
    `DEMO_FAKE=1` is a dry run on the fake agent; `DEMO_TYPE_ONLY=1` retakes only the typing. After the build it waits for
    command files in `raw/cmd/` (stop with `raw/cmd/stop.mjs`).
 3. Play takes: `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-play-alone.mjs <buildId> both 16` (with the sound since v2; `demo-sync-check.mjs <rawDir>` measures the sync)
    (`demo-play.mjs` holds the board reader).
 4. Cut: set the moments in `raw/timeline.json` (source seconds), then
-   `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-edit.mjs` (about 4 min). It writes the four files here.
+   `node packages/agent/tools/cpu.mjs node apps/web/scripts/demo-edit.mjs` (about 4 min). It writes the four files here
+   (`DEMO_SUFFIX=-v3` adds a suffix to the names, `DEMO_CUTS=w45,v15` renders only those cuts).
 
 Shared files changed: `apps/web/scripts/dev-env.mjs` (opt-in `realAgent` for `startStack`; the default is unchanged) and
 `.gitignore` (`docs/launch/demo/raw/`). The real build also added its normal lines to `packages/agent/runs.jsonl` and its game
@@ -200,4 +301,5 @@ folder `data/projects/rzd59w8z4g` (git-ignored).
 - A real phone: the phone shots are an emulated touch viewport.
 
 `raw/` (v1 and v2 frames, 2.4 GB, git-ignored) was deleted on 2026-12-17 after the v2 cuts passed their checks, so the
-cuts can't be re-edited from frames: a rebuild records again (steps 2-3 above).
+cuts can't be re-edited from frames: a rebuild records again (steps 2-3 above). v3's `raw/` (5.8 GB) was deleted the same way on 2026-12-18
+after its cuts passed the final validation and fix round 1.

@@ -11,6 +11,11 @@
 // (each segment's audio as long as its encoded video), brought to -16 LUFS with a two-pass loudnorm (true peak -1.5 dB)
 // and muxed as AAC 48 kHz stereo.
 // The cut list (TIMELINE below) names the moments by source time, read off raw/state.json and the frames.
+// v3 (2026-12-18): DEMO_SUFFIX=-v3 writes typeplay-demo-45s-16x9-v3.mp4 etc. beside the older cuts (never over them). A
+// timeline moment may be a list of pieces (jump cuts between swaps, each at real speed, so each keeps its own sound), and
+// T.d.pressSrc names the Build press's source (v3: the d-type take itself; v1/v2: the first take's screencast). T.capTimes moves
+// a play caption ([at, dur, y]) so it ends before the Level clear! card it would cover; T.levels, T.wait15, T.waitGif, T.end15 and
+// T.chargeCap as the build has them; T.p.playLongSrc / playShortSrc take the 9:16 play from another take (v3: take1/p-play).
 import { chromium } from "playwright";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -26,6 +31,10 @@ const state = JSON.parse(readFileSync(join(raw, "state.json"), "utf8"));
 const INK = "#170d33";
 const HOT = "#ff5a36";
 const FPS = 30;
+const SUFFIX = process.env.DEMO_SUFFIX ?? "";
+const named = (file) => file.replace(/(\.[a-z0-9]+)$/, `${SUFFIX}$1`);
+/** A timeline moment as pieces: one { from, to } or a list of them. */
+const P = (x) => (Array.isArray(x) ? x : [x]);
 
 const ff = (args) => {
   const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
@@ -281,31 +290,31 @@ function wait(cut, src, seconds, caption, extra = []) {
 }
 const cuts = [];
 const mk = (name, file, size, extra = {}) => {
-  const c = { name, file, size, segments: [], ...extra };
+  const c = { name, file: named(file), size, segments: [], ...extra };
   cuts.push(c);
   return c;
 };
 // Round 1: on 16:9 the tall game is the phone take's game (HUD and board, 1080x1300 of its 1080x2338) as tall as the
 // frame over a blurred copy of itself; the phone beat is the computer's page with the phone's page in a phone's frame beside it.
-const GAME = { fit: "blur", region: [1080, 1300, 0, 209] };
+const GAME = { fit: "blur", region: T.gameRegion ?? [1080, 1300, 0, 209] }; // v3: [1080, 1410, 0, 209], the board and the card's button
 const PIP = { h: 940, x: 1330, y: 70 };
 const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
 
 {
   const c = mk("w45", "typeplay-demo-45s-16x9.mp4", [1920, 1080]);
-  segment(c, { src: "p-play", ...GAME, pieces: [T.p.hook], overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
-  segment(c, { src: "d-type", pieces: [T.d.typing], overlays: [cap("This is what I typed.", 0.3, 2.8)] });
-  segment(c, { src: "d-type", pieces: [T.d.price], overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
+  segment(c, { src: "p-play", ...GAME, pieces: P(T.p.hook), overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
+  segment(c, { src: "d-type", pieces: P(T.d.typing), overlays: [cap("This is what I typed.", 0.3, 2.8)] });
+  segment(c, { src: "d-type", pieces: P(T.d.price), overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
   // The real Build press: the first take's screencast (CSS-size frames, 1280x720), the one build of the clip; it ends on
   // "Starting…", before the empty loading page.
-  segment(c, { src: "old-d-type-cast", pieces: [T.d.press] });
+  segment(c, { src: T.d.pressSrc ?? "old-d-type-cast", pieces: P(T.d.press) });
   wait(c, "d-wait", 9, `Real time: ${realMin} min.`);
-  segment(c, { src: "d-still", pieces: [{ from: 0, to: 3 }], overlays: [cap(`${T.credits} credits. Version 1.`, 0.2, 2.8)] });
-  segment(c, { src: "p-play", ...GAME, pieces: [T.p.play], overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", 3.6, 2.8)] });
+  segment(c, { src: "d-still", pieces: [{ from: 0, to: 3 }], overlays: [cap(T.chargeCap ?? `${T.credits} credits. Version 1.`, 0.2, 2.8)] });
+  segment(c, { src: "p-play", ...GAME, pieces: P(T.p.play), overlays: [cap("It plays in your browser.", 0.3, 2.8), cap("Match 3. They pop.", ...(T.capTimes?.w45Pop ?? [3.6, 2.8]))] });
   segment(c, {
     src: "d-play",
-    pieces: [T.d.other],
-    pip: { src: "p-play", pieces: [T.p.other], ...PIP },
+    pieces: P(T.d.other),
+    pip: { src: "p-play", pieces: P(T.p.other), ...PIP },
     overlays: [{ kind: "phone", box: [PIP.x, PIP.y, pipW, PIP.h], at: 0, dur: 99 }, cap("Same game, phone size.", 0.3, 2.8), cap("Computer or phone.", 3.1, 2.2)],
   });
   segment(c, { src: "end", hold: 4, overlays: [{ kind: "end", text: END, at: 0, dur: 4 }] });
@@ -313,39 +322,39 @@ const pipW = Math.round((PIP.h * 1080) / 2338 / 2) * 2;
 {
   const c = mk("v45", "typeplay-demo-45s-9x16.mp4", [1080, 1920], { place: { wait: { fit: "crop", cropY: T.p.waitCropY } } });
   const pc = { fit: "crop", cropY: T.p.playCropY };
-  segment(c, { src: "p-play", ...pc, pieces: [T.p.hook], overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
-  segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: [T.p.typing], overlays: [cap("This is what I typed.", 0.3, 2.8)] });
-  segment(c, { src: "p-type", fit: "crop", cropY: T.p.priceCropY, pieces: [T.p.price], overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
+  segment(c, { src: "p-play", ...pc, pieces: P(T.p.hook), overlays: [cap("I typed *ONE* sentence.", 0.15, 2.85)] });
+  segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: P(T.p.typing), overlays: [cap("This is what I typed.", 0.3, 2.8)] });
+  segment(c, { src: "p-type", fit: "crop", cropY: T.p.priceCropY, pieces: P(T.p.price), overlays: [cap(`Free plan. ${T.estimate}.`, 0.2, 2.7)] });
   wait(c, "p-wait", 9, `Real time: ${realMin} min.`);
   // Lower, so the app's own "version 1" line above it shows (round 1).
-  segment(c, { src: "p-still", fit: "crop", cropY: 0, pieces: [{ from: 0, to: 3 }], overlays: [cap(`${T.credits} credits. Version 1.`, 0.2, 2.8, 0.62)] });
+  segment(c, { src: "p-still", fit: "crop", cropY: 0, pieces: [{ from: 0, to: 3 }], overlays: [cap(T.chargeCap ?? `${T.credits} credits. Version 1.`, 0.2, 2.8, 0.62)] });
   // Round 1: the computer beat is gone (its game was ~340 px in a black box); its time went to more phone play.
   segment(c, {
-    src: "p-play",
+    src: T.p.playLongSrc ?? "p-play",
     ...pc,
-    pieces: [T.p.playLong],
+    pieces: P(T.p.playLong),
     // v2: the first play caption sits low (62%), in the card's empty lower part: at 20% it covered "Level clear!" for ~2 s.
-    overlays: [cap("It plays in your browser.", 0.3, 2.8, 0.62), cap("Match 3. They pop.", 3.6, 2.8), cap("5 levels to clear.", 7.0, 2.8), cap("Made on the Free plan.", 10.4, 2.8)],
+    overlays: [cap("It plays in your browser.", 0.3, 2.8, 0.62), cap("Match 3. They pop.", ...(T.capTimes?.v45Pop ?? [3.6, 2.8])), cap(`${T.levels ?? 5} levels to clear.`, ...(T.capTimes?.v45Levels ?? [7.0, 2.8])), cap("Made on the Free plan.", ...(T.capTimes?.v45Free ?? [10.4, 2.8]))],
   });
   segment(c, { src: "end", hold: 4, overlays: [{ kind: "end", text: END, at: 0, dur: 4 }] });
 }
 {
   const c = mk("v15", "typeplay-demo-15s-9x16.mp4", [1080, 1920], { place: { wait: { fit: "crop", cropY: T.p.waitCropY } } });
   const pc = { fit: "crop", cropY: T.p.playCropY };
-  segment(c, { src: "p-play", ...pc, pieces: [T.p.hook15], overlays: [cap("I typed *ONE* sentence.", 0.1, 2.5)] });
-  segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: [T.p.typeShort], overlays: [cap("This is what I typed.", 0.15, 2.5)] });
-  wait(c, "p-wait", 3.8, `Real time: ${realMin} min.`);
-  segment(c, { src: "p-play", ...pc, pieces: [T.p.playShort], overlays: [cap("Then I played it.", 0.15, 2.6, 0.62)] });
-  segment(c, { src: "end", hold: 3, overlays: [{ kind: "end", text: END, at: 0, dur: 3 }] });
+  segment(c, { src: "p-play", ...pc, pieces: P(T.p.hook15), overlays: [cap("I typed *ONE* sentence.", 0.1, 2.5)] });
+  segment(c, { src: "p-type", fit: "crop", cropY: 0, pieces: P(T.p.typeShort), overlays: [cap("This is what I typed.", 0.15, 2.5)] });
+  wait(c, "p-wait", T.wait15 ?? 3.8, `Real time: ${realMin} min.`);
+  segment(c, { src: T.p.playShortSrc ?? "p-play", ...pc, pieces: P(T.p.playShort), overlays: [cap("Then I played it.", ...(T.capTimes?.v15Played ?? [0.15, 2.6, 0.62]))] });
+  segment(c, { src: "end", hold: T.end15 ?? 3, overlays: [{ kind: "end", text: END, at: 0, dur: T.end15 ?? 3 }] });
 }
 {
   // The GIF: a loop that fades from ink and back to ink (round 1: a smooth seam), the play part cropped to the game, and a
   // small typeplay.app tag throughout.
   const c = mk("gif", "typeplay-demo.gif", [800, 450], { gif: { fps: 12 }, crf: 14 });
   const tag = (dur) => ({ kind: "tag", text: "typeplay.app", at: 0, dur });
-  segment(c, { src: "d-type", fade: [0.35, 0.01], pieces: [T.d.typeGif], overlays: [cap("I typed *ONE* sentence.", 0.1, 2.8), tag(9)] });
-  wait(c, "d-wait", 3, `Real time: ${realMin} min.`, [tag(9)]);
-  segment(c, { src: "p-play", ...GAME, fade: [0.01, 0.4], pieces: [T.p.playGif], overlays: [cap("Then I played it.", 0.1, 3.2), tag(9)] });
+  segment(c, { src: "d-type", fade: [0.35, 0.01], pieces: P(T.d.typeGif), overlays: [cap("I typed *ONE* sentence.", ...(T.capTimes?.gifTyped ?? [0.1, 2.8])), tag(9)] });
+  wait(c, "d-wait", T.waitGif ?? 3, `Real time: ${realMin} min.`, [tag(9)]);
+  segment(c, { src: "p-play", ...GAME, fade: [0.01, 0.4], pieces: P(T.p.playGif), overlays: [cap("Then I played it.", ...(T.capTimes?.gifPlayed ?? [0.1, 3.2])), tag(9)] });
 }
 
 const only = process.env.DEMO_CUTS?.split(",");
