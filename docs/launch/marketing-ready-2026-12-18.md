@@ -126,6 +126,7 @@ and fills in today's real numbers where `{…}` stands.
 > A game from one sentence, no account needed to play: https://typeplay.app/play/showmatch3?ref=reddit-sideproject
 >
 > One question: after the first build, what would make you send a second message?
+- **Not posted 2026-12-19:** Claude in Chrome answered "Claude cannot access this site" for `old.reddit.com` (the block is the extension's, on reddit.com), so the live rules were not read and nothing was posted; the automation Edge was proven and closed. Other ways: Luka posts it by hand from this section; or Luka allows reddit.com for the extension and HQ re-runs the step.
 - **Against the benchmark (Deconstruct Sun):** the same parts (video, who and why, what it does, real numbers, price, one
   question), plus an honest time and price. The Not-AI pin means the post must read like a person's project, not an AI
   launch: no hype words, the slow part said first.
