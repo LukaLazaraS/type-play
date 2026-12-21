@@ -1773,10 +1773,12 @@ close check OK, export 9 s, a 109,208,944-byte `.exe`, a 39,001,066-byte zip; th
 two owner exports through api.typeplay.app from the signed-in page (Robot Runner 10 s, Spike Cat 3 downloaded with the
 page's own button, SHA-256 as shown there); both `.exe`s ran on this PC and closed with exit code 0. Then `WINDOWS_EXPORT:
 "1"`, `api` and `site`. (The site's Windows pages were already live since the 12-21 site deploy, while the API was still
-owner-only.) **Known faults, not fixed**: (1) the running window's title bar shows Godot's icon even when the `.exe`
-file has the game's: the export sets only `application/icon`, not the project's own icon; (2) the showcase games export
-with no icon (`icon: "none"`, Windows' plain program icon on the file): `iconFor` looks in the game's folder and
-`gamesBuildsDir`, and theirs exist only on typeplay.dev; the owner's Android export uses the same lookup. **Next**: a Linux build, GodotSteam features (achievements, overlay), keyboard hints instead of touch hints in the Steam
+owner-only.) **Two icon faults fixed and live (2026-12-22)**: (1) the running window showed Godot's icon: `project.godot` now gets
+`config/icon` too, not only the preset's `application/icon` (the file's); (2) the showcase games exported with
+`icon: "none"`: `iconFor` now reads the published build's `icon.png` from the bucket when builds are on R2
+(`publishedIcon`; Android, Play and iOS exports share it), and an icon over 1 MB is cut to 512 px instead of skipped.
+Checked on live exports of Robot Runner (its own icon) and Spike Cat (no icon of its own, so its start screen): the
+picture is on the file and in the title bar, exit code 0. **Next**: a Linux build, GodotSteam features (achievements, overlay), keyboard hints instead of touch hints in the Steam
 screenshots.
 
 **Env keys**: `WINDOWS_EXPORT` (`1` everyone, `admins` ADMIN_EMAILS only, else off: every route 503 `windows_off`,
@@ -1818,17 +1820,17 @@ keeps the latest build in `data/windows/<projectId>/` for 30 days or until the n
 **Icon and version**: Godot 4.7 sets the `.exe`'s icon and version info itself (`application/modify_resources`), no
 rcedit or Wine: checked on this PC (Explorer's icon and VersionInfo `FileVersion` `<version>.<build>.0.0`, ProductName
 the game's name). On the live Linux runner the version info takes (2026-12-16: ProductName "Rooftop Ninja",
-FileVersion 1.0.0.0, read on this PC from the live-built `.exe`); the game's own icon there is unverified until an export
-that has one (the hand-run had none, so Godot's own showed); if it does not take, the build still works with Godot's icon. The icon is the game's own (as Android's launcher icon), else its start
+FileVersion 1.0.0.0, read on this PC from the live-built `.exe`); so does the game's own icon (2026-12-22, Robot Runner and Spike Cat,
+read from the live-built `.exe`s); with none, the build still works with Godot's icon. The icon is the game's own (as Android's launcher icon), else its start
 screen.
 
 **Disk and time**: the server image adds only `windows_release_x86_64.exe` from the templates, 109,268,480 bytes
 (104.2 MiB). An exported `.exe` is about 109 MB; the zip about 37-39 MB. On this PC (12 cores, BelowNormal) a build took
 27-41 s through the API (import ~9 s, close check ~6 s, export ~18 s, zip ~3 s).
 
-**Tests**: `npm run test:steam` (121 unit checks: the PATCH validator, steps and Valve's waits, the SteamPipe script, the
+**Tests**: `npm run test:steam` (144 unit checks: the PATCH validator, steps and Valve's waits, the SteamPipe script, the
 store texts, the AI answers for each kind of game, the preset and `project.godot`, the helper without lambdas, the zip
-read back, the runner's flags against the API's, the capsule sizes), `npm run test:steam:e2e` (46: fake job and
+read back, the runner's flags against the API's, the capsule sizes), `npm run test:steam:e2e` (47: fake job and
 pictures on an API and database of its own), and on Windows `node packages/agent/tools/cpu.mjs npm run
 test:windows:real -w @typeplay/server` (the real export of Rooftop Ninja and Gem Crush through the API, then
 `scripts/windows-run-check.ps1` starts each `.exe`, sends input, takes pictures, full screen, a resized window, closes
