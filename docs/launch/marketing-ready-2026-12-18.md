@@ -244,7 +244,7 @@ In [launch-sites/](launch-sites/): [logo-512.png](launch-sites/logo-512.png) (51
 
 | | Peerlist Launchpad | Fazier | TinyLaunch |
 |---|---|---|---|
-| Free? | Yes, free; "a limited number of projects" a week ([Peerlist FAQ](https://help.peerlist.io/individual/launchpad/frequently-asked-questions-about-spotlight-by-peerlist)) | Basic is free **if the site links back** to Fazier (homepage or footer), "reviewed & listed within 30 days"; paid $29-139 ([fazier.com/submit](https://fazier.com/submit)) | Standard Launch is free, in a queue (~4 weeks per [launchdirectories](https://launchdirectories.com/directory/tinylaunch); the site shows 984 queued); Premium $39 skips it ([tinylaunch.com/pricing](https://tinylaunch.com/pricing)) |
+| Free? | Yes, free; "a limited number of projects" a week ([Peerlist FAQ](https://help.peerlist.io/individual/launchpad/frequently-asked-questions-about-spotlight-by-peerlist)) | Basic is free **if the site links back** to Fazier (homepage or footer), "reviewed & listed within 30 days"; the real form (12-22) also wants 3 comments on other products and a Domain Rating above 0; paid $29-139 ([fazier.com/submit](https://fazier.com/submit)) | Standard Launch is free, in a queue (~4 weeks per [launchdirectories](https://launchdirectories.com/directory/tinylaunch); the site shows 984 queued); Premium $39 skips it ([tinylaunch.com/pricing](https://tinylaunch.com/pricing)) |
 | Who | A verified **individual** profile with real name and photo (Luka's), not a company page (same FAQ) | Any account | Any account |
 | Form (third-party) | Name ≤ 45, tagline ≤ 60, description ≤ 5,000, up to 3 categories, up to 10 built-with tags, logo 500×500, up to 4 covers 1200×630 (≤ 15 MB), demo video ≤ 100 MB or a URL, project URL; name, tagline, cover and demo link are required ([producthunt-alternatives guide](https://producthunt-alternatives.com/guides/peerlist-launchpad), [favors.dev](https://favors.dev/blog/peerlist-launchpad-guide)) | Name ≤ 40, tagline ≤ 60, description (limit unverified), logo 512 square, 2-4 screenshots 1200×628, one category and up to 3 topics, link ([ideaproof](https://ideaproof.io/launch-directories/fazier), [saascity](https://saascity.io/directories/fazier)) | Name ≤ 30, tagline ≤ 60, description ≤ 10,000 without links, category, URL, logo PNG/JPG/WebP < 0.2 MB (512×512); screenshots unverified ([ideaproof](https://ideaproof.io/launch-directories/tinylaunch-tinylaun-ch)) |
 | Launch day | Weeks start Monday and run a week; schedule from the project page ("Schedule Launch"). Mon-Tue random order, then ranked by upvotes, comments, views and clicks; top 3 get a badge and the newsletter, top 5 a backlink. Asking for upvotes breaks the rules: ask for feedback. Start time: unverified | Daily board, said to start 00:00 PST (unverified); the free badge must stay visible, ≥ 120 px wide | Weekly periods from Monday, by votes; top 3 get a badge and a backlink |
@@ -257,17 +257,26 @@ without login, at least 120 px wide; Fazier auto-detects it. A plain text link i
 fazier.com/submit). In the site footer since commit `b3e06aa` (featured, dark theme, 120 px), deployed 12-21; it must
 stay there while the listing is up.
 
-**Results, 2026-12-21:**
+**Results, 2026-12-22** (all three signed in; none submitted yet; screenshots in [launch-sites/proof/](launch-sites/proof/)):
 
-| Site | Result |
-|---|---|
-| Peerlist Launchpad | Waiting on login: not signed in in the automation Edge; its Launchpad page is left open for Luka |
-| Fazier | Waiting on login (badge condition met): not signed in; fazier.com/submit left open |
-| TinyLaunch | Waiting on login: not signed in; tinylaunch.com/login left open |
+| Site | Result | What is left |
+|---|---|---|
+| Peerlist Launchpad | Profile form filled (username `lukalazarashvili`, bio "I make TypePlay and mobile games."). Stopped at terms: "This is my personal profile, and I agree to the TnC and Code of Conduct" ([shot](launch-sites/proof/peerlist-terms.png)) | Luka ticks it and clicks "Agree & Create Profile"; then HQ adds the project, schedules (this week if open, else 12-28) and posts the maker comment. Peerlist also shows "You can't interact yet. Complete Basic Details and 4…" (the rest not read) |
+| Fazier | Not submitted. The free route needs a Domain Rating above 0 and typeplay.app is **0** (Ahrefs free checker, 39 linking websites, [shot](launch-sites/proof/fazier-dr0.jpg)); it also needs **3 comments on other products** first, "Verify Badge" stays disabled ([shot](launch-sites/proof/fazier-comments.jpg)). Its only skip is the $29 Lite plan (not taken) | Re-check DR (parked list). Once above 0: Luka's OK for 3 comments in their name, then submit `https://typeplay.app/?ref=fazier`. Keep the footer badge |
+| TinyLaunch | Maker profile saved (handle `lukalazarashvili`); product form filled, not sent ([shot](launch-sites/proof/tinylaunch-form.jpg)). Stopped at its pledge checkbox: "I will not upvote my own launch more than once…" | Luka ticks it and clicks "Create Product"; then HQ picks the free queue (that step not seen yet) |
 
-One needs-you line covers all three. After "launch sites in": fill each form from this section (check every field
-against the real form), submit; Peerlist: schedule for the current week (12-21 if still open, else the next Monday) and
-post the maker comment.
+The Peerlist and TinyLaunch tabs are left open in the automation Edge for those two clicks.
+
+**Package 10 live check, 2026-12-22** (spare account on typeplay.app; nothing built, no credits used):
+- **Estimate before Build: shows** (real, the spare's 189 Ultra credits): Fast "about 5-8", Smart "about 19", Best "about
+  46-60", the picked AI's again beside Build ([shot](launch-sites/proof/estimate-spare.jpg)). No cap warning, correctly: every
+  upper end is under 189.
+- **Cap warning: both kinds show, Build stays on.** The balance was **faked in the browser only** (the page's `GET /me` answer
+  rewritten over DevTools; live page, live estimate, no database write): Free with 20 left, 5 today: "May use up to 8
+  credits, more than the 5 left today. It still finishes…" ([shot](launch-sites/proof/cap-warning-day.png)); 6 left: "May use
+  up to 8 credits, and you have 6. If it needs more, it stops…" ([shot](launch-sites/proof/cap-warning-month.png)).
+  Not covered: a real Free account's balance from the API (would need the spare's live plan changed).
+- Signed back in as admin after (the admin Overview loaded).
 
 **Maker comment for Peerlist (its first comment, asks for feedback, not votes):**
 > I make TypePlay on my own. Type a game in one sentence; an AI builds it in Godot, test-runs it, and you play it in the
