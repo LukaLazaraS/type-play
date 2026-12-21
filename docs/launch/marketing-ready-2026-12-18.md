@@ -251,9 +251,23 @@ In [launch-sites/](launch-sites/): [logo-512.png](launch-sites/logo-512.png) (51
 | Our date | **Mon 12-21**: schedule for the week of 12-21 | **Mon 12-21** submit; listed within 30 days | **Mon 12-21** submit to the free queue |
 | Link | `https://typeplay.app/?ref=peerlist` | `https://typeplay.app/?ref=fazier` | `https://typeplay.app/?ref=tinylaunch` |
 
-**Fazier's free route needs a Fazier link on typeplay.app.** That is a small site change (one footer link or badge), which
-this job does not make (its scope is `docs/launch/` only): HQ makes it as its own change in `apps/web` on 12-21, before
-submitting. Without it, Fazier is $29 (Lite), which the plan has no money for in step 5.
+**Fazier's free route needs a Fazier badge on typeplay.app: done and live 2026-12-21.** Fazier's own rule (Help
+Center, "How to embed Fazier badge", read 12-21): its badge image linked to fazier.com, homepage or footer, visible
+without login, at least 120 px wide; Fazier auto-detects it. A plain text link is not enough ("Free with embed badge" on
+fazier.com/submit). In the site footer since commit `b3e06aa` (featured, dark theme, 120 px), deployed 12-21; it must
+stay there while the listing is up.
+
+**Results, 2026-12-21:**
+
+| Site | Result |
+|---|---|
+| Peerlist Launchpad | Waiting on login: not signed in in the automation Edge; its Launchpad page is left open for Luka |
+| Fazier | Waiting on login (badge condition met): not signed in; fazier.com/submit left open |
+| TinyLaunch | Waiting on login: not signed in; tinylaunch.com/login left open |
+
+One needs-you line covers all three. After "launch sites in": fill each form from this section (check every field
+against the real form), submit; Peerlist: schedule for the current week (12-21 if still open, else the next Monday) and
+post the maker comment.
 
 **Maker comment for Peerlist (its first comment, asks for feedback, not votes):**
 > I make TypePlay on my own. Type a game in one sentence; an AI builds it in Godot, test-runs it, and you play it in the
