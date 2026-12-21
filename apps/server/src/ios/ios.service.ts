@@ -1088,7 +1088,7 @@ export class IosService implements OnModuleInit, OnApplicationShutdown {
     void app;
     const version = project.currentVersion ? await this.prisma.version.findUnique({ where: { projectId_n: { projectId: project.id, n: project.currentVersion } }, select: { buildId: true } }) : null;
     const android = await this.prisma.androidApp.findUnique({ where: { projectId: project.id } });
-    const source = this.android.iconFor((android ?? { iconPng: null }) as AndroidApp, projectDir(project.id), version?.buildId ?? "", project.ownerIconPng);
+    const source = await this.android.iconFor((android ?? { iconPng: null }) as AndroidApp, projectDir(project.id), version?.buildId ?? "", project.ownerIconPng);
     if (!source) return null;
     return iosIcon(source.png);
   }

@@ -26,8 +26,10 @@ import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { fileSlug } from "../games/download.js";
 import { readGameFile } from "../games/files.js";
+import { publishedIcon } from "../games/publish.js";
 import { zip } from "../games/zip.js";
 import type { AndroidApp, AndroidBuild, AndroidKey, Prisma, User } from "../generated/prisma/client.js";
+import { storeIconFor } from "../play/pictures.js";
 import { PrismaService } from "../prisma.js";
 import { AccessService } from "../access/access.service.js";
 import { RunRegistry } from "../runs/registry.js";
@@ -501,16 +503,18 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
    * own from the Share menu, then the build's meta/ICON.png in the folder, then the published builds/<buildId>/icon.png; a
    * real icon, `game`; kind `own` is only the user's PNG for the app, so the build list names each), else the version's poster (the game folder's, then the published one). Also the Play wizard's
    * store icon source (play/play.service.ts). */
-  iconFor(app: AndroidApp, dir: string, buildId: string, ownerIcon?: Uint8Array | null): { png: Buffer; kind: "poster" | "own" | "game" } | null {
+  async iconFor(app: AndroidApp, dir: string, buildId: string, ownerIcon?: Uint8Array | null): Promise<{ png: Buffer; kind: "poster" | "own" | "game" } | null> {
     if (app.iconPng && pngInfo(Buffer.from(app.iconPng))) return { png: Buffer.from(app.iconPng), kind: "own" };
     for (const file of [
       () => (ownerIcon ? Buffer.from(ownerIcon) : null),
       () => folderIcon(dir),
-      () => (/^[a-z0-9][a-z0-9-]{0,80}$/.test(buildId) ? readFileSync(join(config.gamesBuildsDir, buildId, "icon.png")) : null),
+      () => publishedIcon(buildId),
     ]) {
       try {
-        const png = file();
-        if (png && png.length <= 1 << 20 && png.subarray(0, 8).equals(PNG) && pngInfo(png)) return { png, kind: "game" };
+        const png = await file();
+        if (!png || !png.subarray(0, 8).equals(PNG) || !pngInfo(png)) continue;
+        // Over the runner's 1 MB for a file (Black Hole Galaxy's is 1.1 MB): cut to the store's 512 square.
+        return { png: png.length <= 1 << 20 ? png : await storeIconFor(png), kind: "game" };
       } catch {
         // no such picture
       }
@@ -555,7 +559,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     if (!claimed.count) return;
     await this.emit(await this.prisma.androidBuild.findUniqueOrThrow({ where: { id: row.id } }));
     const owner = await this.prisma.project.findUnique({ where: { id: row.projectId }, select: { ownerIconPng: true } });
-    const icon = this.iconFor(app, dir, version?.buildId ?? "", owner?.ownerIconPng);
+    const icon = await this.iconFor(app, dir, version?.buildId ?? "", owner?.ownerIconPng);
     const handle = startAndroidJob({
       dir,
       buildId: row.id,
@@ -749,7 +753,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     const app = await this.prisma.androidApp.findUnique({ where: { projectId } });
     if (!app) throw notFound("Set up Android for this game first.");
     const version = project.currentVersion ? await this.prisma.version.findUnique({ where: { projectId_n: { projectId, n: project.currentVersion } }, select: { buildId: true } }) : null;
-    const icon = this.iconFor(app, projectDir(projectId), version?.buildId ?? "", project.ownerIconPng);
+    const icon = await this.iconFor(app, projectDir(projectId), version?.buildId ?? "", project.ownerIconPng);
     if (!icon) throw notFound("This game has no icon picture yet: upload one, or its start screen is used once it has one.");
     return icon.png;
   }

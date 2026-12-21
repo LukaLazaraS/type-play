@@ -17,6 +17,8 @@ import { capsuleLayout, STEAM_CAPSULES, STEAM_MAX_SHOTS, STEAM_MIN_SHOTS, STEAM_
 
 const here = dirname(dirname(fileURLToPath(import.meta.url)));
 process.env.DATA_DIR ??= mkdtempSync(join(tmpdir(), "tp-steam-"));
+// The published icons are read from the bucket, as live; its answers are stubbed below ("the icon's source").
+Object.assign(process.env, { GAMES_PUBLISH: "r2", CLOUDFLARE_ACCOUNT_ID: "test", R2_ACCESS_KEY_ID: "test", R2_SECRET_ACCESS_KEY: "test" });
 const L = await import("../dist/steam/logic.js");
 const { windowsArgsOf } = await import("../dist/steam/job.js");
 const { networkOfFolder } = await import("../dist/steam/network.js");
@@ -310,6 +312,39 @@ const storeArgs = new Function(`class JobError extends Error {}; const GENRES = 
 const sa = storeArgsOf({ commit: "b".repeat(40), orientation: "portrait", name: "Gem Crush", setId: "s1", genre: "runner", device: "steam" });
 ok(sa.includes("--device") && sa[sa.indexOf("--device") + 1] === "steam" && storeArgs(sa).device === "steam", "the store job takes --device steam on both sides");
 ok(/capsule-\*\.jpg/.test(src) && /library-\*\.png/.test(src), "the runner delivers the capsules of a Steam set");
+
+// ---- the icon's source --------------------------------------------------------------------------------------------------
+console.log("the icon's source");
+{
+  const { AndroidService } = await import("../dist/android/android.service.js");
+  const { default: sharp } = await import("sharp");
+  const { randomBytes } = await import("node:crypto");
+  const small = await sharp({ create: { width: 1024, height: 1024, channels: 3, background: "#e33" } }).png().toBuffer();
+  const big = await sharp(randomBytes(1024 * 1024 * 3), { raw: { width: 1024, height: 1024, channels: 3 } }).png().toBuffer();
+  const empty = mkdtempSync(join(tmpdir(), "tp-noicon-"));
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = new URL(typeof url === "string" ? url : (url.url ?? url)).pathname;
+    asked.push(path);
+    const png = path.endsWith("/robot-runner-v2/icon.png") ? small : path.endsWith("/big-v1/icon.png") ? big : null;
+    return png ? new Response(png) : new Response("", { status: 404 });
+  };
+  try {
+    const iconFor = (id) => AndroidService.prototype.iconFor.call({}, { iconPng: null }, empty, id, null);
+    const show = await iconFor("robot-runner-v2");
+    ok(show?.kind === "game" && show.png.equals(small), "a showcase game (nothing in its folder): the published build's icon, from the bucket");
+    const cut = await iconFor("big-v1");
+    const m = cut && (await sharp(cut.png).metadata());
+    ok(big.length > 1 << 20 && cut?.kind === "game" && cut.png.length <= 1 << 20 && m.width === 512, "an icon over 1 MB is cut to 512, not skipped");
+    ok((await iconFor("no-icon-v1")) === null, "no picture anywhere: none");
+    const n = asked.length;
+    ok((await iconFor("../x")) === null && asked.length === n, "a bad build id asks for nothing");
+  } finally {
+    globalThis.fetch = realFetch;
+    rmSync(empty, { recursive: true, force: true });
+  }
+}
 
 // ---- the capture's capsules ---------------------------------------------------------------------------------------------
 console.log("the capture");

@@ -359,7 +359,7 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
       project.currentVersion ? this.prisma.version.findUnique({ where: { projectId_n: { projectId: project.id, n: project.currentVersion } }, select: { buildId: true } }) : null,
       this.prisma.androidApp.findUnique({ where: { projectId: project.id } }),
     ]);
-    const source = this.android.iconFor((app ?? { iconPng: null }) as AndroidApp, projectDir(project.id), version?.buildId ?? "", project.ownerIconPng);
+    const source = await this.android.iconFor((app ?? { iconPng: null }) as AndroidApp, projectDir(project.id), version?.buildId ?? "", project.ownerIconPng);
     if (!source) return null;
     try {
       return { png: await storeIconFor(source.png), kind: source.kind };

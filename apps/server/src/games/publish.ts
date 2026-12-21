@@ -79,6 +79,21 @@ export async function publishedPoster(buildId: string): Promise<Buffer | null> {
   }
 }
 
+/** A published build's icon.png (the games origin's folder, or the bucket: the showcase games' icons are only there);
+ * null when it has none. */
+export async function publishedIcon(buildId: string): Promise<Buffer | null> {
+  if (!BUILD_ID.test(buildId)) return null;
+  try {
+    if (config.gamesPublish === "r2") {
+      const res = await r2Get(`builds/${buildId}/icon.png`);
+      return res ? Buffer.from(await res.arrayBuffer()) : null;
+    }
+    return readFileSync(join(config.gamesBuildsDir, buildId, "icon.png"));
+  } catch {
+    return null;
+  }
+}
+
 /** Publishes the build; says whether a poster went with it. */
 export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean; icon: boolean; shot: boolean }> {
   if (!BUILD_ID.test(b.buildId)) throw new Error(`bad build id: ${b.buildId}`);
