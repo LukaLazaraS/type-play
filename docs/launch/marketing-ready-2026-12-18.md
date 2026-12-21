@@ -257,15 +257,14 @@ without login, at least 120 px wide; Fazier auto-detects it. A plain text link i
 fazier.com/submit). In the site footer since commit `b3e06aa` (featured, dark theme, 120 px), deployed 12-21; it must
 stay there while the listing is up.
 
-**Results, 2026-12-22** (all three signed in; none submitted yet; screenshots in [launch-sites/proof/](launch-sites/proof/)):
+**Results, 2026-12-22** (screenshots in [launch-sites/proof/](launch-sites/proof/); Luka accepted Peerlist's terms and
+TinyLaunch's pledge himself):
 
 | Site | Result | What is left |
 |---|---|---|
-| Peerlist Launchpad | Profile form filled (username `lukalazaras`, his GitHub handle: Peerlist cuts usernames at 15 characters; bio "I make TypePlay and mobile games."). Stopped at terms: "This is my personal profile, and I agree to the TnC and Code of Conduct" ([shot](launch-sites/proof/peerlist-terms.png)) | Luka ticks it and clicks "Agree & Create Profile"; then HQ adds the project, schedules (this week if open, else 12-28) and posts the maker comment. Peerlist also shows "You can't interact yet. Complete Basic Details and 4…" (the rest not read) |
-| Fazier | Not submitted. The free route needs a Domain Rating above 0 and typeplay.app is **0** (Ahrefs free checker, 39 linking websites, [shot](launch-sites/proof/fazier-dr0.jpg)); it also needs **3 comments on other products** first, "Verify Badge" stays disabled ([shot](launch-sites/proof/fazier-comments.jpg)). Its only skip is the $29 Lite plan (not taken) | Re-check DR (parked list). Once above 0: Luka's OK for 3 comments in their name, then submit `https://typeplay.app/?ref=fazier`. Keep the footer badge |
-| TinyLaunch | Maker profile saved (handle `lukalazarashvili`); product form filled, not sent ([shot](launch-sites/proof/tinylaunch-form.jpg)). Stopped at its pledge checkbox: "I will not upvote my own launch more than once…" | Luka ticks it and clicks "Create Product"; then HQ picks the free queue (that step not seen yet) |
-
-The Peerlist and TinyLaunch tabs are left open in the automation Edge for those two clicks.
+| TinyLaunch | **Scheduled: Mon 2027-01-25**, midnight PT, free Standard queue, pending their review ("usually less than 24 hours"; [shot](launch-sites/proof/tinylaunch-scheduled.jpg)). 12-28 to 01-18 had no free place. TinyLaunch launch id 43049, under [the dashboard](https://www.tinylaunch.com/dashboard/products) | HQ: check the review passed (parked #33) |
+| Peerlist Launchpad | Profile [peerlist.io/lukalazaras](https://peerlist.io/lukalazaras) at 50% (can interact); project [TypePlay](https://peerlist.io/lukalazaras/project/typeplay) saved at 100%; maker comment posted 12-22 ([shot](launch-sites/proof/peerlist-project-comment.jpg)). **Launch not scheduled**: on Peerlist's Monday the box only offers "Launch Project" into the running week 52 ([shot](launch-sites/proof/peerlist-launch-week52.jpg)) | (1) Luka adds a profile photo: the FAQ allows only profiles with a real name **and profile picture** to launch. (2) HQ, Tue 12-22 afternoon to Sun 12-27: project → Launch → "Schedule Launch" (week of 12-28), per [their how-to](https://help.peerlist.io/individual/launchpad/how-to-launch-a-project-on-peerlist-launchpad) (parked #33) |
+| Fazier | Not submitted. The free route needs a Domain Rating above 0 and typeplay.app is **0** (Ahrefs free checker, 39 linking websites, [shot](launch-sites/proof/fazier-dr0.jpg)); it also needs **3 comments on other products** first, "Verify Badge" stays disabled ([shot](launch-sites/proof/fazier-comments.jpg)). Its only skip is the $29 Lite plan (not taken) | Re-check DR (parked #32). Once above 0: Luka's OK for 3 comments in their name, then submit `https://typeplay.app/?ref=fazier`. Keep the footer badge |
 
 **Package 10 live check, 2026-12-22** (spare account on typeplay.app; nothing built, no credits used):
 - **Estimate before Build: shows** (real, the spare's 189 Ultra credits): Fast "about 5-8", Smart "about 19", Best "about
