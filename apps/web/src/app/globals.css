@@ -1845,6 +1845,18 @@ q {
     color: var(--sun);
   }
 }
+/* Fazier's launch badge (Footer.tsx): its 182x43 SVG at 120px, Fazier's minimum width; a line box no taller than the
+   badge, so the row keeps its height as far as it can. */
+.footer__badge {
+  display: inline-flex;
+  align-self: center;
+  line-height: 0;
+}
+.footer__badge img {
+  width: 120px;
+  height: auto;
+  border-radius: 6px;
+}
 
 /* Launcher: a game opened full-screen from its icon */
 .launcher {

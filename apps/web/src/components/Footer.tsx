@@ -23,6 +23,18 @@ export function Footer() {
           <Address value={site.email} />
         </a>
         {site.phone && <a href={`tel:${site.phone.replace(/[^\d+]/g, "")}`}>{site.phone}</a>}
+        {/* Fazier's free launch: its own badge, hot-linked so Fazier auto-detects it, at least 120px wide, homepage or
+            footer (Fazier Help Center, "How to embed Fazier badge", read 2026-12-21; docs/launch/marketing-ready-2026-12-18.md §2). */}
+        <a className="footer__badge" href="https://fazier.com" target="_blank" rel="noopener">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Fazier's own badge URL is what it detects */}
+          <img
+            src="https://fazier.com/api/v1/public/badges/launch_badges.svg?badge_type=featured&theme=dark"
+            alt="Featured on Fazier"
+            width={120}
+            height={28}
+            loading="lazy"
+          />
+        </a>
       </nav>
     </footer>
   );
