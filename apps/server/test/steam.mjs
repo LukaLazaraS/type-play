@@ -232,6 +232,9 @@ ok(/\[autoload\]\n\nTypePlayDesktop="\*res:\/\/typeplay_desktop.gd"/.test(pg), "
 ok(patchForWindows(pg, { appName: 'Cat "Jump"' }) === pg, "patching twice changes nothing");
 const own = patchForWindows(`[application]\n\nboot_splash/image="res://splash.png"\n\n[autoload]\n\nGame="*res://game.gd"\nTypePlayDesktop="*res://planted.gd"\n`, { appName: "X" });
 ok(/boot_splash\/image="res:\/\/splash.png"/.test(own) && !/show_image=false/.test(own) && /Game="\*res:\/\/game.gd"/.test(own) && !/planted/.test(own), "the game's own boot picture and autoloads stay; a planted helper is replaced");
+const iconed = patchForWindows(`[application]\n\nconfig/name="Game"\nconfig/icon="res://icon.svg"\nconfig/icon.windows="res://a.png"\nconfig/windows_native_icon="res://b.ico"\nrun/main_scene="res://main.tscn"\n`, { appName: "X", icon: true });
+ok((iconed.match(/^config\/(?:icon|windows_native_icon).*$/gm) ?? []).join() === 'config/icon="res://export/windows/icon.png"' && /run\/main_scene/.test(iconed) && (patchForWindows(iconed, { appName: "X", icon: true }).match(/^config\/icon=/gm) ?? []).length === 1, "the window's icon is the game's: ours is the only one named, once");
+ok(/config\/icon="res:\/\/icon.svg"/.test(patchForWindows(`[application]\n\nconfig/icon="res://icon.svg"\n`, { appName: "X" })), "no icon of ours: the project's own stays");
 ok(argsProblem({ game: "g", appName: "X", version: "1.2.0.0" }) === null, "good flags pass");
 for (const [o, what] of [
   [{ game: "", appName: "X", version: "1.0.0.0" }, "no game"],

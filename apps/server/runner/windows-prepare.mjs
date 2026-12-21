@@ -6,7 +6,8 @@
 // the game inside it, no console window, the icon and version details set by Godot itself: no rcedit, no Wine); sets the
 // window's title (application/config/name of the copy), hides Godot's boot logo when the game names no boot picture,
 // and adds the desktop helper (windows-desktop.gd: the window fits the screen, F11 or Alt+Enter for full screen) as an
-// autoload; copies the icon to export/windows/. Prints `@@icon own|none`.
+// autoload; copies the icon to export/windows/ and names it for the .exe file (the preset) and for the running window's
+// title bar and taskbar (application/config/icon). Prints `@@icon own|none`.
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ export const WINDOWS_PRESET_NAME = 'Windows Desktop';
 export const FILE_VERSION_RE = /^(\d{1,5})\.(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/;
 export const HELPER_NAME = 'TypePlayDesktop';
 export const HELPER_FILE = 'typeplay_desktop.gd';
+export const ICON_RES = 'res://export/windows/icon.png';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 const quote = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -54,7 +56,7 @@ export function windowsPreset(n, o) {
     'binary_format/architecture="x86_64"',
     'codesign/enable=false',
     'application/modify_resources=true',
-    `application/icon=${o.icon ? quote('res://export/windows/icon.png') : '""'}`,
+    `application/icon=${o.icon ? quote(ICON_RES) : '""'}`,
     'application/console_wrapper_icon=""',
     'application/icon_interpolation=4',
     `application/file_version=${quote(o.version)}`,
@@ -93,7 +95,7 @@ export function withWindowsPreset(cfg, o) {
   return out.join('\n');
 }
 
-/** project.godot for Windows: no editor plugins, the window's title, no Godot logo at start, the desktop helper. */
+/** project.godot for Windows: no editor plugins, the window's title and icon, no Godot logo at start, the desktop helper. */
 export function patchForWindows(text, o) {
   let t = String(text).replace(/\r\n/g, '\n');
   const hasSection = (name) => new RegExp(`^\\[${name}\\]\\s*$`, 'm').test(t);
@@ -106,6 +108,12 @@ export function patchForWindows(text, o) {
   const name = `config/name=${quote(o.appName)}`;
   if (/^config\/name\s*=.*$/m.test(t)) t = t.replace(/^config\/name\s*=.*$/m, name);
   else addToSection('application', name);
+  // The running window's icon: Godot reads it from the project, not from the .exe (its own icon showed in the title bar).
+  // Any the game names goes first, also windows_native_icon and per-platform ones (icon.windows), which would win over ours.
+  if (o.icon) {
+    t = t.replace(/^config\/(?:icon|windows_native_icon)(?:\.[\w.]+)?\s*=.*\n?/gm, '');
+    addToSection('application', `config/icon=${quote(ICON_RES)}`);
+  }
   // The game opens on itself, never on Godot's logo; a boot picture the game set itself stays (as android-prepare.mjs).
   if (!/^boot_splash\/image\s*=\s*"[^"]+"/m.test(t)) {
     if (/^boot_splash\/show_image\s*=/m.test(t)) t = t.replace(/^boot_splash\/show_image\s*=.*$/m, 'boot_splash/show_image=false');
@@ -120,13 +128,14 @@ export function patchForWindows(text, o) {
 export function prepare(o) {
   const game = resolve(o.game);
   if (!existsSync(join(game, 'project.godot'))) throw new Error(`no project.godot in ${game}`);
+  const icon = !!o.icon && existsSync(o.icon) && statSync(o.icon).size < 8 << 20;
   const presets = join(game, 'export_presets.cfg');
-  writeFileSync(presets, withWindowsPreset(existsSync(presets) ? readFileSync(presets, 'utf8') : '', { ...o, icon: !!o.icon }));
-  writeFileSync(join(game, 'project.godot'), patchForWindows(readFileSync(join(game, 'project.godot'), 'utf8'), o));
+  writeFileSync(presets, withWindowsPreset(existsSync(presets) ? readFileSync(presets, 'utf8') : '', { ...o, icon }));
+  writeFileSync(join(game, 'project.godot'), patchForWindows(readFileSync(join(game, 'project.godot'), 'utf8'), { ...o, icon }));
   cpSync(join(HERE, 'windows-desktop.gd'), join(game, HELPER_FILE));
   mkdirSync(join(game, 'export', 'windows'), { recursive: true });
   writeFileSync(join(game, 'export', '.gdignore'), '');
-  if (o.icon && existsSync(o.icon) && statSync(o.icon).size < 8 << 20) {
+  if (icon) {
     cpSync(o.icon, join(game, 'export', 'windows', 'icon.png'));
     return 'own';
   }
