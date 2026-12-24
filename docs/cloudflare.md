@@ -4,19 +4,17 @@ Cloudflare holds both domains: **typeplay.app** (the site, with logins) and **ty
 (users' games). They are separate so a game's code can never read the site's login cookies.
 Everything below was set up on 2026-10-14 in Luka's account (Lazarashvili02@gmail.com's Account).
 
-## 1. Email: hello@typeplay.app → Luka's Gmail (free)
+## 1. Email: hello@typeplay.app → Google Workspace (since 2026-12-11)
 
 - **Why:** Paddle wants a contact email on the site; the terms, privacy and refund pages show
   it; beta testers write to it.
-- **DNS records added on typeplay.app** (by Email Routing; never delete them):
-  - 3 × MX `route1/2/3.mx.cloudflare.net`: mail for typeplay.app goes to Cloudflare.
-  - TXT SPF `v=spf1 include:_spf.mx.cloudflare.net ~all`: only Cloudflare may send as typeplay.app (`~all`: others are marked suspicious).
-  - TXT DKIM `cf2024-1._domainkey`: signature so forwarded mail isn't marked as spam.
-- **Rule:** hello@typeplay.app → Gmail. Catch-all is off: mail to any other address is dropped.
-- **Limit:** receive only. Replies go out from the Gmail address. When the app sends its own
-  email (logins, receipts) or we reply as hello@, the sending service must be added to the SPF
+- **Mailbox:** founder@typeplay.app (Google Workspace Business Starter); hello@ is its free alias.
+  Cloudflare Email Routing, which forwarded hello@ to Gmail until then, is off.
+- **DNS records on typeplay.app** (Google's; never delete them; checked 2026-12-24):
+  MX `smtp.google.com`; TXT SPF `v=spf1 include:_spf.google.com ~all`; TXT DKIM `google._domainkey`;
+  TXT DMARC `_dmarc` `v=DMARC1; p=none`.
+- When the app sends its own email (logins, receipts), the sending service must be added to the SPF
   record, or those emails land in spam.
-- **Check:** Email → Email Routing → Activity log.
 
 ## 2. R2 file storage (subscription turned on)
 
@@ -73,8 +71,8 @@ read and deleted with the R2 keys, and the bucket was deleted. Nothing is left.
   Roll or Delete; R2 → Manage API Tokens → delete typeplay-r2-objects and make a new one. Put the
   new values in `.env`.
 - **Unexpected bill:** R2 page → usage; Billing → Subscriptions.
-- **Email stopped arriving:** Email Routing → Settings: all records should be "Locked"; Activity log
-  shows what happened to each mail.
+- **Email stopped arriving:** admin.google.com (as founder@): is the Workspace subscription active?
+  Then the MX record above.
 - Keys live only in the root `.env` (git-ignored, never committed); later also on the server.
 
 ## 6. Live since 2026-10-15 (made by `node deploy/deploy.mjs setup`)
