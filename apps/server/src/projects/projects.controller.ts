@@ -135,6 +135,7 @@ export class ProjectsController {
       closed = true;
       clearInterval(heartbeat);
       unsubscribe();
+      left();
     };
     const unsubscribe = this.events.subscribe(id, (e) => (held ? held.push(e) : send(e)), {
       userId: user.id,
@@ -142,6 +143,10 @@ export class ProjectsController {
         close();
         res.end();
       },
+    });
+    const left = this.events.opened(user.id, (replaced) => {
+      close();
+      res.end(replaced ? "event: replaced\n\n" : undefined);
     });
     req.on("close", close);
     try {

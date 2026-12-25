@@ -253,6 +253,31 @@ try {
     await call(F2, "DELETE", `/projects/${other.body.id}`);
   }
 
+  console.log("streams: at most 10 a user, and none of a closed account's");
+  const S = `dev:e2e-${stamp}-sa@test.local`;
+  await call(S, "GET", "/me");
+  /** The account's stream, with whether it has ended and what came last. */
+  const listen = async () => {
+    const s = { ended: false, text: "", ctrl: new AbortController() };
+    const res = await fetch(`${api.url}/me/events`, { headers: { Authorization: `Bearer ${S}` }, signal: s.ctrl.signal });
+    (async () => {
+      const dec = new TextDecoder();
+      for await (const c of res.body) s.text += dec.decode(c, { stream: true });
+      s.ended = true;
+    })().catch(() => {});
+    return s;
+  };
+  const streams = [];
+  for (let i = 0; i < 20; i++) streams.push(await listen());
+  await sleep(1000);
+  const gone = streams.map((s, i) => (s.ended ? i : -1)).filter((i) => i >= 0);
+  ok(gone.join() === "0,1,2,3,4,5,6,7,8,9", `20 opened: the oldest 10 ended (${gone.join() || "none"})`);
+  ok(streams.slice(0, 10).every((s) => /event: replaced\n\n$/.test(s.text)), "each told it was replaced");
+  ok((await call(S, "DELETE", "/me", { confirm: "DELETE" })).status === 200, "the account closed");
+  await sleep(1000);
+  ok(streams.every((s) => s.ended), `its other streams end (${streams.filter((s) => !s.ended).length} still open)`);
+  for (const s of streams) s.ctrl.abort();
+
   console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");
   await sleep(1500);

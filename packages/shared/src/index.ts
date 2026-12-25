@@ -2145,7 +2145,8 @@ export interface ApiError {
 }
 
 // ---- Live run events -----------------------------------------------------------------------
-// GET /projects/:id/events streams Server-Sent Events, `data: <RunEvent JSON>` per event.
+// GET /projects/:id/events streams Server-Sent Events, `data: <RunEvent JSON>` per event. A user has at most 10 streams
+// open (these and GET /me/events together): one more ends the oldest with `event: replaced` and no data.
 // The browser reads it with fetch() (so it can send the Authorization header), not EventSource.
 // On connect the server first sends a "snapshot" so a page opened mid-run catches up; when no run
 // is active it sends the snapshot and keeps the stream open for the next run (heartbeat comments

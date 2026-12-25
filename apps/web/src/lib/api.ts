@@ -410,7 +410,8 @@ export type StreamState = "connecting" | "live" | "retrying" | "stopped";
  * Authorization header. Reconnects on a drop (1, 2, 4, 8, 15 s) and when nothing, not even the 20 s heartbeat, has
  * arrived for 45 s. A 401, 403 (the closed beta) or 404, or no sign-in token, ends it for good: onState("stopped"), then
  * onFatal (`notFound`: the sentence for a 404). `lastId`: the last event id it saw (SSE's `id:` field), sent back as
- * Last-Event-ID on every connect when there is one. Returns a function that stops it.
+ * Last-Event-ID on every connect when there is one. The API keeps 10 streams per user: the oldest is ended with
+ * `event: replaced`, and connects again only once its tab is looked at. Returns a function that stops it.
  */
 function streamEvents<E>(
   path: string,
@@ -432,6 +433,7 @@ function streamEvents<E>(
     while (!stopped) {
       ctrl = new AbortController();
       const current = ctrl;
+      let replaced = false;
       let lastSeen = Date.now();
       watchdog = setInterval(() => {
         if (Date.now() - lastSeen > 45_000) current.abort();
@@ -473,6 +475,7 @@ function streamEvents<E>(
           while ((cut = buffer.indexOf("\n\n")) >= 0) {
             const lines = buffer.slice(0, cut).split("\n");
             buffer = buffer.slice(cut + 2);
+            if (lines.includes("event: replaced")) replaced = true;
             const eventId = lines.findLast((l) => l.startsWith("id:"))?.slice(3).trim();
             const data = lines
               .filter((l) => l.startsWith("data:"))
@@ -496,6 +499,10 @@ function streamEvents<E>(
       }
       if (stopped) return;
       onState("retrying");
+      if (replaced) {
+        await lookedAt(current.signal);
+        continue;
+      }
       attempt += 1;
       await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** (attempt - 1), 15_000)));
     }
@@ -507,6 +514,23 @@ function streamEvents<E>(
     ctrl?.abort();
     if (watchdog) clearInterval(watchdog);
   };
+}
+
+/** Resolves when this tab has the user: now, or when it is next brought to the front (or `signal` aborts). */
+function lookedAt(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const seen = () => {
+      if (document.visibilityState !== "visible" && !signal.aborted) return;
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("focus", seen);
+      signal.removeEventListener("abort", seen);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("focus", seen);
+    signal.addEventListener("abort", seen);
+    if (signal.aborted || document.hasFocus()) seen();
+  });
 }
 
 /** GET /projects/:id/events as a stream of RunEvents (streamEvents); every connect starts with a snapshot. */

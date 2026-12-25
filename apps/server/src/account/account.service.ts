@@ -11,6 +11,7 @@ import { AuthService } from "../auth/auth.service.js";
 import { BillingService } from "../billing/billing.service.js";
 import { badRequest } from "../common/api-error.js";
 import { CreditsService } from "../credits/credits.service.js";
+import { EventBus } from "../events/event-bus.js";
 import type { User } from "../generated/prisma/client.js";
 import { MembersService } from "../members/members.service.js";
 import { PushService } from "../notify/push.service.js";
@@ -38,6 +39,7 @@ export class AccountService {
     private readonly push: PushService,
     private readonly attachments: AttachmentsService,
     private readonly members: MembersService,
+    private readonly events: EventBus,
   ) {}
 
   /** Everything we keep about the account, for the "Download my data" file. */
@@ -161,6 +163,7 @@ export class AccountService {
         this.log.error(`account ${user.id} closed, but its Supabase sign-in record is left (delete it in Supabase > Authentication): ${e}`),
       );
     }
+    this.events.endAll(user.id);
     this.log.log(`account ${user.id} closed`);
     return { ok: true };
   }

@@ -1133,6 +1133,8 @@ which every end goes through (a run's: `succeed`, `stopTooBig`, `fail`; a build 
 (`GET /projects/:id/events`: the game page, the build pill), then, **unless the player stopped it** (Stop, or the game or the
 account deleted meanwhile), the account's notice (`RunNotice`, its words written once in `src/notify/notices.ts`):
 
+- **At most 10 streams a user** (games' and the account's together, `events/event-bus.ts`): one more ends the oldest with
+  `event: replaced`, and its page connects again only when it is looked at. Closing the account ends them all.
 - **The account's stream**, `GET /me/events` (Server-Sent Events, like the game's): every open page of the site hears the
   account's build ends, any game (the site shows a notice on every page but the game's own, and the tab's title while it is
   in the background: `apps/web/README.md` "Notifications"). Each event and a comment at the start and every 20 s carry an
