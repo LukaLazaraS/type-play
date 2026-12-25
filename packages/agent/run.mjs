@@ -47,6 +47,7 @@ import { thinkingLine } from './tools/thinking.mjs';
 import { nextSteps } from './tools/next-steps.mjs';
 import { BIGGER, NAMES, SIZED, sizeCheck } from './tools/size-check.mjs';
 import { askQuestions } from './tools/questions.mjs';
+import { finalCheck } from './tools/final-check.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, genreOf, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
@@ -496,15 +497,16 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
     earlyIcon = startIcon({ dir, query, model: ICON_MODEL, effort: ICON_EFFORT });
   }
   progress('Testing the game');
-  // Run without blocking this process, so an icon started above goes on beside the check.
-  const check = await new Promise((done) => {
+  // Run without blocking this process, so an icon started above goes on beside the check. Repeated once after a lone
+  // browser engine crash (tools/final-check.mjs).
+  const check = await finalCheck(() => new Promise((done) => {
     let stdout = '';
     const child = spawn('node', [checkPath], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => (stdout += d));
     child.on('close', (status) => done({ status, stdout }));
     child.on('error', () => done({ status: 1, stdout }));
-  });
+  }), { again: result?.subtype === 'success' });
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
   for (const u of Object.values(result?.modelUsage || {})) {
     tokens.input += u.inputTokens; tokens.output += u.outputTokens; tokens.thinking += u.thinkingTokens || 0;
