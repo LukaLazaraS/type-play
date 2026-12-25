@@ -72,6 +72,7 @@ const CHECKOUT_REUSE_MS = 60 * 60_000;
 const HOLD_MESSAGE = "A payment was disputed with your bank. Buying is paused; write to hello@typeplay.app.";
 /** A payment we took and could not apply (its event is parked or failed; HQ is told by the inbox). */
 const REVIEW: CheckoutStatus = { status: "review", message: "Your payment arrived, but we couldn't add it to your account by itself. We're looking at it; write to hello@typeplay.app with any question." };
+const UNCONFIRMED = "Your last change is still being confirmed. Try again in a minute, or write to hello@typeplay.app.";
 const UNREACHABLE = "Paddle didn't answer. Try again in a few minutes.";
 
 /** "plan:medium" | "pack" → what it is, or 400. */
@@ -94,6 +95,8 @@ const changedAt = (s: PaddleSubscription) => (s.updated_at ? new Date(s.updated_
 export class BillingService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger("billing");
   private timer: NodeJS.Timeout | null = null;
+  /** Users with a plan change on its way to Paddle: two requests at once would both be judged by the old plan. */
+  private readonly changing = new Set<string>();
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaClient,
@@ -358,6 +361,11 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     const client = await this.paddle.require();
     let preview: PaddleSubscriptionPreview;
     try {
+      // Our plan follows the money's webhook; until it lands Paddle is on the new plan and we on the old one, and a change
+      // worked out from ours would leave the bigger plan's credits at the smaller one's price.
+      const now = await client.get<PaddleSubscription>(`/subscriptions/${encodeURIComponent(subscriptionId)}`);
+      const atPaddle = now.items?.[0]?.price?.id ? this.planOf(now.items[0].price.id) : null;
+      if (atPaddle && atPaddle !== user.plan) throw new ApiException(409, "billing_busy", UNCONFIRMED);
       preview = await client.patch<PaddleSubscriptionPreview>(`/subscriptions/${encodeURIComponent(subscriptionId)}/preview`, this.changeBody(plan, direction === "up" ? "prorated_immediately" : "do_not_bill"));
     } catch (e) {
       this.paddleFailed(e, "plan change preview");
@@ -368,6 +376,10 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
       if (!now?.details) throw new ApiException(409, "billing_busy", "Paddle gave no price for the change. Try again in a minute.");
       const total = cents(now.details.totals?.total ?? "0");
       const tax = cents(now.details.totals?.tax ?? "0");
+      if (total - tax <= 0) {
+        this.log.warn(`upgrade preview for ${user.id} refused: ${total - tax} cents now`);
+        throw new ApiException(409, "billing_busy", "Paddle would bill this change differently than expected, so it's not done. Write to hello@typeplay.app.");
+      }
       const credits = creditsForLines(linesOf({ details: now.details } as PaddleTransaction), this.paddle.tenthsOfPrice);
       return { direction, chargeNowUsd: total / 100, taxNowUsd: tax / 100, creditsNow: Math.max(0, credits.tenths) / 10, nextRenewalUsd, effectiveAt: new Date().toISOString(), subscriptionId };
     }
@@ -382,6 +394,16 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   /** POST /billing/plan-change: the PATCH; an upgrade's credits arrive with its transaction.completed, a downgrade waits as pendingPlan. */
   async applyPlanChange(user: User, plan: PaidPlan): Promise<PlanChangePreview> {
+    if (this.changing.has(user.id)) throw new ApiException(409, "billing_busy", UNCONFIRMED);
+    this.changing.add(user.id);
+    try {
+      return await this.applyPlanChangeOnce(user, plan);
+    } finally {
+      this.changing.delete(user.id);
+    }
+  }
+
+  private async applyPlanChangeOnce(user: User, plan: PaidPlan): Promise<PlanChangePreview> {
     const preview = await this.previewPlanChange(user, plan);
     const client = await this.paddle.require();
     let sub: PaddleSubscription;

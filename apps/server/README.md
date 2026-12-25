@@ -711,7 +711,8 @@ money we took and gave nothing for (2026-12-25). Their checkout's status is `rev
 `CheckoutSession`; 403 `plan_required` for a pack on Free, 409 `billing_busy` for a plan while subscribed; once a
 failed renewal's plan has lapsed, the old subscription is ended at Paddle first, then the new checkout opens);
 `checkoutStatus` and `verifyCheckout` (the pull: `GET /transactions/{id}` applied through the handler);
-`previewPlanChange` / `applyPlanChange` / `undoPlanChange` (up: `prorated_immediately` preview and PATCH with
+`previewPlanChange` / `applyPlanChange` / `undoPlanChange` (409 while Paddle's subscription is on another plan than
+ours, an unconfirmed change, and for an "up" whose net now is <= 0; up: `prorated_immediately` preview and PATCH with
 `prevent_change`, `chargeNowUsd` tax included and `taxNowUsd` its tax part so a page can say "$15.00 plus $1.50 tax"
 (the shared contract has it optional until part 3's controller passes it on); the credits arrive with the
 `subscription_update` transaction; down: `do_not_bill`, refused unless

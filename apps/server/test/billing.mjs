@@ -1068,6 +1068,25 @@ async function main() {
   ok(busyPaddle.status === 429 && /in a minute/.test(busyPaddle.body.message), `Paddle's own 429: "in a minute", not "in an hour" (${JSON.stringify(busyPaddle.body)})`);
   limited.kill();
 
+  // ---- A plan change waits for the one before it (2026-12-25) -----------------------------------------------------
+  console.log("two plan changes before Paddle's webhook");
+  const Z = token("z");
+  const { t: tZ, sub: subZ } = await onPlan(Z);
+  const changes = () => stub.callsTo("PATCH", /^\/subscriptions\/sub_[^/]+$/).length;
+  const changesBefore = changes();
+  const race = await Promise.all([api(Z, "POST", "/billing/plan-change", { plan: "ultraplus" }), api(Z, "POST", "/billing/plan-change", { plan: "ultraplus" })]);
+  ok(race.map((r) => r.status).sort().join() === "200,409" && changes() === changesBefore + 1, `two at once: one goes through (${race.map((r) => r.status)})`);
+  const thenHigh = await api(Z, "POST", "/billing/plan-change", { plan: "high" });
+  ok(thenHigh.status === 409 && /being confirmed/.test(thenHigh.body.message) && changes() === changesBefore + 1 && subZ.items[0].price.id === PRICE_IDS.ultraplus, `another before the webhook: a plain 409, nothing changed at Paddle (${thenHigh.status} ${JSON.stringify(thenHigh.body)})`);
+  await deliver(ev("transaction.completed", stub.makeTransaction({ origin: "subscription_update", customerId: tZ.customer_id, subscriptionId: subZ.id, customData: tZ.custom_data, lines: [{ price_id: PRICE_IDS.ultraplus, rate: 0.5 }, { price_id: PRICE_IDS.medium, rate: 0.5, negative: true }] })));
+  ok((await userRow(Z)).plan === "ultraplus" && (await api(Z, "GET", "/billing/plan-change?plan=high")).status === 200, "once it is confirmed the next change can be asked for");
+  const Z2 = token("z2");
+  await onPlan(Z2);
+  stub.state.prorationRate = 0;
+  const free = await api(Z2, "POST", "/billing/plan-change", { plan: "high" });
+  stub.state.prorationRate = undefined;
+  ok(free.status === 409 && changes() === changesBefore + 1, `an "up" that costs nothing now is refused (${free.status} ${JSON.stringify(free.body)})`);
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };
