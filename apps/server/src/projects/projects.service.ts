@@ -249,13 +249,17 @@ export class ProjectsService {
     const confirm = req.confirm || (!!open && open.model === req.model && open.effort === req.effort);
     // The pictures it carries: uploaded for it, or sent before with this game (copied for this message).
     const picked = await this.attachments.pick(user, b.images, project.id);
-    const kind = project.currentVersion == null ? "new" : "edit"; // the first build failed (or asked first): build now
-    // Taps alone change nothing the size check judged; words typed with them may, so those are checked again.
-    const sized = !!answers && !req.text && kind === "edit" && open?.model === req.model;
-    const claim = await this.claim(project.id, payer, user, { kind, model: req.model, effort: req.effort });
+    const kindOf = (currentVersion: number | null) => (currentVersion == null ? "new" : "edit"); // the first build failed (or asked first): build now
+    const claim = await this.claim(project.id, payer, user, { kind: kindOf(project.currentVersion), model: req.model, effort: req.effort });
     let hold: CreditHold | null = null;
     let undo: (() => void) | null = null;
     try {
+      // Read again now the game is held: its first build may have ended since it was read above, and a "new" run starts by
+      // deleting the game's folder (launch check 12-25).
+      const { currentVersion } = await this.prisma.project.findUniqueOrThrow({ where: { id }, select: { currentVersion: true } });
+      const kind = kindOf(currentVersion);
+      // Taps alone change nothing the size check judged; words typed with them may, so those are checked again.
+      const sized = !!answers && !req.text && kind === "edit" && open?.model === req.model;
       hold = await this.credits.assertCanRun(payer, kind, req.model, confirm, req.effort, paidBy);
       const now = Date.now();
       const sent = new Date(now + 1);

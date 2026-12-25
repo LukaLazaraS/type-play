@@ -457,6 +457,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       this.log.error(`run ${run.projectId}: folder still dirty: ${e}`);
       return this.fail(run, NO_RESULT, null, "dirty");
     }
+    // The last stop before a folder is deleted, here and in the runner (which can't tell a published game from a failed first
+    // build's leftovers: both have commits): a game with a version only ever gets a change.
+    if (run.kind === "new" && (await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId }, select: { currentVersion: true } })).currentVersion !== null) {
+      this.log.error(`run ${run.projectId}: a first build in a game that has a version; built as a change`);
+      run.kind = "edit";
+    }
     // What it was started with: a restart that interrupts it puts it back in the line from this (recoverInterrupted).
     await this.prisma.message.update({ where: { id: run.messageId }, data: { runSpec: { ...this.specOf(run), ...(run.retryWhy ? { retryWhy: run.retryWhy } : {}) } } });
     // A first build always starts clean (on the live server the runner clears the folder itself).

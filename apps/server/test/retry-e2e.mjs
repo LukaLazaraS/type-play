@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import pg from "pg";
+import sharp from "sharp";
 
 import { freePort } from "../../../scripts/test-run.mjs";
 import { useTestDatabase } from "./test-db.mjs";
@@ -189,6 +190,29 @@ try {
   s1.close();
   const putBack = api.output().split(`run ${g1.id}: killed by our server (oom), back at the front`).length - 1;
   ok(putBack === 3, `the API put back only killed runs below the cap with retries on (${putBack} lines: 2 + 1), never the failed one`);
+
+  console.log("a change sent while the first build ends is a change to that game, never a second first build");
+  {
+    // The send reads the game (still without a version), then waits for its picture's row, which this test's lock holds until
+    // the first build is over: the order of a send that lands within a few hundredths of a second of the end.
+    const g3 = (await call(P2, "POST", "/projects", { prompt: "A bubble game", model: "fast" })).body;
+    owners.set(g3.id, P2);
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "red" } }).png().toBuffer();
+    const up = await fetch(`${api.url}/attachments`, { method: "POST", headers: { Authorization: `Bearer ${P2}`, "Content-Type": "image/png" }, body: png }).then((r) => r.json());
+    await db.query("BEGIN");
+    await db.query('LOCK TABLE "Attachment" IN ACCESS EXCLUSIVE MODE');
+    const sent = call(P2, "POST", `/projects/${g3.id}/messages`, { text: "Make the sky red", model: "fast", images: [up.id] });
+    await sleep(300);
+    const early = (await db.query('SELECT "currentVersion" AS v FROM "Project" WHERE id = $1', [g3.id])).rows[0].v;
+    for (let i = 0; i < 400 && !api.output().includes(`run ${g3.id} done: v1`); i++) await sleep(300);
+    await db.query("COMMIT");
+    const r = await sent;
+    ok(early === null && r.status < 300, `sent before version 1, taken after it (${r.status})`);
+    await ended(r.body.messages.at(-1).id);
+    const kinds = (await db.query(`SELECT "runSpec"->>'kind' AS kind FROM "Message" WHERE "projectId" = $1 AND role = 'agent' ORDER BY "createdAt"`, [g3.id])).rows.map((x) => x.kind).join();
+    ok(kinds === "new,edit", `the first build, then a change (${kinds})`);
+    await call(P2, "DELETE", `/projects/${g3.id}`);
+  }
 
   console.log("the line grows: one Telegram line to HQ, at most once an hour; a build that waits too long is counted");
   const hold = await send(P, g1.id, "Hold the builder HOLD");
