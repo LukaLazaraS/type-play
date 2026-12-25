@@ -207,18 +207,20 @@ export function CreateApp() {
   // Back from the sign-in under the idea (?ready=1, 2026-12-16 first-message walk): the parts that just appeared (the
   // screens, the AI with its credits, Build) were a screen or two under the top, Build at ~1,600 px on a 1440x900 screen.
   // With an idea in the box the page goes down to Build once, the AI choice above it, and the keyboard's focus lands on
-  // Build; then the address goes back to /create.
+  // Build; then the address goes back to /create. It waits for the credits and the estimates, whose lines are above Build
+  // and pushed it off the screen when they came after the page had gone down.
   const goRow = useRef<HTMLDivElement>(null);
   const backFromSignIn = params.get(READY) === "1";
+  const settled = !!me && !!est;
   useEffect(() => {
-    if (!backFromSignIn || session.status !== "in" || !goRow.current) return;
+    if (!backFromSignIn || !settled || !goRow.current) return;
     // At once, like a link to a place on the page: the page has only just opened, so there is no motion to follow.
     if (text.trim()) {
       goRow.current.scrollIntoView({ block: "end", behavior: "instant" });
       goRow.current.querySelector<HTMLButtonElement>("button[type=submit]")?.focus({ preventScroll: true });
     }
     router.replace("/create", { scroll: false });
-  }, [backFromSignIn, session.status, router, text]);
+  }, [backFromSignIn, settled, router, text]);
 
   const change = (value: string) => {
     setEdited(value);
