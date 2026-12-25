@@ -96,6 +96,8 @@ export function nameFromPrompt(prompt: string): string {
     name = (name + " " + word).trim();
   }
   name = (name || prompt.trim().slice(0, 40)).replace(/[\s,.;:!?-]+$/, "");
+  // Georgian has no capital at a word's start: toUpperCase would give a letter of its all-capitals alphabet (Mtavruli).
+  if (/^[\u10D0-\u10FF]/.test(name)) return name;
   return name.charAt(0).toUpperCase() + name.slice(1) || "My game";
 }
 
