@@ -8,6 +8,7 @@
     "build-demo": "node scripts/build-demo.mjs",
     "dev": "node scripts/serve.mjs",
     "serve": "node scripts/serve.mjs",
-    "check": "node --check scripts/serve.mjs && node --check scripts/build-demo.mjs && node --check scripts/publish.mjs"
+    "check": "node --check scripts/serve.mjs && node --check scripts/build-demo.mjs && node --check scripts/publish.mjs && node --check scripts/saves-test.mjs",
+    "test:saves": "node scripts/saves-test.mjs"
   }
 }
