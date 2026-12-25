@@ -2616,6 +2616,8 @@ async function questionChecks(db) {
     ok(m.questions?.items.length === 2 && m.questions.decide === "You decide" && m.questions.items[0].options.length === 3 && /Two quick questions/.test(m.text), "the answer: the AI's line, two questions with tap answers");
     ok(m.credits === 0.1 && v.end.credits.available === 19.9 && v.end.credits.todayLeft === 4.9, "charged at once like the size check's stop: 0.1 credits");
     ok(v.end.project.status === "idle" && v.end.project.buildId === null, "the game waits, idle, nothing built");
+    const listed = async () => (await api(FREE, "GET", "/projects")).body.find((p) => p.id === v.id)?.asking;
+    ok(v.end.project.asking === true && (await listed()) === true, "the games list says that it waits for answers");
     ok(!existsSync(join(DATA, "projects", v.id, "project.godot")), "no game files on disk");
     const r = await row(m.id);
     ok(r.status === "done" && r.credits === 0.1 && Math.abs(r.cost - 0.003) < 1e-9 && r.versionN === null && r.questions?.items?.length === 2 && r.plan === "free", "database: done, 0.1 credits, $0.003 (the call), the questions kept, no version");
@@ -2629,6 +2631,7 @@ async function questionChecks(db) {
     const said = b.sent.body?.messages?.at(-2);
     ok(said?.role === "user" && said.text === "You play: A cat\nGoal: You decide", `the player's message reads their answers: "${said?.text}"`);
     ok(b.end?.type === "done" && b.end.version?.n === 1 && !b.end.message.questions, "the build: version 1, no second questions");
+    ok(b.end?.project.asking === false && (await listed()) === false, "… and the list no longer waits for answers");
     const f = fake(v.id);
     ok(f.includes("[The player's answers to your questions before this build]\n- Who do you play as? -> A cat\n- What is the goal? -> You decide") && f.includes("- answered\n") && !f.includes("sized"), "the answers reached the build (You decide said as such), marked answered");
     ok(b.end?.message.credits === 1.7, "its charge is the build's alone: 1.7 credits (the questions were paid already)");

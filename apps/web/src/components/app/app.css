@@ -1644,7 +1644,7 @@ body:has(.ws) .ground-band {
 }
 .switch__opt[data-locked] {
   cursor: not-allowed;
-  color: #8a80a3;
+  color: #6f648b; /* 4.7:1 on Field: words to read (what a paid plan adds), not only a control that is off */
 }
 .switch__opt:has(input:focus-visible) {
   z-index: 1; /* the ring over the picked segment's paper */

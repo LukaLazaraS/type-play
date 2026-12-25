@@ -271,6 +271,8 @@ export const questions = {
   said: (n: number) => `The AI has ${n === 1 ? "a question" : `${n} questions`} before it builds. ${n === 1 ? "It's" : "They're"} in the chat.`,
   /** The stage of a game with no version while its questions are open (and a game played meanwhile). */
   stageLine: "A few questions first.",
+  /** Under the game's icon in My games, while its first build waits for the answers. */
+  tile: "waiting for answers",
   stageNote: "Tap your answers in the chat, or keep You decide, then press Build it. Nothing more is charged until it builds.",
   /** A change's line over the game while its questions are open. */
   live: (n: number, version: number) => `${n === 1 ? "A question" : `${n} questions`} before version ${version}.`,

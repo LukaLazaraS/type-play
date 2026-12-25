@@ -15,7 +15,7 @@ import { ErrorLine } from "@/components/ui/ErrorLine";
 import { PageWidget } from "@/components/ui/PageWidget";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextLink } from "@/components/ui/TextLink";
-import { inLine, newGameMinutes, people as together } from "@/content/app";
+import { inLine, newGameMinutes, people as together, questions } from "@/content/app";
 import { CLOSED_BETA_NOTE, closedBeta } from "@/content/beta";
 import { api, ApiFailure } from "@/lib/api";
 import { ago, credits, creditsWord, dayOf, playsWord } from "@/lib/format";
@@ -27,7 +27,7 @@ type Load = { status: "loading" } | { status: "ok"; games: ProjectSummary[] } | 
 function statOf(g: ProjectSummary, whose?: string) {
   if (g.status === "running") return "building…";
   if (g.status === "queued") return inLine.tile;
-  if (!g.buildId) return "not built yet";
+  if (!g.buildId) return g.asking ? questions.tile : "not built yet";
   if (whose) return whose;
   return g.plays > 0 ? playsWord(g.plays) : ago(g.updatedAt);
 }

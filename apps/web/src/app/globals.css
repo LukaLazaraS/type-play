@@ -1834,8 +1834,12 @@ q {
   flex-wrap: wrap;
   gap: 8px 22px;
 }
-/* The address breaks rather than run past a narrow screen at large text (280px at 200%). */
+/* The address breaks rather than run past a narrow screen at large text (280px at 200%). At least 24px high for a finger
+   (WCAG 2.2 AA), the rows where they were. */
 .footer nav a {
+  display: inline-block;
+  padding-block: 2px;
+  margin-block: -2px;
   color: var(--on-sky);
   overflow-wrap: anywhere;
   transition: color 160ms var(--ease-out);
@@ -1847,7 +1851,7 @@ q {
 }
 /* Fazier's launch badge (Footer.tsx): its 182x43 SVG at 120px, Fazier's minimum width; a line box no taller than the
    badge, so the row keeps its height as far as it can. */
-.footer__badge {
+.footer nav .footer__badge {
   display: inline-flex;
   align-self: center;
   line-height: 0;

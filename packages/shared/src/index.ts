@@ -209,6 +209,8 @@ export interface ProjectSummary {
   status: RunStatus;
   /** While status is "queued": its place in the line and the rough wait. */
   queue?: QueuePlace;
+  /** The AI's questions before a build wait for their answers (the newest message). Added 2026-12-26. */
+  asking?: boolean;
   createdAt: string; // ISO
   updatedAt: string;
   /** Anyone with the link can play it at typeplay.app/play/<id> (PATCH /projects/:id { shared }). Private by default. */
