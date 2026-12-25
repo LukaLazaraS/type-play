@@ -23,6 +23,7 @@ import { PageWidget } from "@/components/ui/PageWidget";
 import { Tabs } from "@/components/ui/PillBar";
 import { api, ApiFailure, watchProject, type StreamState } from "@/lib/api";
 import { assetPictureFile } from "@/lib/assets";
+import { isShared } from "@/lib/gallery";
 import { pictureUrl } from "@/lib/pictures";
 import { assets as assetWords, inLine, people as together, questions } from "@/content/app";
 import { aheadWord, creditsWord } from "@/lib/format";
@@ -320,13 +321,31 @@ export function GameClient() {
     project && !running && !queued && !project.buildId && firstPrompt && !asked
       ? () => send(firstPrompt, allowed.includes("smart") ? "smart" : "fast", effort, false, (first?.images ?? []).map((i) => i.id))
       : null;
+  // Not this visitor's game: whether its share page is open.
+  const outside = session.status === "out" || (!project && fatal?.status === 404);
+  const [open, setOpen] = useState(false);
+  const playable = outside && open;
+  useEffect(() => {
+    if (!outside) return;
+    let live = true;
+    void isShared(id).then((yes) => live && setOpen(yes));
+    return () => {
+      live = false;
+    };
+  }, [outside, id]);
   // Out of the game (pair developing): to the list, where it is gone.
   const left = () => router.replace("/games");
 
   if (session.status === "loading") return <main className="ws" data-app aria-busy="true" />;
+  // Someone sent this address instead of the Share link: a shared game plays on its own page, no account needed.
+  const playIt = playable && <ButtonLink href={`/play/${id}`}>Play it</ButtonLink>;
   if (session.status === "out") {
     return (
-      <PageWidget title="Sign in to play." lead="This game is in your account. Sign in to play it and keep changing it.">
+      <PageWidget
+        title={playable ? "Play this game." : "Sign in to open it."}
+        lead={playable ? "Anyone can play it, no account needed. If it is your game, sign in to change it." : "If this is your game, sign in to open it."}
+      >
+        {playIt}
         <SignIn next={`/games/${id}`} />
       </PageWidget>
     );
@@ -340,8 +359,17 @@ export function GameClient() {
   }
   if (!project) {
     return fatal ? (
-      <PageWidget title="Can't open this game." lead={fatal.message} leadRole="alert">
-        <ButtonLink href="/games">Your games</ButtonLink>
+      <PageWidget
+        title={playable ? "Play this game." : "Can't open this game."}
+        lead={playable ? "It isn't one of your games, but anyone can play it." : fatal.message}
+        leadRole="alert"
+      >
+        <div className="acct__buttons">
+          {playIt}
+          <ButtonLink href="/games" look={playable ? "quiet" : undefined}>
+            Your games
+          </ButtonLink>
+        </div>
       </PageWidget>
     ) : (
       <PageWidget lead="Opening your game…" />
