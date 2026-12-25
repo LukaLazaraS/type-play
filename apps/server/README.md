@@ -1350,7 +1350,10 @@ two containers:
   kills free) and killed, its `/tmp` files removed, the home wiped and the folder handed back to the
   API's user, and only then does the API hear "done". A slot whose user still has a process that won't
   die is **retired** (logged at error level, `/health` counts it) and tried again every 30 s; it is
-  never handed to the next player while that is so. A job's output lines are cut at 64 KB and the
+  never handed to the next player while that is so. Each clean-up step runs on its own (a failed one is logged) and the
+  slot, the export turn and the game's turn are given back whatever happened; trees a job made are deleted with `rm -rf`,
+  never `rmSync`, which throws on folders nested deeper than a path may be long (12-25: one such build kept its slot for
+  ever; in the API `src/common/remove-tree.ts`). A job's output lines are cut at 64 KB and the
   stream read up to 50 MB. The prompt reaches run.mjs as `--prompt-file <home>/prompt.txt` (mode
   0600), never in argv: `/proc/<pid>/cmdline` is readable by the other jobs' users. The pictures a message carries go
   the same way: copied from `/data/attachments` (0700, the API's) into `<home>/refs/` (2026-11-04). It holds no

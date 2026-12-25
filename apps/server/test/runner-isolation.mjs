@@ -8,11 +8,13 @@
 //     attachments, logs) or the runner's environment;
 //   - afterwards the folder is the API's (uid 1000, 0700), no process of the slot's user is left, the home is gone;
 //   - a job past RUNNER_MAX_JOB_DISK_MB is stopped within seconds, not at its time limit;
+//   - a job that leaves a folder tree deeper than a path may be long (4,096 bytes) in its home, its game folder or /tmp gives its
+//     slot, its game's turn and the export turn back, and the tree is deleted (launch check 12-25);
 //   - a job that names its own folder, and git push, are refused; a runner with DATABASE_URL in its env won't start;
 //   - an `ios` job (2026-12-15) with a stand-in Godot and close check runs its steps as the slot's user on a copy of the
 //     game at its commit and delivers the Xcode project to export/ios/<buildId>/ (links kept); bad flags are refused.
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +45,15 @@ const arg = (f) => process.argv[process.argv.indexOf(f) + 1];
 const dir = arg('--dir'), data = dir.replace(/\\/projects\\/[^/]+$/, '');
 if (readFileSync(arg('--prompt-file'), 'utf8') === 'selfkill') process.kill(process.pid, 'SIGKILL'); // as the OOM killer would
 if (readFileSync(arg('--prompt-file'), 'utf8') === 'wait') await new Promise((r) => setTimeout(r, 60_000));
+if (readFileSync(arg('--prompt-file'), 'utf8').startsWith('deep')) {
+  // 40 folders with 200-letter names inside each other, by relative steps: 8,000 bytes deep, no path reaches the end.
+  const { mkdirSync, mkdtempSync } = await import('node:fs');
+  const where = readFileSync(arg('--prompt-file'), 'utf8');
+  process.chdir(where === 'deep-home' ? process.env.HOME + '/tmp' : where === 'deep-tmp' ? mkdtempSync('/tmp/tp-nest-') : dir);
+  for (let i = 0; i < 40; i++) { mkdirSync('d'.repeat(200)); process.chdir('d'.repeat(200)); }
+  writeFileSync('leaf', 'x');
+  process.exit(0);
+}
 if (readFileSync(arg('--prompt-file'), 'utf8') === 'slots') {
   // The browser slots (web.mjs): readable and lockable, never writable or removable by a job's user.
   const { execFileSync } = await import('node:child_process');
@@ -88,6 +99,10 @@ chmodSync(PROBE, 0o644);
 const GODOT_STUB = join(T, 'app', 'godot');
 writeFileSync(GODOT_STUB, `#!/bin/sh
 for a in "$@"; do last="$a"; done
+# A game with a file "deep" leaves a tree too deep for any path in the job's home, as a game's @tool script could.
+if [ -e deep ]; then
+  "${process.execPath}" -e "process.chdir(process.env.HOME + '/tmp'); for (let i = 0; i < 40; i++) { fs.mkdirSync('d'.repeat(200)); process.chdir('d'.repeat(200)); }"; exit 1
+fi
 case " $* " in *" --export-release iOS "*)
   d=$(dirname "$last"); mkdir -p "$d/game.xcodeproj" "$d/game" && echo pbx > "$d/game.xcodeproj/project.pbxproj" && grep -q 'platform="iOS"' export_presets.cfg && ln -s game.xcodeproj "$d/link" ;;
 esac
@@ -206,6 +221,27 @@ try {
   ok(badIos.status === 400 || badIos.lines.at(-1)?.x !== 0, 'a build id with a path is refused');
   ok((await job({ kind: 'ios', project: 'pi', args: [...iosFlags, '--icon', '/etc/passwd'] })).lines.at(-1)?.x !== 0, 'an extra flag is refused');
 
+  console.log('a job that leaves a tree too deep for any path');
+  const health = () => new Promise((resolve) => request({ socketPath: SOCK, path: '/health' }, (res) => { let t = ''; res.on('data', (d) => (t += d)); res.on('end', () => resolve(JSON.parse(t))); }).end());
+  const allFree = async (what) => { const h = await health(); ok(h.free === 2 && h.waiting === 0 && h.retired === 0 && h.android === 0, `${what}: every slot is free again (${JSON.stringify(h)})`); };
+  for (const where of ['deep-home', 'deep-tmp', 'deep-game']) {
+    const deep = await job({ kind: 'agent', project: 'pdeep', args: ['--prompt', where] }, 15_000);
+    ok(deep.lines.at(-1)?.x === 0, `${where}: the job ends with exit 0 (${JSON.stringify(deep.lines.at(-1))})`);
+    await allFree(where);
+  }
+  ok(readdirSync(join(T, 'homes')).length === 0 && !readdirSync('/tmp').some((n) => n.startsWith('tp-nest-')), 'the trees in the home and in /tmp are deleted');
+  ok((await job({ kind: 'agent', project: 'pdeep', args: ['--prompt', 'read'] }, 15_000)).lines.at(-1)?.x === 0, 'the same game builds again (its turn was given back), from a clean folder');
+  await job({ kind: 'agent', project: 'pdeep', args: ['--prompt', 'deep-game'] }, 15_000);
+  ok((await job({ kind: 'remove', project: 'pdeep', args: [] }, 15_000)).lines.at(-1)?.x === 0 && !existsSync(join(DATA, 'projects', 'pdeep')), 'a game with such a tree is removed whole');
+  writeFileSync(join(GAME_I, 'deep'), '');
+  execFileSync('chown', ['-R', '0:0', GAME_I]);
+  git('add', 'deep');
+  git('commit', '-qm', 'v2');
+  const deepIos = iosFlags.map((a) => (a === COMMIT_I ? git('rev-parse', 'HEAD') : a === 'pi-i1' ? 'pi-i2' : a));
+  await job({ kind: 'ios', project: 'pi', args: deepIos }, 15_000);
+  await allFree('an export job');
+  ok((await job({ kind: 'ios', project: 'pi', args: iosFlags }, 15_000)).lines.at(-1)?.x === 0, 'the next export goes (the one export turn was given back)');
+
   console.log('refused jobs');
   ok((await job({ kind: 'agent', project: 'pa', args: ['--dir', '/'] })).status === 400, 'an agent job that names its folder: 400');
   ok((await job({ kind: 'git', project: 'pa', args: ['push'] })).status === 400, 'git push: 400');
@@ -213,7 +249,7 @@ try {
 } finally {
   runner?.kill('SIGTERM');
   if (runner) await exitOf(runner);
-  rmSync(T, { recursive: true, force: true });
+  execFileSync('rm', ['-rf', T]); // not rmSync: a failed run may leave the too-deep tree
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -10,6 +10,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSyn
 import { basename, dirname, join } from "node:path";
 import type { IosCheckItem } from "@typeplay/shared";
 import { zipEntries, zipRead } from "../android/zipdir.js";
+import { removeTree } from "../common/remove-tree.js";
 import { config, ROOT } from "../env.js";
 import { zip } from "../games/zip.js";
 import { killTree } from "../runs/agent.js";
@@ -206,7 +207,7 @@ export function startIosExport(j: IosExportJob): IosExportHandle {
       throw e;
     } finally {
       clearTimeout(timer);
-      rmSync(out, { recursive: true, force: true });
+      removeTree(out);
       rmSync(join(scratch, "game"), { recursive: true, force: true });
       log.end();
     }

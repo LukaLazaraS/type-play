@@ -15,6 +15,7 @@ import { AccessService } from "../access/access.service.js";
 import { AndroidService } from "../android/android.service.js";
 import { AssetsService } from "../assets/assets.service.js";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
+import { removeTree } from "../common/remove-tree.js";
 import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { fileSlug } from "../games/download.js";
@@ -137,8 +138,8 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
       if (row.buildStatus === "making") Object.assign(data, { buildStatus: "failed", buildFailMessage: BUILD_FAIL.interrupted, makingBuildId: null, makingBuildAt: null });
       if (row.setStatus === "making") Object.assign(data, { setStatus: "failed", setFailMessage: SET_FAIL.interrupted, makingId: null, makingAt: null });
       await this.prisma.steamGuide.update({ where: { projectId: row.projectId }, data });
-      if (row.makingBuildId) rmSync(join(projectDir(row.projectId), "export", "windows", `${row.makingBuildId}.zip`), { force: true });
-      if (row.makingId) rmSync(join(projectDir(row.projectId), "export", "store", row.makingId), { recursive: true, force: true });
+      if (row.makingBuildId) removeTree(join(projectDir(row.projectId), "export", "windows", `${row.makingBuildId}.zip`));
+      if (row.makingId) removeTree(join(projectDir(row.projectId), "export", "store", row.makingId));
     }
     if (stale.length) this.log.warn(`marked ${stale.length} interrupted Windows build(s) or Steam picture set(s) as failed`);
     if (this.on) {
@@ -379,7 +380,7 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
         await this.failBuild(project.id, buildId, BUILD_FAIL.other).catch(() => {});
       })
       .finally(() => {
-        rmSync(join(projectDir(project.id), "export", "windows", `${buildId}.zip`), { force: true });
+        removeTree(join(projectDir(project.id), "export", "windows", `${buildId}.zip`));
         this.builds.delete(project.id);
         release();
         this.log.log(`windows ${project.id} ${buildId}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -533,7 +534,7 @@ export class SteamService implements OnModuleInit, OnApplicationShutdown {
         await this.failSet(project.id, setId, SET_FAIL.other).catch(() => {});
       })
       .finally(() => {
-        rmSync(join(projectDir(project.id), "export", "store", setId), { recursive: true, force: true });
+        removeTree(join(projectDir(project.id), "export", "store", setId));
         this.sets.delete(project.id);
         release();
         this.log.log(`steam ${project.id} ${setId}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);

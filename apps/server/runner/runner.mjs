@@ -24,7 +24,7 @@
 // /tmp are removed, the folder goes back to the API's user (uid 1000) and the home is wiped.
 // Runs as root (to switch users, with only the capabilities that needs); refuses to start if a
 // server secret is in its environment.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync, chmodSync, chownSync, closeSync, constants, existsSync, fstatSync, lchownSync, lstatSync, mkdirSync,
   openSync, readFileSync, readSync, readdirSync, rmSync, symlinkSync, writeFileSync,
@@ -256,6 +256,13 @@ function diskOf(uid, paths) {
   });
 }
 
+/** Deletes a tree a job may have made. Never rmSync: it works with whole paths, so folders nested deeper than a path may be
+ * long (4,096 bytes) make it throw; rm walks by relative steps. A link is removed, never followed. Throws when something is left. */
+function removeTree(path) {
+  const r = spawnSync('/bin/rm', ['-rf', '--', path], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], env: {} });
+  if (r.error || r.status !== 0) throw new Error(`could not delete ${path}: ${r.error?.message ?? String(r.stderr).slice(0, 200)}`);
+}
+
 /** What the user left in the shared temp folders (the hidden-browser lock, browser profiles…). */
 function cleanTemp(uid) {
   for (const dir of TMP_DIRS) {
@@ -263,14 +270,14 @@ function cleanTemp(uid) {
     try { names = readdirSync(dir); } catch { continue; }
     for (const name of names) {
       const p = join(dir, name);
-      try { if (lstatSync(p).uid === uid) rmSync(p, { recursive: true, force: true }); } catch { /* gone already */ }
+      try { if (lstatSync(p).uid === uid) removeTree(p); } catch { /* gone already */ }
     }
   }
 }
 
 /** A fresh, private home: Godot's export templates (shared, read-only) are linked in. */
 function prepareHome(home, uid) {
-  rmSync(home, { recursive: true, force: true });
+  removeTree(home);
   mkdirSync(join(home, '.local', 'share', 'godot'), { recursive: true });
   symlinkSync(TEMPLATES, join(home, '.local', 'share', 'godot', 'export_templates'));
   mkdirSync(join(home, 'tmp'));
@@ -353,7 +360,7 @@ function plan(job, dir, uid, home) {
   if (args.length > 24 || !args.every((a, i) => typeof a === 'string' && a.length <= (long(i) ? 32000 : 8000))) throw new JobError('bad args');
   const git = existsSync(join(dir, '.git'));
   if (job.kind === 'remove') {
-    rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     return [];
   }
   if (job.kind === 'agent') {
@@ -381,7 +388,7 @@ function plan(job, dir, uid, home) {
       if (!git) throw new JobError('no game in this project');
       chownTree(dir, uid, uid);
     } else {
-      rmSync(dir, { recursive: true, force: true }); // a first build always starts clean
+      removeTree(dir); // a first build always starts clean
       mkdirSync(dir, { mode: 0o700 });
       chownSync(dir, uid, uid);
     }
@@ -766,14 +773,15 @@ async function runJob(job, req, res) {
   } finally {
     clearInterval(diskWatch);
     stop = null;
-    const clean = await killUser(uid);
-    cleanTemp(uid);
-    if (existsSync(dir)) {
-      chownTree(dir, OWNER.uid, OWNER.gid, true);
-      chmodSync(dir, 0o700);
-    }
-    collectLogs(home);
-    rmSync(home, { recursive: true, force: true });
+    // Each step on its own: what a job left on the disk may make one fail (it is logged), and the slot, the export turn and
+    // the game's turn must still be given back, or every later build waits for ever.
+    const step = async (what, fn) => { try { return await fn(); } catch (e) { log(`${job.kind} ${project} on slot ${slot}: clean-up, ${what}: ${String(e?.message ?? e).slice(0, 300)}`); } };
+    const clean = await step('processes', () => killUser(uid));
+    await step('temp folders', () => cleanTemp(uid));
+    await step('the folder back to the API', () => { if (existsSync(dir)) chownTree(dir, OWNER.uid, OWNER.gid, true); });
+    await step('the folder closed', () => { if (existsSync(dir)) chmodSync(dir, 0o700); });
+    await step('logs', () => collectLogs(home));
+    await step('home', () => removeTree(home));
     if (clean) releaseSlot(slot);
     else retireSlot(slot);
     if (job.kind === 'android' || job.kind === 'store' || job.kind === 'windows' || job.kind === 'ios') releaseAndroid();
@@ -858,7 +866,8 @@ for (const name of existsSync(PROJECTS) ? readdirSync(PROJECTS) : []) {
 for (let slot = 1; slot <= SLOTS; slot++) {
   await killUser(uidOf(slot));
   cleanTemp(uidOf(slot));
-  rmSync(join(HOMES, `slot${slot}`), { recursive: true, force: true });
+  // One that won't go doesn't stop the runner from starting: prepareHome tries again, and refuses the job if it must.
+  try { removeTree(join(HOMES, `slot${slot}`)); } catch (e) { log(e.message); }
 }
 
 // The socket: only root and the API's group may open it (not the slot users).

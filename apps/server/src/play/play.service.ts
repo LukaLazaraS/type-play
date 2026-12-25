@@ -5,7 +5,7 @@
 // (job.ts), and they live in the Android store (android/store.ts). Every start, end and failure of a pictures job is
 // announced on the project's event stream as { type: "play" }.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import type { AndroidBuild as AndroidBuildView, Genre, PlayAssets, PlayPicture, PlayPrivacyPage, PlayState } from "@typeplay/shared";
@@ -14,6 +14,7 @@ import { AndroidService } from "../android/android.service.js";
 import type { Inspect } from "../android/inspect.js";
 import { deletePlayFiles, putPlayFile, readPlayFile, removeProjectPlay } from "../android/store.js";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
+import { removeTree } from "../common/remove-tree.js";
 import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { fileSlug } from "../games/download.js";
@@ -91,7 +92,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
     const stale = await this.prisma.playListing.findMany({ where: { setStatus: "making" } });
     for (const row of stale) {
       await this.prisma.playListing.update({ where: { projectId: row.projectId }, data: { setStatus: "failed", setFailMessage: FAIL.interrupted, makingId: null, makingAt: null } });
-      if (row.makingId) rmSync(join(projectDir(row.projectId), "export", "store", row.makingId), { recursive: true, force: true });
+      if (row.makingId) removeTree(join(projectDir(row.projectId), "export", "store", row.makingId));
     }
     if (stale.length) this.log.warn(`marked ${stale.length} interrupted pictures job(s) as failed`);
   }
@@ -311,7 +312,7 @@ export class PlayService implements OnModuleInit, OnApplicationShutdown {
         await this.failSet(project.id, setId, FAIL.other).catch(() => {});
       })
       .finally(() => {
-        rmSync(join(projectDir(project.id), "export", "store", setId), { recursive: true, force: true });
+        removeTree(join(projectDir(project.id), "export", "store", setId));
         this.running.delete(project.id);
         release();
         this.log.log(`play ${project.id} ${setId}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);

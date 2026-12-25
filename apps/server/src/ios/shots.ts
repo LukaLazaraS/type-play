@@ -2,9 +2,10 @@
 // --device iphone, so the hidden browser plays the game at 1206×2622 (or 2622×1206), App Store Connect's required iPhone
 // class. The pictures land in the game's gdignored export/store/<setId>/; each is read like any game file (no links, a
 // size cap), checked by its own bytes, and moved to the wizard's folder.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Genre } from "@typeplay/shared";
+import { removeTree } from "../common/remove-tree.js";
 import { config } from "../env.js";
 import { readGameFile } from "../games/files.js";
 import { startStoreJob } from "../play/job.js";
@@ -46,6 +47,6 @@ export async function iosShots(j: IosShotsJob): Promise<number> {
     return n;
   } finally {
     clearTimeout(timer);
-    rmSync(join(dir, "export", "store", j.setId), { recursive: true, force: true });
+    removeTree(join(dir, "export", "store", j.setId));
   }
 }
