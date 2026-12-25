@@ -109,6 +109,7 @@ export function CheckoutClient() {
     setError(null);
     setStage({ step: "opening" });
     try {
+      if (paddle.problem) await paddle.retry(); // Paddle's script first: no checkout is made that can't open
       const { transactionId } = await api.checkout({ item: item.kind === "pack" ? "pack" : `plan:${item.plan}`, consentVersion: consent.version, acceptedTerms: true });
       opened.current = transactionId;
       await openCheckout(transactionId);
@@ -261,7 +262,7 @@ export function CheckoutClient() {
         By continuing you accept the <TextLink href="/terms">Terms of service</TextLink> and the <TextLink href="/refunds">Refund policy</TextLink>.
       </p>
       <div className="checkout__go">
-        <Button disabled={!ticked || !!paddle.problem} busy={busy} busyLabel="Opening Paddle…" onClick={() => void go()}>
+        <Button disabled={!ticked} busy={busy} busyLabel="Opening Paddle…" onClick={() => void go()}>
           Continue to payment
         </Button>
         {!ticked ? (

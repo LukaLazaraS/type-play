@@ -5,7 +5,7 @@
 // client token. Checkout events (checkout.completed, checkout.closed, …) reach whoever listens with
 // usePaddleEvents(). Tests put their own window.Paddle in place before the page runs; then nothing
 // is downloaded (scripts/shot-app.mjs).
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { app } from "@/content/app";
 import { paddleOn } from "@/content/billing";
 
@@ -29,7 +29,7 @@ declare global {
 }
 
 const SRC = "https://cdn.paddle.com/paddle/v2/paddle.js";
-const COULD_NOT_LOAD = "Paddle's checkout couldn't load. Check your connection and try again.";
+const COULD_NOT_LOAD = "Paddle's checkout couldn't load. Check your connection, or allow paddle.com if you use an ad blocker, then try again.";
 
 const listeners = new Set<(event: PaddleEvent) => void>();
 let loading: Promise<PaddleJs> | null = null;
@@ -59,8 +59,9 @@ function load(): Promise<PaddleJs> {
   return loading;
 }
 
-/** Loads Paddle.js for this page: `ready` once it is initialised, `problem` when it couldn't load. */
-export function usePaddle(enabled: boolean): { ready: boolean; problem: string | null } {
+/** Loads Paddle.js for this page: `ready` once it is initialised, `problem` when it couldn't load; `retry` loads it
+ * again (and throws the problem when it still can't). */
+export function usePaddle(enabled: boolean): { ready: boolean; problem: string | null; retry: () => Promise<void> } {
   const [state, setState] = useState<{ ready: boolean; problem: string | null }>({ ready: false, problem: null });
   useEffect(() => {
     if (!enabled || !paddleOn) return;
@@ -73,7 +74,16 @@ export function usePaddle(enabled: boolean): { ready: boolean; problem: string |
       live = false;
     };
   }, [enabled]);
-  return state;
+  const retry = useCallback(async () => {
+    try {
+      await load();
+    } catch (e) {
+      setState({ ready: false, problem: (e as Error).message });
+      throw e;
+    }
+    setState({ ready: true, problem: null });
+  }, []);
+  return { ...state, retry };
 }
 
 /** Hears every checkout event while mounted. */
