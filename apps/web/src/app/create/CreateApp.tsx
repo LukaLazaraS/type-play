@@ -21,7 +21,7 @@ import { TextArea } from "@/components/ui/Field";
 import { HintLines } from "@/components/ui/HintLines";
 import { IconChoice } from "@/components/ui/IconChoice";
 import { PageWidget } from "@/components/ui/PageWidget";
-import { DRAFT_KEY, gameTags, genreAbout, genreAgain, genreNone, genres, MAX_TEXT, PICKS_KEY, questions, tagsNone, type PlatformChoice } from "@/content/app";
+import { DRAFT_KEY, gameTags, genreAbout, genreAgain, genreNone, genres, MAX_TEXT, PASTE_CUT, PICKS_KEY, questions, tagsNone, type PlatformChoice } from "@/content/app";
 import { CLOSED_BETA_NOTE, closedBeta } from "@/content/beta";
 import { checkoutHref, notOnSale, paddleOn, planFacts, planIdOf } from "@/content/billing";
 import { genreName } from "@/content/gallery";
@@ -370,6 +370,7 @@ export function CreateApp() {
             rows={2}
             value={text}
             maxLength={MAX_TEXT}
+            cut={PASTE_CUT}
             enterKeyHint="go"
             placeholder="Make an endless runner where a little robot jumps over cactuses and it gets faster over time."
             onChange={(e) => change(e.target.value)}

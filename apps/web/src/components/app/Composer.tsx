@@ -13,7 +13,7 @@ import { TextArea } from "@/components/ui/Field";
 import { Strip } from "@/components/ui/Strip";
 import { TextLink } from "@/components/ui/TextLink";
 import { android } from "@/content/android";
-import { gameIcon, inLine, MAX_TEXT, people as together, pictures, questions } from "@/content/app";
+import { gameIcon, inLine, MAX_TEXT, PASTE_CUT, people as together, pictures, questions } from "@/content/app";
 import { picturesAsIcon } from "@/lib/icon";
 import { checkoutHref, HOLD_LINE, pack, paddleOn, planAbove, planFacts } from "@/content/billing";
 import { credits as siteCredits } from "@/content/site";
@@ -342,6 +342,7 @@ export function Composer({
         rows={1}
         value={text}
         maxLength={MAX_TEXT}
+        cut={PASTE_CUT}
         enterKeyHint="send"
         placeholder={going || exporting ? "Say your next change" : answering ? questions.answerHere : kind === "new" ? "Say what game to make" : "Say what to change"}
         onChange={(e) => {

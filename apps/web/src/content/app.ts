@@ -64,6 +64,8 @@ export const PICKS_KEY = "typeplay.picks";
 
 /** The longest idea or change a message holds: the API refuses longer ones (apps/server, MAX_PROMPT). */
 export const MAX_TEXT = 4000;
+/** A pasted text that was longer (TextArea's `cut`). */
+export const PASTE_CUT = `Only the first ${MAX_TEXT.toLocaleString("en-US")} letters fit; the rest was left out.`;
 
 /** How long a new game takes, by AI: the home page's measured figures (beta 1's built answers p10 to p90 and our own runs,
  * 2026-11-19; app/page.tsx says where they come from), also said on the stage while a first build runs (2026-12-16: it
