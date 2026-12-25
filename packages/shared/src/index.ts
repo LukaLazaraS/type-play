@@ -1825,6 +1825,7 @@ export interface FeedbackBody {
 //
 // Added 2026-10-20 (payments part 3, the billing endpoints; docs/payments-design.md §7-9):
 // GET    /billing                       -> BillingInfo          (the plan, the subscription, credits by part, payments, consent)
+//   Every route here that calls Paddle: 429 too_many past 20 a minute per user.
 // POST   /billing/checkout              -> { transactionId }    (CheckoutBody; the browser opens Paddle's overlay with it)
 // GET    /billing/checkout/:id          -> CheckoutStatus       (completed once the payment is on the account)
 // POST   /billing/checkout/:id/verify   -> CheckoutStatus       (no webhook in 20 s: the API asks Paddle and applies the payment itself)

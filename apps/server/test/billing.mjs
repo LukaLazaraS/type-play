@@ -42,6 +42,7 @@ const paddleEnv = {
   PADDLE_PRICE_ULTRAPLUS: PRICE_IDS.ultraplus,
   PADDLE_PRICE_PACK: PRICE_IDS.pack,
   BILLING_JOBS: "0",
+  BILLING_CALLS_PER_MIN: "1000", // one user here sends more in a minute than anyone may; the limit has its own section
   DEV_AUTH: "1",
   AGENT_FAKE: "1",
   HQ_ALERT_URL: `http://127.0.0.1:${hqServer.address().port}`,
@@ -247,7 +248,9 @@ async function main() {
   ok(txnA?.body.items[0].price_id === PRICE_IDS.medium && txnA.body.custom_data.userId === devId(A) && txnA.body.custom_data.item === "plan:medium" && txnA.body.custom_data.consentVersion === "v1" && txnA.body.collection_mode === "automatic", "the transaction names the price, the user, the item and the consent");
   ok(/^ctm_/.test((await userRow(A)).paddleCustomerId ?? ""), "User.paddleCustomerId stored");
   ok((await billing.checkoutStatus(userA, coA.transactionId)).status === "open", "checkout status: open");
-  ok((await caught(async () => billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent()))) === null && (await db.query(`SELECT count(*)::int AS n FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'abandoned'`, [devId(A)])).rows[0].n === 1, "a second checkout abandons the first session");
+  ok((await billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent())).transactionId === coA.transactionId, "the same item again: the open checkout");
+  ok((await caught(async () => billing.createCheckout(await fresh(A), parseItem("plan:high"), consent()))) === null && (await db.query(`SELECT count(*)::int AS n FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'abandoned'`, [devId(A)])).rows[0].n === 1, "a checkout for another item abandons the first session");
+  await billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent());
   const coA2 = (await db.query(`SELECT id FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'open'`, [devId(A)])).rows[0].id;
   // Paddle's side: the buyer pays. The simulator's order: subscription.created, subscription.activated, transaction.completed (plus noise).
   const tA = stub.complete(coA2);
@@ -1041,6 +1044,29 @@ async function main() {
   const cancelW = await api(W, "POST", "/billing/cancel");
   ok(cancelW.status === 200 && (await userRow(W)).subscriptionStatus === "canceled", `cancel after the lapse, ended at Paddle already: 200, and ours says so (${cancelW.status})`);
   stub.state.clockAheadMs = 0;
+
+  // ---- One account can't use up our calls to Paddle (2026-12-25) --------------------------------------------------
+  console.log("Paddle's 240 calls a minute are for everyone: a limit per user, one open checkout per item");
+  const limited = await spawnApi(await freePort(), { BILLING_CALLS_PER_MIN: "" });
+  const at = async (tok, method, path, body) => {
+    const r = await fetch(limited.url + path, { method, headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json() };
+  };
+  const medium = { item: "plan:medium", consentVersion: "v1", acceptedTerms: true };
+  const X = token("x");
+  const txnsBefore = stub.callsTo("POST", /^\/transactions$/).length;
+  const many = [];
+  for (let i = 0; i < 30; i++) many.push(await at(X, "POST", "/billing/checkout", medium));
+  const refusedX = many.filter((r) => r.status === 429);
+  ok(refusedX.length >= 5 && refusedX[0].body.error === "too_many" && /in a minute/.test(refusedX[0].body.message), `30 checkouts in a row: ${many.length - refusedX.length} answered, then 429 (${JSON.stringify(refusedX[0]?.body)})`);
+  ok(new Set(many.filter((r) => r.status === 201).map((r) => r.body.transactionId)).size === 1 && stub.callsTo("POST", /^\/transactions$/).length === txnsBefore + 1, "the open checkout for the same item is used again: one transaction at Paddle");
+  ok((await at(X, "POST", "/billing/portal")).status === 429 && (await at(X, "GET", "/billing")).status === 200, "the limit covers the other Paddle routes, not the page's own read");
+  ok((await at(token("x2"), "POST", "/billing/checkout", medium)).status === 201, "another user's checkout still opens");
+  stub.state.fail.rate = true;
+  const busyPaddle = await at(token("x3"), "POST", "/billing/checkout", medium);
+  stub.state.fail.rate = false;
+  ok(busyPaddle.status === 429 && /in a minute/.test(busyPaddle.body.message), `Paddle's own 429: "in a minute", not "in an hour" (${JSON.stringify(busyPaddle.body)})`);
+  limited.kill();
 
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");

@@ -67,6 +67,8 @@ export interface PortalLinks {
 /** No change within this long before the renewal: Paddle refuses it (docs/research/paddle-2026.md R-S2). */
 const RENEWAL_LOCK_MS = 30 * 60_000;
 const LOOKUP_MS = 5 * 60_000;
+/** An open checkout this young is opened again for the same item, instead of a second one that could be paid too. */
+const CHECKOUT_REUSE_MS = 60 * 60_000;
 const HOLD_MESSAGE = "A payment was disputed with your bank. Buying is paused; write to hello@typeplay.app.";
 /** A payment we took and could not apply (its event is parked or failed; HQ is told by the inbox). */
 const REVIEW: CheckoutStatus = { status: "review", message: "Your payment arrived, but we couldn't add it to your account by itself. We're looking at it; write to hello@typeplay.app with any question." };
@@ -226,6 +228,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     if (e instanceof PaddleUnreachable) throw new ApiException(503, "billing_off", UNREACHABLE);
     if (e instanceof PaddleError) {
       this.log.warn(`${what}: ${e.message}`);
+      if (e.status === 429) throw new ApiException(429, "too_many", "Paddle is busy right now. Try again in a minute.");
       if (/declin|payment_fail|insufficient|card/i.test(e.code)) throw new ApiException(409, "billing_busy", "Your card was declined. Update it in Manage billing, then try again.");
       throw new ApiException(409, "billing_busy", "Paddle couldn't do that right now. Try again in an hour, or write to hello@typeplay.app.");
     }
@@ -266,6 +269,11 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     }
     const client = await this.paddle.require();
     const itemText = item.kind === "pack" ? "pack" : `plan:${item.plan}`;
+    const open = await this.prisma.checkoutSession.findFirst({ where: { userId: user.id, status: "open", item: itemText, consentVersion: consent.version, createdAt: { gt: new Date(Date.now() - CHECKOUT_REUSE_MS) } }, orderBy: { createdAt: "desc" } });
+    if (open) {
+      await this.prisma.checkoutSession.update({ where: { id: open.id }, data: { consentAt: consent.at, termsAcceptedAt: consent.termsAcceptedAt } }); // the box was ticked again
+      return { transactionId: open.id };
+    }
     let txn: PaddleTransaction;
     try {
       const customerId = await this.ensureCustomer(user, client);

@@ -51,8 +51,9 @@ export function startStub({ port = 0 } = {}) {
     clockAheadMs: 0,
     // Switches (the test flips them): a timeout on routes matching this regexp; 409 on POST /customers;
     // a declined card on PATCH /subscriptions/:id; the 30-minute lock on cancel; a cancel refused with
-    // this error code (one with "cancel" in it, which is not "already canceled"); the key refused (403).
-    fail: { timeout: null, down: false, customers409: false, decline: false, lock30: false, cancelCode: null, unauthorized: false, priceMismatch: null },
+    // this error code (one with "cancel" in it, which is not "already canceled"); the key refused (403);
+    // Paddle's own limit reached (429).
+    fail: { timeout: null, down: false, customers409: false, decline: false, lock30: false, cancelCode: null, unauthorized: false, priceMismatch: null, rate: false },
     log: false,
   };
 
@@ -76,6 +77,7 @@ export function startStub({ port = 0 } = {}) {
       const route = `${req.method} ${url.pathname}`;
       if (state.fail.timeout && state.fail.timeout.test(route)) return; // never answers: the client times out
       if (state.fail.down) return error(res, 503, "service_unavailable", "Paddle is down (stub)");
+      if (state.fail.rate) return error(res, 429, "too_many_requests", "You've made too many API calls in a short time.");
       if (state.fail.unauthorized || !/^Bearer pdl_(sdbx|live)_apikey_/.test(call.auth ?? "")) return error(res, 403, "forbidden", "You aren't permitted to perform this request.");
       try {
         handle(route, url, call, res);

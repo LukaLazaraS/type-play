@@ -794,6 +794,9 @@ part 3") 1:1 onto `billing.service.ts`, checking bodies and query strings with p
   `POST /billing/checkout/:id/verify` → `{ status }`. `GET /billing/plan-change?plan=` and `POST /billing/plan-change`
   (`parsePlan`: a paid plan, else 400) → the preview without the subscription id; `DELETE /billing/plan-change`,
   `POST /billing/cancel` → `{ cancelsAt }` (past due: ended at once, `cancelsAt` null), `DELETE /billing/cancel`, `POST /billing/portal` → the links.
+- Every route here that calls Paddle: at most `BILLING_CALLS_PER_MIN` (20) a minute per user, else 429 `too_many` "in a
+  minute" (Paddle takes 240 calls a minute from our address, for everyone together). The user's open checkout for the
+  same item is opened again for an hour, so a second tab can't be paid as well.
 - `Me.billing.freeRefillAt` (added here): on Free, when the next 20 credits arrive ("20 more on 1 Nov").
 - Billing off, or sandbox billing on the live site for someone not in `ADMIN_EMAILS`: every route is 503
   `billing_off`, and the site shows "opens here soon" from `Me.billing.mode` without calling them.
