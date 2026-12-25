@@ -49,6 +49,7 @@ import { BIGGER, NAMES, SIZED, sizeCheck } from './tools/size-check.mjs';
 import { askQuestions } from './tools/questions.mjs';
 import { finalCheck } from './tools/final-check.mjs';
 import { NO_KILL } from './tools/no-kill.mjs';
+import { canStart, endInTime, fitsAgain } from './tools/time-left.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, genreOf, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
@@ -93,6 +94,8 @@ const pictures = (imagesDir ? readdirSync(imagesDir) : [])
   .sort((a, b) => a.n - b.n)
   .slice(0, 10)
   .map((p, i) => ({ ...p, n: i + 1 }));
+// --deadline: when the server stops this run (ms since 1970), so a finished core isn't lost to a later step (tools/time-left.mjs).
+const deadline = Number(opt('deadline')) || undefined;
 const playtest = flag('playtest');
 const slim = flag('slim');
 // Questions before the build (tools/questions.mjs): --ask may ask; --answered builds with the answers; never both.
@@ -438,8 +441,10 @@ function firstMessage(request) {
     yield { type: 'user', parent_tool_use_id: null, message: { role: 'user', content } };
   })();
 }
-// One agent session. `extra` adds rules for this session only (the build steps).
-async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
+// One agent session. `extra` adds rules for this session only (the build steps); `inTime`: a step after the core, ended
+// (its check too) while there is time to close the build.
+async function attempt(key, { request = prompt, extra = '', label = '', inTime = false } = {}) {
+  const step = endInTime(inTime ? deadline : undefined);
   const model = MODELS[key];
   const effort = opt('effort', DEFAULT_EFFORT[key]);
   const t0 = Date.now();
@@ -462,6 +467,8 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
       ...ISOLATED,
       permissionMode: 'bypassPermissions',
       hooks: NO_KILL, // on a developer PC: never end other work's processes
+      // The SDK's own way to start Claude Code, with the process known to `step`.
+      ...(inTime && deadline && { spawnClaudeCodeProcess: ({ command, args: a, cwd, env, signal }) => step.watch(spawn(command, a, { cwd, env, signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })) }),
       // --max-turns: the Builder's ports only. A maintenance change reworks a whole game: a new game's room, twice.
       maxTurns: Number(opt('max-turns')) || (maintenance ? 150 : key === 'haiku' ? 50 : 60),
       maxBudgetUsd: Number(opt('budget', maintenance ? BUDGET.new[key] * 2 : BUDGET[isEdit ? 'edit' : 'new'][key])),
@@ -487,7 +494,7 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
   } catch (e) {
     // The SDK throws when a session hits its turn limit or crashes: treat it as a failed
     // attempt (the caller rolls back) instead of dying with the game half-changed.
-    failure = String(e?.message || e).split('\n')[0].slice(0, 200);
+    failure = step.over ? 'out of time' : String(e?.message || e).split('\n')[0].slice(0, 200);
     console.log(`\n[session ended early] ${failure}`);
     // Its Claude Code was killed outright (SIGKILL: on the server only the kernel's OOM killer sends one; our Stop ends
     // this process first): not the game's failure. End this process the same way, so the runner sees the job killed and
@@ -501,14 +508,15 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
   progress('Testing the game');
   // Run without blocking this process, so an icon started above goes on beside the check. Repeated once after a lone
   // browser engine crash (tools/final-check.mjs).
-  const check = await finalCheck(() => new Promise((done) => {
+  const check = step.over ? { status: 1, stdout: '' } : await finalCheck(() => new Promise((done) => {
     let stdout = '';
-    const child = spawn('node', [checkPath], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = step.watch(spawn('node', [checkPath], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] }));
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => (stdout += d));
     child.on('close', (status) => done({ status, stdout }));
     child.on('error', () => done({ status: 1, stdout }));
-  }), { again: result?.subtype === 'success' });
+  }), { again: result?.subtype === 'success', fits: (ms) => fitsAgain(deadline, ms) });
+  step.done();
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
   for (const u of Object.values(result?.modelUsage || {})) {
     tokens.input += u.inputTokens; tokens.output += u.outputTokens; tokens.thinking += u.thinkingTokens || 0;
@@ -562,7 +570,11 @@ if (iconOnly) {
   attempts.push(final);
 } else if (PLAN) {
   for (const [i, name] of PLAN.entries()) {
-    const a = await attempt(route, { request: STEP_REQUEST[name] || prompt, extra: stepRules(name), label: `step ${i + 1}/${steps} ${name}` });
+    if (i > 0 && !canStart(deadline)) {
+      console.log(`\nToo little time left for the ${name} step; kept the last working version.`);
+      break;
+    }
+    const a = await attempt(route, { request: STEP_REQUEST[name] || prompt, extra: stepRules(name), label: `step ${i + 1}/${steps} ${name}`, inTime: i > 0 });
     attempts.push(a);
     if (a.ok) { commit(`new (${name}): ${prompt}`); final = a; continue; }
     rollback(); // back to the last good version

@@ -49,6 +49,9 @@ export interface AgentJob {
   /** TypePlay's own change (`admin run`, run.mjs --maintenance): the game is lifted to the current template and held to
    * every budget and its colours. */
   maintenance?: boolean;
+  /** When this run is stopped (RUN_TIMEOUT_MIN, ms since 1970; run.mjs --deadline): a new game whose core is done by then
+   * is delivered without its later steps. */
+  deadline?: number;
   logFile: string;
   onProgress: (text: string) => void;
   auth?: AgentAuth;
@@ -251,6 +254,7 @@ export function runAgent(job: AgentJob): AgentHandle {
   else if (job.ask) args.push("--ask");
   if (job.sized && job.kind === "edit") args.push("--sized");
   if (job.maintenance && job.kind === "edit") args.push("--maintenance");
+  if (job.deadline) args.push("--deadline", String(job.deadline));
   // 0700: run logs carry the prompt and the agent's narration; on the live server the runner's
   // throwaway users can traverse /data and must not read them (runner.mjs sets the same).
   mkdirSync(dirname(job.logFile), { recursive: true, mode: 0o700 });

@@ -496,6 +496,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       answered: !!run.answered,
       sized: !!run.sized,
       maintenance: !!run.maintenance,
+      deadline: Date.now() + timeoutMin * 60_000, // the timer below
       logFile: join(config.dataDir, "logs", `${run.projectId}-${run.messageId}.log`),
       onProgress: (text: string) => {
         const e = { type: "progress" as const, messageId: run.messageId, text, at: new Date().toISOString() };

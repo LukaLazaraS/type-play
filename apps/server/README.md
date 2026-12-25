@@ -32,7 +32,7 @@ it starts inherit that.
   on this PC `.env.development` / `.env.autotest` set them to `typeplay_dev` / this PC's Postgres first (`src/env-files.ts`; each test run then sets its own database)
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (sign-in check; `docs/auth.md`)
 - Optional: `PORT` (3002), `HOST` (127.0.0.1), `DATA_DIR` (`<repo>/data`), `GAMES_BUILDS_DIR`
-  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `QUEUE_ALERT_MIN` (10) and `QUEUE_ALERT_EVERY_MIN` (60) (the line alert, "The build queue"), `RUN_TIMEOUT_MIN` (40),
+  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `QUEUE_ALERT_MIN` (10) and `QUEUE_ALERT_EVERY_MIN` (60) (the line alert, "The build queue"), `RUN_TIMEOUT_MIN` (40; a new game whose core step is done by then is delivered without the later steps: `run.mjs --deadline`, `packages/agent/tools/time-left.mjs`),
   `QUEUE_WAIT_MIN` (30) and `QUEUE_FREE_DELAY_MIN` (10) ("The build queue"),
   `R2_GAMES_BUCKET` (typeplay-games), `BROWSER_EXE` (the check's hidden browser), `ASSET_LIBRARY`
   (the 3D model library's root; `/assets` in the runner)
