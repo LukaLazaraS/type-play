@@ -55,6 +55,12 @@ export function parseRunBody(body: unknown, textKey: "prompt" | "text", textOpti
   return { text, model: b.model as ModelChoice, effort: (b.effort as Effort) ?? "medium", confirm: b.confirm === true };
 }
 
+/** The page's random key of a create, or null (an older page, or not one). */
+function parseKey(body: unknown): string | null {
+  const key = (body as { key?: unknown } | null)?.key;
+  return typeof key === "string" && /^[\w-]{16,64}$/.test(key) ? key : null;
+}
+
 /** "Ask me first" (2026-11-04): the AI may ask before it builds. true or false; left out, false (an older site never asks). */
 export function parseAsk(body: unknown): boolean {
   const a = body && typeof body === "object" ? (body as Record<string, unknown>).ask : undefined;
@@ -152,6 +158,9 @@ export class ProjectsService {
     const ask = parseAsk(body); // "Ask me first": the run may ask before it builds (questions.ts)
     const platform = parsePlatform(body);
     const { genre, tags } = parsePicks(body);
+    const createKey = parseKey(body);
+    const made = createKey && (await this.madeWith(user, createKey));
+    if (made) return made; // sent before (a retry after a lost answer): that game, not a second one
     // The pictures the player attached (uploaded already, POST /attachments): checked before anything is written.
     const picked = await this.attachments.pick(user, (body as { images?: unknown } | null)?.images, null);
     const id = newProjectId();
@@ -178,6 +187,7 @@ export class ProjectsService {
             platform,
             pickedGenre: genre,
             tags,
+            createKey,
             messages: {
               create: [
                 { id: asked, role: "user", text: req.text, authorId: user.id, createdAt: new Date(now) },
@@ -194,12 +204,23 @@ export class ProjectsService {
       if (queued) this.queue.added({ ...queued, messageId }, req.model, req.effort, hold, user.id);
       else this.runs.start({ projectId: id, userId: user.id, messageId, kind: "new", prompt: req.text, model: req.model, effort: req.effort, platform, genre, tags, images, ask, hold, startedAt: sent });
       hold = null;
+    } catch (e) {
+      // The same create twice at the same moment: the database lets one in.
+      const twin = createKey && (e as { code?: string }).code === "P2002" ? await this.madeWith(user, createKey) : null;
+      if (twin) return twin;
+      throw e;
     } finally {
       undo?.();
       hold?.release();
       claim.release();
     }
     return this.views.full(id, user.id);
+  }
+
+  /** The game this user made with this create key, if any. */
+  private async madeWith(user: User, createKey: string): Promise<ProjectView | null> {
+    const p = await this.prisma.project.findUnique({ where: { ownerId_createKey: { ownerId: user.id, createKey } }, select: { id: true } });
+    return p && this.views.full(p.id, user.id);
   }
 
   /**

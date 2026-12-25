@@ -278,6 +278,19 @@ try {
   ok(streams.every((s) => s.ended), `its other streams end (${streams.filter((s) => !s.ended).length} still open)`);
   for (const s of streams) s.ctrl.abort();
 
+  console.log("the same create sent twice makes one game");
+  const H = `dev:e2e-${stamp}-ha@test.local`;
+  await call(H, "GET", "/me");
+  admin("plan", H.slice(4), "high");
+  const twice = { prompt: "A tower game", model: "fast", key: "3f0c9a52-7a0e-4a55-9d0e-0a4c5b7f1e11" };
+  const both = await Promise.all([call(H, "POST", "/projects", twice), call(H, "POST", "/projects", twice)]);
+  const again = await call(H, "POST", "/projects", twice);
+  const made = new Set([...both, again].map((r) => r.body?.id));
+  ok([...both, again].every((r) => r.status === 201) && made.size === 1, `two at once and one after: one game (${[...both, again].map((r) => r.status)}, ${made.size} game(s))`);
+  for (const r of [...both, again]) if (r.body?.id) owners.set(r.body.id, H);
+  for (const r of [...both, again]) if (r.body?.messages) await ended(r.body.messages.at(-1).id);
+  for (const gid of made) if (gid) await call(H, "DELETE", `/projects/${gid}`);
+
   console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");
   await sleep(1500);

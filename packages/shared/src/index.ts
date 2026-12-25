@@ -1635,6 +1635,8 @@ export interface CreateProjectBody {
   /** "Ask me first" (2026-11-04): the AI may ask up to 3 short questions before it builds, only when the idea leaves a
    * real gap (what you play, the goal, the controls, the look). Left out: false, it builds at once. */
   ask?: boolean;
+  /** A random key of this create (2026-12-26): the same key again answers with the game it made, not a second one. */
+  key?: string;
 }
 
 /** POST /projects/:id/messages: ask for a change. 409 while a run is active or waiting in line on this project. */

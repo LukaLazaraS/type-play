@@ -167,6 +167,8 @@ export function CreateApp() {
     params.get("signin") === "failed" ? "Sign-in didn't finish. Please try again." : null,
   );
   const box = useRef<HTMLTextAreaElement>(null);
+  /** The key of the create last sent, and what it was for: pressing Build again after a lost answer sends the same one. */
+  const sent = useRef({ what: "", key: "" });
   // Pictures for the idea (2026-11-04): attached with the picture button in the box, pasted, or dropped on it. Signed in
   // only (each uploads as it is attached); a sentence about one that wasn't taken shows under the box.
   const [pictureError, setPictureError] = useState<string | null>(null);
@@ -248,7 +250,10 @@ export function CreateApp() {
       return;
     }
     try {
+      const what = JSON.stringify([prompt, model, effort, platform, picks, images, askFirst]);
+      if (sent.current.what !== what) sent.current = { what, key: crypto.randomUUID() };
       const project = await api.create({
+        key: sent.current.key,
         prompt,
         model,
         effort,

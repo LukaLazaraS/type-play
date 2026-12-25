@@ -1235,6 +1235,9 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   a Free build **the kill switch** (`FREE_DAILY_AI_USD`). A build that no longer passes leaves the line without starting,
   its reason in its message ("Free builds were paused while this waited: …", 0 credits). The message's `plan` is the plan
   it started on. A build that started is charged at its end, as every run.
+- **The same create twice** (2026-12-26: a lost answer and Build pressed again, a request a proxy repeats): `POST /projects`
+  takes `key`, a random value the page keeps for the same request; one key makes one game per account (a unique index),
+  and sent again it answers with that game.
 - **Stop** (`POST /projects/:id/cancel`) takes a waiting build out of the line ("Stopped. Your game is unchanged, and
   nothing was charged."); deleting the game or the account does too. A Stop and the build's turn can come at once:
   whoever deletes the row has the build (one conditional delete, as the Android queue's claim); when the turn won, the

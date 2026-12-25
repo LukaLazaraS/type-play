@@ -273,6 +273,8 @@ model Project {
   /// it (and builds with it again if that one failed); run.mjs writes it to the game folder's GENRE file, so `genre` below
   /// says the same once the game is built.
   pickedGenre    Genre?
+  /// The random key the page sent with the create: the same create sent twice is one game.
+  createKey      String?
   /// The tags the player picked on /create (2d or 3d, retro, …): the first build gets them and the game folder keeps them
   /// in TAGS, so every change follows them.
   tags           String[]    @default([])
@@ -331,6 +333,7 @@ model Project {
   members        ProjectMember[]
   invites        ProjectInvite[]
 
+  @@unique([ownerId, createKey])
   @@index([ownerId, updatedAt])
   @@index([listed, listedAt])
 }
