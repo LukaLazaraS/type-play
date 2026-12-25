@@ -26,9 +26,10 @@ export class BillingController {
   /** A Paddle transaction for the overlay, with the tick box's version and time recorded. */
   @Post("checkout")
   @HttpCode(201)
-  checkout(@CurrentUser() user: User, @Body() body: unknown): Promise<{ transactionId: string }> {
+  async checkout(@CurrentUser() signedIn: User, @Body() body: unknown): Promise<{ transactionId: string }> {
     const { item, consent } = parseCheckout(body);
-    return this.billing.createCheckout(user, item, consent);
+    // Settled first: a plan whose renewal failed may have lapsed since the last read, and then a new one can be bought.
+    return this.billing.createCheckout(await this.credits.settled(signedIn), item, consent);
   }
 
   @Get("checkout/:id")

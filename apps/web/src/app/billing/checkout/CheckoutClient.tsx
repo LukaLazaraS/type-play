@@ -230,7 +230,9 @@ export function CheckoutClient() {
       </Shell>
     );
   }
-  if (item.kind === "plan" && me.billing && me.billing.status !== "free") {
+  // A plan that ended because its renewal failed is no plan any more: a new one can be bought, and the API ends the old one first.
+  const lapsed = me.plan === "free" && me.billing?.status === "past_due";
+  if (item.kind === "plan" && me.billing && me.billing.status !== "free" && !lapsed) {
     return (
       <Shell title={title} lead="You already have a plan. Change it on the billing page instead of buying a second one.">
         <div className="acct__buttons">
@@ -251,6 +253,7 @@ export function CheckoutClient() {
           ? `${usd(facts!.price)} a month, plus tax where it applies. Renews every month until you cancel. ${facts!.credits.toLocaleString("en-US")} credits a month; unused ones carry over once, up to ${facts!.credits.toLocaleString("en-US")}.`
           : `Add ${pack.credits} credits. ${usd(pack.price)} plus tax. Good for ${pack.months} months; used after your plan credits.`}
       </p>
+      {lapsed && item.kind === "plan" && <p className="acct__note">Continuing ends your old plan, whose payment didn&apos;t go through, so Paddle stops trying your card for it.</p>}
       <Checkbox checked={ticked} disabled={busy} required onChange={setTicked}>
         {consent.text}
       </Checkbox>

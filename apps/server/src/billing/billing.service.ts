@@ -252,12 +252,18 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * POST /billing/checkout: a server-created transaction the overlay opens by id. A pack needs a paid
-   * plan (403 plan_required); a plan while subscribed is a change, not a second subscription (409).
+   * plan (403 plan_required); a plan while subscribed is a change, not a second subscription (409); after a failed
+   * renewal's lapse the old subscription is ended first.
    */
   async createCheckout(user: User, item: CheckoutItem, consent: Consent): Promise<{ transactionId: string }> {
     this.assertAllowed(user);
     if (item.kind === "pack" && user.plan === "free") throw new ApiException(403, "plan_required", "Credit packs are for paid plans. Get Medium first: 100 credits a month, Smart and Best.");
-    if (item.kind === "plan" && hasSubscription(user)) throw new ApiException(409, "billing_busy", "You already have a plan. Change it on the billing page instead of buying a second one.");
+    if (item.kind === "plan" && hasSubscription(user)) {
+      if (user.plan !== "free" || user.subscriptionStatus === "active") throw new ApiException(409, "billing_busy", "You already have a plan. Change it on the billing page instead of buying a second one.");
+      // The plan lapsed because its renewal failed (or it is paused), but the subscription lives on at Paddle, which may
+      // still charge it for up to 30 days: ended there first, so only the new plan bills. Not ended: no new checkout.
+      await this.cancelNow(user, "cancel_for_new_plan");
+    }
     const client = await this.paddle.require();
     const itemText = item.kind === "pack" ? "pack" : `plan:${item.plan}`;
     let txn: PaddleTransaction;
@@ -401,9 +407,30 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   // ---- Cancel, keep, portal ------------------------------------------------------------------
 
-  /** POST /billing/cancel: at the period's end; the plan and its credits stay until then. */
+  /** The subscription ended at Paddle at once. Ended there already (Paddle gave up on the card): its state is read and applied. */
+  private async cancelNow(user: User, action: string): Promise<void> {
+    const client = await this.paddle.require();
+    const path = `/subscriptions/${encodeURIComponent(user.paddleSubscriptionId!)}`;
+    let sub: PaddleSubscription;
+    try {
+      sub = await client.post<PaddleSubscription>(`${path}/cancel`, { effective_from: "immediately" }).catch((e) => {
+        if (e instanceof PaddleError && e.code === "subscription_already_canceled") return client.get<PaddleSubscription>(path);
+        throw e;
+      });
+    } catch (e) {
+      this.paddleFailed(e, "cancel now");
+    }
+    await this.handlers.subscription(sub, changedAt(sub), { eventId: `sub:${sub.id}`, actor: `user:${user.id}` });
+    await this.ledger.audit(this.prisma, { actor: `user:${user.id}`, userId: user.id, action, details: { subscription: sub.id, status: sub.status } });
+  }
+
+  /** POST /billing/cancel: at the period's end; the plan and its credits stay until then. Past due: now (nothing paid for is left, and Paddle stops trying the card). */
   async cancel(user: User): Promise<{ cancelsAt: string | null }> {
     this.assertAllowed(user);
+    if (user.subscriptionStatus === "past_due" && user.paddleSubscriptionId) {
+      await this.cancelNow(user, "cancel_past_due");
+      return { cancelsAt: null };
+    }
     if (user.cancelsAt) return { cancelsAt: user.cancelsAt.toISOString() };
     const subscriptionId = this.subscriptionFor(user);
     const client = await this.paddle.require();

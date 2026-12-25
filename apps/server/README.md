@@ -708,7 +708,8 @@ money we took and gave nothing for (2026-12-25). Their checkout's status is `rev
 **Services for part 3** (`billing.service.ts`, each tested through the stub): `modeFor(user)` and `meBilling(user)`
 (`Me.billing`); `createCheckout` (the customer on the first checkout, `POST /customers` or on 409 `GET
 /customers?email=`; `POST /transactions` with `custom_data { userId, item, consentVersion, consentAt }`; a
-`CheckoutSession`; 403 `plan_required` for a pack on Free, 409 `billing_busy` for a plan while subscribed);
+`CheckoutSession`; 403 `plan_required` for a pack on Free, 409 `billing_busy` for a plan while subscribed; once a
+failed renewal's plan has lapsed, the old subscription is ended at Paddle first, then the new checkout opens);
 `checkoutStatus` and `verifyCheckout` (the pull: `GET /transactions/{id}` applied through the handler);
 `previewPlanChange` / `applyPlanChange` / `undoPlanChange` (up: `prorated_immediately` preview and PATCH with
 `prevent_change`, `chargeNowUsd` tax included and `taxNowUsd` its tax part so a page can say "$15.00 plus $1.50 tax"
@@ -792,7 +793,7 @@ part 3") 1:1 onto `billing.service.ts`, checking bodies and query strings with p
   can't record the old one), `acceptedTerms: true`; 201 `{ transactionId }`. `GET /billing/checkout/:id` and
   `POST /billing/checkout/:id/verify` → `{ status }`. `GET /billing/plan-change?plan=` and `POST /billing/plan-change`
   (`parsePlan`: a paid plan, else 400) → the preview without the subscription id; `DELETE /billing/plan-change`,
-  `POST /billing/cancel` → `{ cancelsAt }`, `DELETE /billing/cancel`, `POST /billing/portal` → the links.
+  `POST /billing/cancel` → `{ cancelsAt }` (past due: ended at once, `cancelsAt` null), `DELETE /billing/cancel`, `POST /billing/portal` → the links.
 - `Me.billing.freeRefillAt` (added here): on Free, when the next 20 credits arrive ("20 more on 1 Nov").
 - Billing off, or sandbox billing on the live site for someone not in `ADMIN_EMAILS`: every route is 503
   `billing_off`, and the site shows "opens here soon" from `Me.billing.mode` without calling them.

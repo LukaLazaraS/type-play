@@ -1001,6 +1001,47 @@ async function main() {
   const needsLook = (await collectHealth(prisma)).payments;
   ok(needsLook?.parked >= 5, `the daily report counts them (${JSON.stringify(needsLook)})`);
 
+  // ---- A failed renewal is not a dead end (2026-12-25) ----------------------------------------------------------
+  console.log("past due: cancel works, and after the lapse a new plan can be bought");
+  const pastDue = async (tok, sub) => {
+    sub.status = "past_due";
+    await deliver(ev("subscription.past_due", sub, { at: Date.now() + 1000 }));
+    sub.updated_at = new Date(Date.now() + 2000).toISOString();
+    stub.state.clockAheadMs = 5000;
+  };
+  const lapse = async (tok) => {
+    await db.query(`UPDATE "User" SET "periodEndsAt" = now() - interval '25 hours', "nextSettleAt" = now() - interval '1 hour' WHERE id = $1`, [devId(tok)]);
+    return (await api(tok, "GET", "/me")).body;
+  };
+  const U = token("u");
+  const { sub: subU } = await onPlan(U);
+  await pastDue(U, subU);
+  const cancelU = await api(U, "POST", "/billing/cancel");
+  const meU = (await api(U, "GET", "/me")).body;
+  ok(cancelU.status === 200 && subU.status === "canceled" && stub.callsTo("POST", /\/cancel$/).at(-1).body.effective_from === "immediately", `past due: POST /billing/cancel ends it at Paddle now (${cancelU.status} ${JSON.stringify(cancelU.body)})`);
+  ok(meU.plan === "free" && meU.billing.status === "free" && (await buy(U, "plan:medium")).status === 201, "they are on Free, and can buy again");
+  const V = token("v");
+  const { sub: subV } = await onPlan(V);
+  await pastDue(V, subV);
+  ok((await buy(V, "plan:high")).status === 409 && subV.status === "past_due", "past due and still on the plan: a second plan is still a 409");
+  ok((await lapse(V)).plan === "free", "a day after the period they are on Free");
+  stub.state.fail.lock30 = true;
+  const refusedV = await buy(V, "plan:high");
+  stub.state.fail.lock30 = false;
+  ok(refusedV.status === 409 && subV.status === "past_due", `Paddle won't end the old plan: no new checkout, or both would bill (${refusedV.status})`);
+  const coV = await buy(V, "plan:high");
+  ok(coV.status === 201 && subV.status === "canceled", `after the lapse a new plan's checkout opens, the old subscription ended first (${coV.status} ${JSON.stringify(coV.body)})`);
+  if (coV.status === 201) await deliver(ev("transaction.completed", stub.complete(coV.body.transactionId)));
+  ok((await userRow(V)).plan === "high" && (await credits(V)) === 295, "paid: High, 275 credits and the free 20");
+  const W = token("w");
+  const { sub: subW } = await onPlan(W);
+  await pastDue(W, subW);
+  await lapse(W);
+  stub.state.subscriptions.get(subW.id).status = "canceled"; // Paddle gave up on the card meanwhile
+  const cancelW = await api(W, "POST", "/billing/cancel");
+  ok(cancelW.status === 200 && (await userRow(W)).subscriptionStatus === "canceled", `cancel after the lapse, ended at Paddle already: 200, and ours says so (${cancelW.status})`);
+  stub.state.clockAheadMs = 0;
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };

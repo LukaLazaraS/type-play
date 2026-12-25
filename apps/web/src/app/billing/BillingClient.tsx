@@ -102,7 +102,7 @@ export function BillingClient() {
   return (
     <main className="bill" data-app>
       <h1 className="title mine__title bill__title">Plan and billing.</h1>
-      <Strips info={info} onChanged={changed} onGetPlan={() => setPicking(true)} />
+      <Strips info={info} onChanged={changed} />
       <div className="bill__grid">
         <PlanCard me={me} info={info} picking={picking} onPick={() => setPicking((p) => !p)} onChanged={changed} />
         {picking && <Picker info={info} onClose={() => setPicking(false)} onChanged={changed} />}
@@ -156,7 +156,7 @@ function PortalButton({ which, children, asLink = false }: { which: keyof Portal
 
 // ---- Strips: one sentence and one button each, above the cards --------------------------------------
 
-function Strips({ info, onChanged, onGetPlan }: { info: BillingInfo; onChanged: () => Promise<void>; onGetPlan: () => void }) {
+function Strips({ info, onChanged }: { info: BillingInfo; onChanged: () => Promise<void> }) {
   const s = info.subscription;
   const paid = info.plan !== "free";
   const strips: { key: string; text: string; action?: ReactNode }[] = [];
@@ -171,11 +171,12 @@ function Strips({ info, onChanged, onGetPlan }: { info: BillingInfo; onChanged: 
   if (s && !paid && s.status === "past_due") {
     strips.push({
       key: "ended",
-      text: `Your ${planName[s.lastPlan ?? "medium"]} plan ended${s.endsAt ? ` on ${dayOf(dayAfter(s.endsAt))}` : ""} because the payment didn't go through. You're on Free.`,
+      text: `Your ${planName[s.lastPlan ?? "medium"]} plan ended${s.endsAt ? ` on ${dayOf(dayAfter(s.endsAt))}` : ""} because the payment didn't go through. You're on Free. Paddle may still try your card: update it to get the plan back, or cancel to stop that.`,
       action: (
-        <Button look="quiet" size="small" onClick={onGetPlan}>
-          Get a plan
-        </Button>
+        <>
+          <PortalButton which="updatePaymentMethod">Update card</PortalButton>
+          <ActionButton label="Cancel plan" busyLabel="Cancelling…" run={api.cancelPlan} onDone={onChanged} />
+        </>
       ),
     });
   }
@@ -258,7 +259,8 @@ function PlanCard({ me, info, picking, onPick, onChanged }: { me: Me; info: Bill
   const paid = info.plan !== "free";
   const facts = planFacts(info.plan);
   const next = nextPaymentLine(info);
-  const canCancel = paid && s?.status === "active" && !s.cancelsAt;
+  const pastDue = s?.status === "past_due";
+  const canCancel = paid && (s?.status === "active" || pastDue) && !s?.cancelsAt;
   const extra = info.credits.parts.filter((p) => p.source !== "free");
   return (
     <Card title="Your plan" titleId="bill-plan" className="bill__plan">
@@ -308,10 +310,17 @@ function PlanCard({ me, info, picking, onPick, onChanged }: { me: Me; info: Bill
         <Ask
           className="bill__ask"
           text={
+            pastDue ? (
+              <>
+                Cancel now? Your last payment didn&apos;t go through, so {facts.name} and its credits end right away and Paddle stops trying your card;
+                pack credits keep working for their {pack.months} months.
+              </>
+            ) : (
             <>
               Cancel at the end of your period? {facts.name} and its credits stay until {s?.endsAt ? dayOf(s.endsAt) : "then"}; pack credits keep working
               for their {pack.months} months.
             </>
+            )
           }
           actions={
             <>
