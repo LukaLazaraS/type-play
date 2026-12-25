@@ -18,6 +18,7 @@ const quiet = {
   spend: { monthUsd: 41.5, alertUsd: 300, capUsd: 500 },
   signups: 3,
   reports: 0,
+  payments: { parked: 0, failed: 0 },
   host: { at: "2026-12-05T04:50:00Z", kernelOomKills24h: 0, runnerOomKills: 0, containerRestarts: { api: 0, runner: 0 }, startedLast24h: [], api5xx24h: 0, diskUsedPct: 41, memUsedPct: 58 },
   hostStale: false,
   serverFiles: true,
@@ -40,12 +41,14 @@ const bad = {
   queue: { longestWaitMin: 17.6, waitedTooLong: 2 },
   apiStarts: 3,
   reports: 1,
+  payments: { parked: 2, failed: 1 },
   host: { ...quiet.host, kernelOomKills24h: 2, runnerOomKills: 5, containerRestarts: { api: 0, runner: 1 }, startedLast24h: ["runner"], api5xx24h: 7, diskUsedPct: 86 },
 };
 const b = formatHealth(bad, now);
 const first = b.split("\n")[0];
-ok(first.startsWith("TypePlay daily report, last 24 h (2026-12-05 09:00 Tbilisi): needs a look: 2 kernel OOM kill(s); 1 build(s) failed \"too busy\""), `first line names the worst first: "${first.slice(0, 140)}…"`);
+ok(first.startsWith("TypePlay daily report, last 24 h (2026-12-05 09:00 Tbilisi): needs a look: 2 kernel OOM kill(s); 3 payment event(s) not applied (parked 2, given up 1"), `first line names the worst first: "${first.slice(0, 140)}…"`);
 for (const [what, re] of [
+  ["too busy", /1 build\(s\) failed "too busy"/],
   ["retries", /3 build\(s\) killed by our server and retried/],
   ["waited too long", /2 build\(s\) waited too long and left the line/],
   ["the longest wait", /a build waited 18 min in line/],

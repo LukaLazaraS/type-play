@@ -5,6 +5,7 @@
 //   npm run build -w @typeplay/server && npm run test:billing -w @typeplay/server
 // Makes its own users (dev:bill-<time>-*@test.local), events (evt_bill<time>_*) and payments, and removes them.
 import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import pg from "pg";
 import { freePort } from "../../../scripts/test-run.mjs";
@@ -20,6 +21,14 @@ const API = `http://127.0.0.1:${PORT}`;
 const SECRET = "pdl_ntfset_test_secret_current_0000000000000000";
 const PREVIOUS = "pdl_ntfset_test_secret_previous_000000000000000";
 const stub = await startStub();
+// HQ's alert address (notify/hq-alert.ts): what it was sent.
+const hqTexts = [];
+const hqServer = createServer((req, res) => {
+  let text = "";
+  req.on("data", (d) => (text += d));
+  req.on("end", () => (hqTexts.push(text), res.end("ok")));
+});
+await new Promise((r) => hqServer.listen(0, "127.0.0.1", r));
 // The in-process services (checkout, plan change, refund lookups) read the same settings as the API we spawn.
 const paddleEnv = {
   PADDLE_ENV: "sandbox",
@@ -35,6 +44,8 @@ const paddleEnv = {
   BILLING_JOBS: "0",
   DEV_AUTH: "1",
   AGENT_FAKE: "1",
+  HQ_ALERT_URL: `http://127.0.0.1:${hqServer.address().port}`,
+  HEALTH_REPORT: "0",
 };
 Object.assign(process.env, paddleEnv);
 const { signBody } = await import("../dist/billing/paddle.signature.js");
@@ -964,6 +975,32 @@ async function main() {
   stub.state.clockAheadMs = 0;
   ok(cancelN.status === 200 && cancelN.body.cancelsAt === subN.current_billing_period.ends_at, `a cancel right after a webhook stamped 30 s ahead: applied from Paddle's answer at once, not skipped as older (${JSON.stringify(cancelN.body)})`);
 
+  // ---- Money that needs a person (2026-12-25) -----------------------------------------------------------------
+  console.log("a second paid checkout: HQ is told, and the buyer reads that the payment arrived");
+  const T = token("t");
+  const buy = (tok, item) => api(tok, "POST", "/billing/checkout", { item, consentVersion: "v1", acceptedTerms: true });
+  /** A paying customer: the checkout, paid, its webhook. */
+  const onPlan = async (tok, plan = "medium") => {
+    const t = stub.complete((await buy(tok, `plan:${plan}`)).body.transactionId);
+    await deliver(ev("transaction.completed", t));
+    return { t, sub: stub.state.subscriptions.get(t.subscription_id) };
+  };
+  const coT1 = await buy(T, "plan:medium"); // two tabs, both paid
+  const coT2 = await buy(T, "plan:high");
+  await deliver(ev("transaction.completed", stub.complete(coT1.body.transactionId)));
+  const secondT = ev("transaction.completed", stub.complete(coT2.body.transactionId));
+  ok((await deliver(secondT)).status === "parked" && (await credits(T)) === 120, "the second payment is parked, nothing granted twice");
+  const seenT = await api(T, "GET", `/billing/checkout/${coT2.body.transactionId}`);
+  ok(seenT.body.status === "review" && /payment arrived/i.test(seenT.body.message ?? "") && !/refund/i.test(seenT.body.message), `its checkout says so (${JSON.stringify(seenT.body)})`);
+  const pulledT = await api(T, "POST", `/billing/checkout/${coT2.body.transactionId}/verify`);
+  ok(pulledT.body.status === "review", `and so does the pull (${JSON.stringify(pulledT.body)})`);
+  await sleep(500);
+  ok(hqTexts.filter((x) => x.includes(secondT.event_id)).length === 1 && /parked/.test(hqTexts.find((x) => x.includes(secondT.event_id)) ?? ""), "HQ got one message naming the parked event");
+  ok(hqTexts.some((x) => x.includes(brokenEv.event_id) && /gave up/.test(x)), "and one for the event given up after 20 tries");
+  const { collectHealth } = await import("../dist/notify/health-report.js");
+  const needsLook = (await collectHealth(prisma)).payments;
+  ok(needsLook?.parked >= 5, `the daily report counts them (${JSON.stringify(needsLook)})`);
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };
@@ -1024,6 +1061,7 @@ async function cleanup() {
   await db.end();
   await prisma.$disconnect();
   await stub.close();
+  hqServer.close();
   const { rmSync, existsSync, readdirSync } = await import("node:fs");
   const DATA = resolve(process.env.DATA_DIR || join(root, "data"));
   const BUILDS = resolve(process.env.GAMES_BUILDS_DIR || join(root, "apps/games/builds"));

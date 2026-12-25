@@ -691,7 +691,9 @@ grant real credits. `GET /health` adds `billing: { mode, ready, problem, receive
 `received` rows that are due, oldest `occurred_at` first, with `FOR UPDATE SKIP LOCKED LIMIT 50`, runs each handler
 under the user's lock and writes the outcome: `processed`, `ignored`, `parked` (unknown user, price or currency: a
 person looks, `admin events --status parked`), or a retry (`attempts++`, `nextTryAt = now + min(60 s × 2^attempts,
-1 h)`, `failed` after 20). The handler's note is kept on the row (`error`) for every outcome.
+1 h)`, `failed` after 20). The handler's note is kept on the row (`error`) for every outcome. Events that end
+`parked` or `failed` are told to HQ, one message a pass (`HqAlert`), and counted in the daily report: it can be
+money we took and gave nothing for (2026-12-25). Their checkout's status is `review`, with the words for the buyer.
 
 **Handlers** (`handlers.ts`; pure functions of the payload and `occurred_at`, so the verify pull, `admin sync` and
 `admin retry` reuse them with synthetic ids `txn:<id>` / `adj:<id>`; every write is idempotent by its natural key):
@@ -1302,7 +1304,7 @@ attempt of a retried build) and what of it we paid (the killed attempts, a "too 
 `<DATA_DIR>/host-health.json` (kernel OOM kills from `journalctl -k`, the runner's `memory.events` `oom_kill`, container
 restarts and (re)starts, Caddy's 5xx answers, disk and memory, Docker's build cache in GB, named beside the disk when it passes 80%), written every 15 minutes by
 `deploy/api/health/host-health.sh` (root, `typeplay-host-health.timer`); the month's Anthropic spend against
-`API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
+`API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports; Paddle events not applied. A quiet day is "all OK." and four lines of numbers; otherwise the
 first line names what is off, the worst first (an old or missing host file is named too). `admin health [--days N]` prints
 it now (read only); `admin:live health` on a PC has no starts or host lines (those files are on the server only: its Server
 line says so instead of reading this PC's `data/`, which said "the API started 89 times" on 2026-12-10). Tested from fixture numbers by `npm run test:health` (the text, the first-attempt waits, the send on boot; no send; the real one starts with the Part 2

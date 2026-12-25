@@ -21,7 +21,7 @@ import { safeNext } from "@/lib/supabase";
 import { Address, withAddresses } from "@/components/ui/Address";
 
 type Item = { kind: "plan"; plan: PaidPlan } | { kind: "pack" };
-type Stage = { step: "form"; note?: string } | { step: "opening" } | { step: "paid"; transactionId: string; since: number } | { step: "done" };
+type Stage = { step: "form"; note?: string } | { step: "opening" } | { step: "paid"; transactionId: string; since: number } | { step: "done" } | { step: "review"; message: string };
 
 /** ?item=plan:<id> or pack. */
 function parseItem(raw: string | null): Item | null {
@@ -84,6 +84,10 @@ export function CheckoutClient() {
         if (r.status === "completed") {
           setStage({ step: "done" });
           void refreshMe();
+          return;
+        }
+        if (r.status === "review") {
+          setStage({ step: "review", message: r.message ?? `Your payment arrived. We're looking at it; write to ${support.email} with any question.` });
           return;
         }
       } catch {
@@ -196,6 +200,13 @@ export function CheckoutClient() {
             .
           </p>
         )}
+      </Shell>
+    );
+  }
+  if (stage.step === "review") {
+    return (
+      <Shell title={title} lead={withAddresses(stage.message)} leadRole="alert">
+        <BackButtons back={back} />
       </Shell>
     );
   }

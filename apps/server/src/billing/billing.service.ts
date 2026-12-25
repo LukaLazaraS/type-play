@@ -4,7 +4,7 @@
 // and the cancel before an account closes. Every change to our rows goes through billing/handlers.ts
 // with Paddle's own answer as the payload, so a webhook for the same thing is a no-op afterwards.
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
-import type { AccountExport, BillingInfo, BillingPayment, BillingSubscription, MeBilling, PlanId } from "@typeplay/shared";
+import type { AccountExport, BillingInfo, BillingPayment, BillingSubscription, CheckoutStatus, MeBilling, PlanId } from "@typeplay/shared";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
 import { PLAN_NAME, PLAN_PRICE_CENTS, PLANS } from "../credits/credits.js";
 import { creditsForLines, refundQuoteCents } from "../credits/ledger-math.js";
@@ -68,6 +68,8 @@ export interface PortalLinks {
 const RENEWAL_LOCK_MS = 30 * 60_000;
 const LOOKUP_MS = 5 * 60_000;
 const HOLD_MESSAGE = "A payment was disputed with your bank. Buying is paused; write to hello@typeplay.app.";
+/** A payment we took and could not apply (its event is parked or failed; HQ is told by the inbox). */
+const REVIEW: CheckoutStatus = { status: "review", message: "Your payment arrived, but we couldn't add it to your account by itself. We're looking at it; write to hello@typeplay.app with any question." };
 const UNREACHABLE = "Paddle didn't answer. Try again in a few minutes.";
 
 /** "plan:medium" | "pack" → what it is, or 400. */
@@ -276,11 +278,12 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     return { transactionId: txn.id };
   }
 
-  /** GET /billing/checkout/:id: what our rows say (completed once the Payment is written). */
-  async checkoutStatus(user: User, transactionId: string): Promise<{ status: "open" | "completed" | "abandoned" }> {
+  /** GET /billing/checkout/:id: what our rows say (completed once the Payment is written; review when its event is parked or failed). */
+  async checkoutStatus(user: User, transactionId: string): Promise<CheckoutStatus> {
     const session = await this.prisma.checkoutSession.findFirst({ where: { id: transactionId, userId: user.id } });
     if (!session) throw notFound("We couldn't find that checkout.");
     if (session.status === "completed" || (await this.prisma.payment.findUnique({ where: { id: transactionId }, select: { id: true } }))) return { status: "completed" };
+    if (await this.prisma.paddleEvent.findFirst({ where: { type: "transaction.completed", status: { in: ["parked", "failed"] }, payload: { path: ["data", "id"], equals: transactionId } }, select: { id: true } })) return REVIEW;
     return { status: session.status === "abandoned" ? "abandoned" : "open" };
   }
 
@@ -288,9 +291,9 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
    * POST /billing/checkout/:id/verify: no webhook in 20 s, so fetch the transaction and apply it
    * through the same handler (the webhook, when it lands, is then a no-op).
    */
-  async verifyCheckout(user: User, transactionId: string): Promise<{ status: "open" | "completed" | "abandoned" }> {
+  async verifyCheckout(user: User, transactionId: string): Promise<CheckoutStatus> {
     const current = await this.checkoutStatus(user, transactionId);
-    if (current.status === "completed") return current;
+    if (current.status === "completed" || current.status === "review") return current;
     const client = await this.paddle.require();
     let t: PaddleTransaction;
     try {
@@ -302,7 +305,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
       const result = await this.handlers.transactionCompleted(t, new Date(t.updated_at ?? Date.now()), { eventId: `txn:${t.id}`, actor: `pull:${user.id}` });
       if (result.status === "processed") return { status: "completed" };
       this.log.warn(`verify ${t.id}: ${result.status}: ${result.note}`);
-      return { status: "open" };
+      return result.status === "parked" ? REVIEW : { status: "open" }; // HQ hears it when the webhook lands and is parked too
     }
     if (t.status === "canceled") {
       await this.prisma.checkoutSession.update({ where: { id: transactionId }, data: { status: "abandoned" } });

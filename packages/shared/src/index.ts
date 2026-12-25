@@ -158,7 +158,10 @@ export interface PlanChangePreview {
 }
 
 export interface CheckoutStatus {
-  status: "open" | "completed" | "abandoned";
+  /** review: Paddle took the payment and we couldn't apply it; a person looks (2026-12-25). */
+  status: "open" | "completed" | "abandoned" | "review";
+  /** review: what to tell the buyer. */
+  message?: string;
 }
 
 /** POST /billing/portal: Paddle's customer portal, fresh links per click (they expire; never stored). */

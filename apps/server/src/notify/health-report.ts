@@ -43,6 +43,8 @@ export interface Health {
   spend: { monthUsd: number; alertUsd: number; capUsd: number };
   signups: number;
   reports: number;
+  /** Paddle events that ended parked or gave up as failed: money that may need a person (billing/inbox.service.ts). */
+  payments: { parked: number; failed: number };
   host: HostHealth | null;
   /** The host file is missing or older than an hour. */
   hostStale: boolean;
@@ -100,6 +102,7 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
     if (busyEnd) absorbedUsd += Number(m.costUsd ?? 0);
     else if (m.attempt > 1) absorbedUsd += Number((m.runSpec as { absorbedUsd?: number } | null)?.absorbedUsd ?? 0);
   }
+  const needsPerson = async (status: "parked" | "failed") => prisma.paddleEvent.count({ where: { status, processedAt: { gte: since } } });
   let host: HostHealth | null = null;
   if (serverFiles) try {
     host = JSON.parse(readFileSync(hostFile(), "utf8")) as HostHealth;
@@ -121,6 +124,7 @@ export async function collectHealth(prisma: PrismaClient, hours = 24, now = new 
     spend: { monthUsd: await monthSpendOf(prisma, now), alertUsd: config.spend.alertUsd, capUsd: config.spend.capUsd },
     signups: await prisma.user.count({ where: { createdAt: { gte: since } } }),
     reports: await prisma.gameReport.count({ where: { createdAt: { gte: since } } }),
+    payments: { parked: await needsPerson("parked"), failed: await needsPerson("failed") },
     host,
     hostStale: serverFiles && (!host?.at || now.getTime() - Date.parse(host.at) > 3_600_000),
     serverFiles,
@@ -133,6 +137,7 @@ export function formatHealth(h: Health, now = new Date()): string {
   const failedN = Object.values(h.builds.failed).reduce((a, b) => a + b, 0);
   const restarts = Object.entries(h.host?.containerRestarts ?? {}).filter(([, n]) => n > 0);
   if (h.host?.kernelOomKills24h) off.push(`${h.host.kernelOomKills24h} kernel OOM kill(s)`);
+  if (h.payments.parked + h.payments.failed) off.push(`${h.payments.parked + h.payments.failed} payment event(s) not applied (parked ${h.payments.parked}, given up ${h.payments.failed}: admin events --status parked|failed)`);
   if (h.killed.busy) off.push(`${h.killed.busy} build(s) failed "too busy" (killed 3 times, or with retries off)`);
   if (h.killed.retried) off.push(`${h.killed.retried} build(s) killed by our server and retried`);
   if (h.queue.waitedTooLong) off.push(`${h.queue.waitedTooLong} build(s) waited too long and left the line`);
@@ -156,7 +161,7 @@ export function formatHealth(h: Health, now = new Date()): string {
     h.serverFiles
       ? `Server: kernel OOM kills ${h.host?.kernelOomKills24h ?? "?"}, runner OOM count ${h.host?.runnerOomKills ?? "?"}, API 5xx ${h.host?.api5xx24h ?? "?"}, API starts ${h.apiStarts}, container restarts ${restarts.length ? restarts.map(([n, c]) => `${n} ${c}`).join(", ") : 0}, disk ${pct(h.host?.diskUsedPct)}${h.host?.buildCacheGB == null ? "" : ` (build cache ${h.host.buildCacheGB} GB)`}, memory ${pct(h.host?.memUsedPct)}.`
       : "Server: not shown here: the API's starts and the host's numbers (OOM kills, restarts, 5xx, disk, memory) are files on the server only; the 09:00 report has them, or `node deploy/deploy.mjs api-ssh \"cat /opt/typeplay-api/data/host-health.json\"`.",
-    `Spend this month: $${h.spend.monthUsd.toFixed(2)} of the $${h.spend.alertUsd} warning line ($${h.spend.capUsd} cap). Sign-ups ${h.signups}. New gallery reports ${h.reports}.`,
+    `Spend this month: $${h.spend.monthUsd.toFixed(2)} of the $${h.spend.alertUsd} warning line ($${h.spend.capUsd} cap). Sign-ups ${h.signups}. New gallery reports ${h.reports}. Payment events not applied ${h.payments.parked + h.payments.failed}.`,
   ].join("\n");
 }
 
