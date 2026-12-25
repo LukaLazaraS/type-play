@@ -34,6 +34,8 @@ export interface HandlerResult {
   status: "processed" | "ignored" | "parked";
   note: string;
   userId?: string | null;
+  /** What it needs may still be on its way: the inbox tries it again before a person has to look. */
+  later?: boolean;
 }
 
 /** Who is applying it: "webhook:evt_…", "pull:txn_…", "admin:<name>"; `eventId` goes on the Payment row. */
@@ -432,7 +434,8 @@ export class BillingHandlers {
    */
   async adjustment(a: PaddleAdjustment, occurredAt: Date, ctx: Ctx): Promise<HandlerResult> {
     const payment = await this.prisma.payment.findUnique({ where: { id: a.transaction_id } });
-    if (!payment) return parked(`no payment ${a.transaction_id} for adjustment ${a.id}`);
+    // The payment's own event may still be on its way (after an outage they come out of order): tried again, then parked.
+    if (!payment) return { ...parked(`no payment ${a.transaction_id} for adjustment ${a.id}`), later: true };
     const totals = { subtotalCents: Math.abs(cents(a.totals?.subtotal ?? "0")), taxCents: Math.abs(cents(a.totals?.tax ?? "0")), totalCents: Math.abs(cents(a.totals?.total ?? "0")) };
     const rowData = { action: a.action, type: a.type ?? "partial", status: a.status, ...totals, currency: a.currency_code ?? "USD", occurredAt, raw: a as unknown as Prisma.InputJsonObject };
     if (!payment.userId) {

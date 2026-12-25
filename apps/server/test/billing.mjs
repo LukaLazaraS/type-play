@@ -1087,6 +1087,30 @@ async function main() {
   stub.state.prorationRate = undefined;
   ok(free.status === 409 && changes() === changesBefore + 1, `an "up" that costs nothing now is refused (${free.status} ${JSON.stringify(free.body)})`);
 
+  // ---- Events out of order after an outage (2026-12-25) -----------------------------------------------------------
+  console.log("a refund before its payment; a renewal after the cancel");
+  const Y = token("y");
+  const tY = stub.complete((await buy(Y, "plan:medium")).body.transactionId);
+  const adjY = { id: `adj_early_${stamp}`, action: "refund", type: "full", status: "approved", transaction_id: tY.id, subscription_id: tY.subscription_id, customer_id: tY.customer_id, currency_code: "USD", reason: "test", items: [], totals: { subtotal: "2000", tax: "200", total: "2200", currency_code: "USD" } };
+  const early = ev("adjustment.updated", adjY);
+  await hook(early);
+  await sleep(1500);
+  const earlyRow = await eventRow(early.event_id);
+  ok(earlyRow.status === "received" && earlyRow.attempts === 1 && earlyRow.nextTryAt > new Date(), `the refund waits for its payment (${earlyRow.status}, ${earlyRow.error})`);
+  await deliver(ev("transaction.completed", tY));
+  await db.query(`UPDATE "PaddleEvent" SET "nextTryAt" = now() - interval '1 second' WHERE id = $1 AND status = 'received'`, [early.event_id]);
+  await deliver(ev("transaction.payment_failed", { id: "txn_kick2", custom_data: { userId: "dev-nobody" } }));
+  await sleep(1000);
+  ok((await eventRow(early.event_id)).status === "processed" && (await credits(Y)) === 20 && (await userRow(Y)).plan === "free", `then it is applied: 20 credits, Free (${await credits(Y)}, ${(await userRow(Y)).plan})`);
+  const orphan = ev("adjustment.updated", { ...adjY, id: `adj_orphan_${stamp}`, transaction_id: "txn_nobodys" });
+  await hook(orphan);
+  await sleep(1000);
+  await db.query(`UPDATE "PaddleEvent" SET attempts = 19, "nextTryAt" = now() - interval '1 second' WHERE id = $1 AND status = 'received'`, [orphan.event_id]);
+  await deliver(ev("transaction.payment_failed", { id: "txn_kick3", custom_data: { userId: "dev-nobody" } }));
+  await sleep(1000);
+  const orphanRow = await eventRow(orphan.event_id);
+  ok(orphanRow.status === "parked" && orphanRow.attempts === 20, `a payment that never comes: parked after the last try (${orphanRow.status}, ${orphanRow.attempts})`);
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };

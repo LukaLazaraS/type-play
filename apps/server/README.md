@@ -691,7 +691,7 @@ grant real credits. `GET /health` adds `billing: { mode, ready, problem, receive
 `received` rows that are due, oldest `occurred_at` first, with `FOR UPDATE SKIP LOCKED LIMIT 50`, runs each handler
 under the user's lock and writes the outcome: `processed`, `ignored`, `parked` (unknown user, price or currency: a
 person looks, `admin events --status parked`), or a retry (`attempts++`, `nextTryAt = now + min(60 s × 2^attempts,
-1 h)`, `failed` after 20). The handler's note is kept on the row (`error`) for every outcome. Events that end
+1 h)`, `failed` after 20; a refund whose payment isn't here yet waits the same way, then is `parked`). The handler's note is kept on the row (`error`) for every outcome. Events that end
 `parked` or `failed` are told to HQ, one message a pass (`HqAlert`), and counted in the daily report: it can be
 money we took and gave nothing for (2026-12-25). Their checkout's status is `review`, with the words for the buyer.
 

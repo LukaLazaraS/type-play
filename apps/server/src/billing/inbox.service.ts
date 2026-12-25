@@ -152,6 +152,10 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
     const attempts = row.attempts + 1;
     try {
       const result = await this.handlers.apply(row.type, row.payload.data, row.occurredAt, { eventId: row.id, actor });
+      if (result.later && attempts < MAX_ATTEMPTS) {
+        this.log.warn(`${row.type} ${row.id}: ${result.note}: next try in ${Math.round(backoffMs(attempts) / 1000)} s`);
+        return { status: "received", attempts, nextTryAt: new Date(Date.now() + backoffMs(attempts)), processedAt: null, error: result.note };
+      }
       if (result.status !== "processed") this.log.warn(`${row.type} ${row.id}: ${result.status}: ${result.note}`);
       else this.log.log(`${row.type} ${row.id}: ${result.note}`);
       return { status: result.status, attempts, nextTryAt: null, processedAt: new Date(), error: result.note, userId: result.userId ?? undefined };
