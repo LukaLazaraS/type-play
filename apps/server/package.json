@@ -8,7 +8,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "prisma generate && tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "check": "prisma generate && tsc --noEmit -p tsconfig.json && eslint . && npm run test:estimate",
+    "check": "prisma generate && tsc --noEmit -p tsconfig.json && eslint . && npm run test:estimate && npm run test:hardening",
     "lint": "eslint .",
     "migrate": "prisma migrate deploy",
     "migrate:dev": "prisma migrate dev",

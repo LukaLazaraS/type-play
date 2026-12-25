@@ -1978,7 +1978,7 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
   nothing but the key proxy.
 - **A test for the runner**: built 11-30 as `npm run test:runner` (`test/runner-isolation.mjs`, root on Linux: `wsl -u
   root -e <linux node> apps/server/test/runner-isolation.mjs`) and `npm run test:hardening` (the compose file and the
-  runner's limits, read as text, anywhere). The history: it was tried by hand in WSL on
+  runner's limits, read as text, anywhere; part of the server's `npm run check`). The history: it was tried by hand in WSL on
   10-17, planned as `apps/server/test/runner.mjs`, run as root in WSL with a temporary `DATA_DIR`,
   `RUNNER_SOCKET` and `RUNNER_HOMES` and a probe `AGENT_SCRIPT` that prints its environment and tries
   things: only `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` and `AGENT_AUTH` arrive from the job's env;

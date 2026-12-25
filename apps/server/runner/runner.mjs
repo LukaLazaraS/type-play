@@ -114,7 +114,7 @@ const DISK_CHECK_MS = Number(env.RUNNER_DISK_CHECK_MS || 10_000);
 /** A job's output: one line is at most this long, and past MAX_OUTPUT bytes the rest is dropped. */
 const MAX_LINE = 64 << 10;
 const MAX_OUTPUT = 50 << 20;
-const SECRET = /^(DATABASE_URL|DIRECT_URL|SUPABASE_\w+|R2_\w+|CLOUDFLARE_\w+|HETZNER_\w+|GOOGLE_\w+|ANTHROPIC_\w+|CLAUDE_CODE_OAUTH_\w+|ANDROID_KEY_\w+|GODOT_ANDROID_KEYSTORE_\w+|SIGNER_\w+|PADDLE_\w+|VAPID_\w+|TELEGRAM_\w+|HEALTHCHECKS_\w+)$/;
+const SECRET = /^(DATABASE_URL|DIRECT_URL|SUPABASE_\w+|R2_\w+|CLOUDFLARE_\w+|HETZNER_\w+|GOOGLE_\w+|ANTHROPIC_\w+|CLAUDE_CODE_OAUTH_\w+|ANDROID_KEY_\w+|IOS_KEY_\w+|GODOT_ANDROID_KEYSTORE_\w+|SIGNER_\w+|PADDLE_\w+|VAPID_\w+|TELEGRAM_\w+|HEALTHCHECKS_\w+)$/;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const die = (msg) => { console.error(`runner: ${msg}`); process.exit(1); };
