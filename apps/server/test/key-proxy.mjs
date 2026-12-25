@@ -62,6 +62,12 @@ const upstream = createServer((req, res) => {
     const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     event("message_start", { message: { id: "msg_2", usage: { input_tokens: 1000, output_tokens: 1, cache_creation_input_tokens: 200, cache_read_input_tokens: 300 } } });
     event("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    if (max_tokens === 32000) {
+      // An answer the test cuts: 400 letters, then it goes on for ever (or, "upstream cuts", its connection ends).
+      event("content_block_delta", { index: 0, delta: { type: "text_delta", text: "x".repeat(400) } });
+      if (body.includes("upstream cuts")) setTimeout(() => res.destroy(), 50);
+      return;
+    }
     // Split across writes: the meter must handle an event arriving in pieces.
     res.write("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",");
     setTimeout(() => {
@@ -208,6 +214,37 @@ proxy.revoke(ftoken);
 const utoken = proxy.issue("unlimited run", "sonnet", 5);
 ok((await lcall(sonnetStream, utoken)).status === 200 && (await lcall(sonnetStream, utoken)).status === 200, "no limit given (TypePlay's own change): no dollar limit");
 proxy.revoke(utoken);
+
+// Launch check 12-25: an answer cut before its end was not metered at all, so a run could make any number of Opus answers and
+// close each one after its content. The run's charge counts the figures so far; its limit counts the call's whole reserve.
+console.log("a streamed answer cut before its end");
+{
+  const cutBody = (text = "hi") => ({ model: "claude-sonnet-5-5", max_tokens: 32000, stream: true, messages: [{ role: "user", content: text }] });
+  /** Reads until the answer's text has come, then closes the connection as a Stop or the agent's shell does. */
+  const cut = async (key) => {
+    const stop = new AbortController();
+    const r = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-api-key": key }, body: JSON.stringify(cutBody()), signal: stop.signal });
+    let text = "";
+    if (r.status === 200) for await (const c of r.body) if (/xxxx/.test((text += Buffer.from(c)))) break;
+    stop.abort();
+    await new Promise((d) => setTimeout(d, 50));
+    return r.status;
+  };
+  const ctoken = proxy.issue("cut run", "sonnet", 5, { maxUsd: 0.5 });
+  ok((await cut(ctoken)) === 200, "an answer cut after its first text");
+  const cu = proxy.usageOf(ctoken);
+  const soFar = usageCostUsd("sonnet", { input: 1000, output: 100, cacheWrite: 200, cacheRead: 300 });
+  ok(Math.abs(cu.costUsd - soFar) < 1e-12 && cu.usage.input === 1000 && cu.usage.output === 100, `metered: $${cu.costUsd} (message_start's input, and the 400 letters that came as 100 tokens)`);
+  const statuses = [];
+  for (let i = 0; i < 4; i++) statuses.push(await cut(ctoken));
+  ok(statuses.join() === "200,400,400,400", `a $0.50 limit holds two cut answers of up to $0.32 each, then refuses (${statuses.join()})`);
+  proxy.revoke(ctoken);
+  const utok = proxy.issue("upstream cut run", "sonnet", 5);
+  const ended = await Promise.race([call(cutBody("upstream cuts"), utok).then((r) => r.text()).then(() => "ended", () => "cut"), new Promise((d) => setTimeout(() => d("still waiting"), 3000))]);
+  ok(ended === "cut", `Anthropic cuts the answer: the agent's connection is cut too, so it tries again (${ended})`);
+  ok(Math.abs(proxy.usageOf(utok).costUsd - soFar) < 1e-12, "and that answer is metered");
+  proxy.revoke(utok);
+}
 
 console.log("bodies that would take the API down (a process with a 512 MB heap)");
 {

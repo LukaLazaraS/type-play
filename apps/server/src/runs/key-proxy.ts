@@ -14,7 +14,8 @@
 // A dollar limit per run (security review 11-30, "Left" 1): each token carries `maxUsd` (runs.service `limitOf`: the
 // run's hold × RUN_LIMIT_HOLDS, or what the user has left, the smaller); a call once the metered cost has reached it is
 // refused with a 400 Claude Code won't retry (CREDIT_LIMIT_FOR_AGENT), is never forwarded and costs nothing, and the run
-// is told (`onLimit`) so it stops. Calls in flight can each pass the limit after its check; see `reserveUsd` for the bound.
+// is told (`onLimit`) so it stops. An answer cut before its end (a Stop, a lost connection, or a caller doing it on purpose)
+// is metered by the figures and text that came; the limit counts its whole reserve (launch check 12-25). Calls in flight can each pass the limit after its check; see `reserveUsd` for the bound.
 import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -35,6 +36,8 @@ interface Grant {
   /** Every answered call's tokens and their cost at list prices. */
   usage: TokenUsage;
   costUsd: number;
+  /** What the answers cut before their end may have cost past costUsd: counted at the limit, never charged. */
+  cutUsd: number;
   /** The run's dollar limit (Infinity: none); `setMaxUsd` moves it. */
   maxUsd: number;
   /** Bytes of its request bodies held now (MAX_BODY at most). */
@@ -210,6 +213,10 @@ class ResponseMeter {
   private readonly dec = new StringDecoder("utf8");
   private text = "";
   private bytes = 0;
+  /** Letters of the answer that came (its text, code and thinking). */
+  private letters = 0;
+  /** The answer's last figures came: a JSON answer's usage, a stream's message_delta. */
+  complete = false;
   private usage: ApiUsage | null = null;
 
   constructor(private readonly stream: boolean) {}
@@ -221,14 +228,15 @@ class ResponseMeter {
     if (this.stream) this.drainEvents();
   }
 
-  /** The answer's tokens, or null when it carried no usage (an error, a cut-off stream). */
+  /** The answer's tokens, or null when it carried no usage. A cut stream's output is what came of it, at 4 letters a token. */
   end(): TokenUsage | null {
     this.text += this.dec.end();
     if (this.stream) this.drainEvents(true);
     else this.takeJson(this.text);
     const u = this.usage;
     if (!u) return null;
-    return { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0 };
+    const output = Math.max(u.output_tokens ?? 0, this.complete ? 0 : Math.ceil(this.letters / 4));
+    return { input: u.input_tokens ?? 0, output, cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0 };
   }
 
   /** Server-sent events: `data: {...}` blocks separated by a blank line. */
@@ -254,7 +262,7 @@ class ResponseMeter {
   }
 
   private takeJson(text: string) {
-    let e: { type?: string; usage?: ApiUsage; message?: { usage?: ApiUsage } };
+    let e: { type?: string; usage?: ApiUsage; message?: { usage?: ApiUsage }; delta?: { text?: string; partial_json?: string; thinking?: string } };
     try {
       e = JSON.parse(text);
     } catch {
@@ -263,8 +271,10 @@ class ResponseMeter {
     // message_start carries the input side (and the first output tokens); each message_delta the
     // output total so far (newer API versions repeat the input fields there too). A plain JSON
     // answer carries everything at once. Later figures replace earlier ones, field by field.
+    if (e.type === "content_block_delta") this.letters += (e.delta?.text ?? e.delta?.partial_json ?? e.delta?.thinking ?? "").length;
     const u = e.type === "message_start" ? e.message?.usage : e.usage;
     if (!u || typeof u !== "object") return;
+    if (e.type !== "message_start" && typeof u.output_tokens === "number") this.complete = true;
     this.usage = { ...(this.usage ?? {}) };
     for (const k of ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] as const) {
       if (typeof u[k] === "number") this.usage[k] = u[k];
@@ -321,6 +331,7 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       requests: 0,
       usage: NO_USAGE,
       costUsd: 0,
+      cutUsd: 0,
       maxUsd: limit?.maxUsd ?? Infinity,
       heldBytes: 0,
       reservedUsd: 0,
@@ -430,9 +441,10 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       return refuse(403, "permission_error", "That model is not allowed for this run.");
     }
     // The run's dollar limit: at it, refused before anything goes upstream (read again first: credits bought meanwhile).
-    if (grant.costUsd >= grant.maxUsd) await this.refreshLimit(grant);
-    if (grant.costUsd >= grant.maxUsd) {
-      this.log.warn(`${grant.label}: refused at its limit ($${grant.costUsd.toFixed(4)} of $${grant.maxUsd.toFixed(4)})`);
+    const spent = () => grant.costUsd + grant.cutUsd;
+    if (spent() >= grant.maxUsd) await this.refreshLimit(grant);
+    if (spent() >= grant.maxUsd) {
+      this.log.warn(`${grant.label}: refused at its limit ($${spent().toFixed(4)} of $${grant.maxUsd.toFixed(4)})`);
       if (!grant.limited) {
         grant.limited = true;
         grant.onLimit?.();
@@ -441,18 +453,29 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     }
     // In flight near the limit (reserveUsd): this one waits (a 429 Claude Code retries) while others could cross it.
     const reserve = reserveUsd(family, body.length, maxTokens, url.startsWith("/v1/messages/count_tokens"));
-    if (grant.inFlight > 1 && grant.costUsd + grant.reservedUsd + reserve > grant.maxUsd) {
+    if (grant.inFlight > 1 && spent() + grant.reservedUsd + reserve > grant.maxUsd) {
       return refuse(429, "rate_limit_error", "Too many requests at once near this run's credit limit; try again in a moment.");
     }
     reserved = reserve;
     grant.reservedUsd += reserve;
-    this.forward(url, req.headers, body, res, letGo, release, (u) => {
-      grant.usage = addUsage(grant.usage, u);
-      grant.costUsd += usageCostUsd(family, u);
+    this.forward(url, req.headers, body, res, letGo, release, (u, complete) => {
+      const usd = u ? usageCostUsd(family, u) : 0;
+      if (u) grant.usage = addUsage(grant.usage, u);
+      grant.costUsd += usd;
+      if (!complete) grant.cutUsd += Math.max(0, reserve - usd);
     });
   }
 
-  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, res: ServerResponse, sent: () => void, release: () => void, metered: (u: TokenUsage) => void) {
+  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, res: ServerResponse, sent: () => void, release: () => void, metered: (u: TokenUsage | null, complete: boolean) => void) {
+    // Counted once per answer, a stream's too (its usage is the last figures its events carry, never a sum of them).
+    let meter: ResponseMeter | null = null;
+    let counted = false;
+    const count = () => {
+      if (counted) return;
+      counted = true;
+      const u = meter?.end() ?? null;
+      metered(u, meter?.complete ?? false);
+    };
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(inHeaders)) {
       // No accept-encoding: the answer comes back plain, so its usage can be read as it passes.
@@ -467,6 +490,8 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       const out: Record<string, string | string[]> = {};
       for (const [k, v] of Object.entries(upRes.headers)) if (v !== undefined && !HOP.has(k)) out[k] = v;
       const status = upRes.statusCode ?? 502;
+      const ok = status >= 200 && status < 300;
+      if (!ok) counted = true; // an error answer costs nothing
       if (status >= 400) {
         // An error answer is small: read it whole, then pass it on, unless it says the account is out of money.
         const chunks: Buffer[] = [];
@@ -492,31 +517,35 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
         return;
       }
       res.writeHead(status, out);
-      const ok = status >= 200 && status < 300;
-      if (ok) this.spend?.ok();
-      const meter = ok ? new ResponseMeter(/text\/event-stream/i.test(String(upRes.headers["content-type"] ?? ""))) : null;
-      if (meter) upRes.on("data", (c: Buffer) => meter.feed(c));
+      if (ok) {
+        this.spend?.ok();
+        const m = (meter = new ResponseMeter(/text\/event-stream/i.test(String(upRes.headers["content-type"] ?? ""))));
+        upRes.on("data", (c: Buffer) => m.feed(c));
+      }
       upRes.pipe(res);
-      // Counted once per answer, a stream's too (its usage is the last figures its events carry, never a sum of them).
-      let counted = false;
-      upRes.on("end", () => {
-        if (counted) return;
-        counted = true;
-        const u = meter?.end();
-        if (u) metered(u);
+      upRes.on("end", count);
+      upRes.on("close", () => {
+        count();
+        release();
+        // Cut on Anthropic's side: the agent must see it, or it waits for the rest for ever.
+        if (!upRes.complete) res.destroy();
       });
-      upRes.on("close", release);
     });
     up.on("finish", sent);
     up.setTimeout(15 * 60_000, () => up.destroy(new Error("upstream timeout")));
     up.on("error", (e) => {
+      if (!meter) counted = true; // no answer came (once one has begun, `close` above counts it)
       release();
       this.log.warn(`upstream: ${e.message}`);
       error(res, 502, "api_error", "Could not reach the model API.");
     });
     // The agent stopped (run cancelled): stop the upstream call too.
     res.on("close", () => {
-      if (!res.writableFinished) up.destroy();
+      if (!res.writableFinished) {
+        // Sent and not answered yet: its input may be billed all the same.
+        if (up.writableFinished) count();
+        up.destroy();
+      }
       release();
     });
     up.end(body);

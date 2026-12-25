@@ -1955,7 +1955,8 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
 - Floods without sign-in reach the 1-vCPU API and the site box: a token whose header says HS256 makes us ask Supabase's
   `/auth/v1/user` (no time limit on that call), and `/play/<id>/preview.png?v=<anything>` draws a picture each time. One
   Cloudflare rate-limiting rule (free plan) would cover them.
-- The key proxy doesn't meter a streamed call cut by a Stop (Anthropic bills its input): cents per Stop.
+- ~~The key proxy doesn't meter a streamed call cut by a Stop.~~ Since 12-25 it counts the figures and text that came
+  (`Message.meteredUsd`), and the run's dollar limit counts the call's whole reserve.
 - No cap on live-update streams per user (invited users only). `/health` shows the run count and, with billing on, the
   webhook inbox's counts (no secrets). Unsharing a game stops its share page, but its builds stay at
   `typeplay.dev/builds/<id>-v<n>/` for whoever kept the address.
