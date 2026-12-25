@@ -163,6 +163,8 @@ export function CreateApp() {
 
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<string | null>(null);
+  // An idea too short to build: said under its box, where the page goes back to (what the API says stays under Build).
+  const [tooShort, setTooShort] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     params.get("signin") === "failed" ? "Sign-in didn't finish. Please try again." : null,
   );
@@ -222,6 +224,7 @@ export function CreateApp() {
     setEdited(value);
     save(value);
     if (error) setError(null);
+    if (tooShort) setTooShort(null);
     if (pictureError) setPictureError(null);
     if (ask) setAsk(null);
   };
@@ -229,7 +232,8 @@ export function CreateApp() {
   const build = async (confirm = false) => {
     const prompt = text.trim();
     if (prompt.length < 8) {
-      setError(picks.genre ? SHORT_PICKED : SHORT);
+      setError(null);
+      setTooShort(picks.genre ? SHORT_PICKED : SHORT);
       box.current?.focus();
       return;
     }
@@ -359,6 +363,7 @@ export function CreateApp() {
                 ? `${text.length.toLocaleString("en-US")} of ${MAX_TEXT.toLocaleString("en-US")} letters.`
                 : "A sentence or two is enough: what kind of game, and what you do in it."
             }
+            error={tooShort}
             grow={220}
             rows={2}
             value={text}
