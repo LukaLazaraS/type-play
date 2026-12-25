@@ -2731,7 +2731,8 @@ async function questionChecks(db) {
     ok((await db.query(`SELECT ask FROM "QueuedRun" WHERE "projectId" = $1`, [w.body?.id])).rows[0]?.ask === true, "its line row keeps Ask me first");
     const ws = await openEvents(LINE, w.body.id, lineApi.url);
     try {
-      await api(PAID, "POST", `/projects/${hold.body.id}/cancel`, undefined, lineApi.url);
+      const stoppedFirst = (await api(PAID, "POST", `/projects/${hold.body.id}/cancel`, undefined, lineApi.url)).body.messages.at(-1);
+      ok(stoppedFirst.stopped === true && stoppedFirst.text === "Stopped. Nothing was charged.", `a stopped first build: stopped, and no word of an unchanged game (${JSON.stringify([stoppedFirst.stopped, stoppedFirst.text])})`);
       const asked = await ws.until(finished);
       ok(asked.message.questions?.items.length === 2, "at its turn it asked");
       const hold2 = await api(PAID, "POST", "/projects", { prompt: "HOLD again", model: "fast" }, lineApi.url);
@@ -2874,6 +2875,7 @@ async function main() {
   const cancelled = await api(A, "POST", `/projects/${p.id}/cancel`);
   ok(cancelled.status === 200 && cancelled.body.status === "idle" && cancelled.body.currentVersion === 3, "cancel: idle, still version 3");
   ok(cancelled.body.messages.at(-1).status === "failed" && cancelled.body.messages.at(-1).credits === 0, "cancelled message: failed, 0 credits");
+  ok(cancelled.body.messages.at(-1).stopped === true && failed.message.stopped === undefined && /Your game is unchanged/.test(cancelled.body.messages.at(-1).text), "it says that it was stopped; a failed one doesn't");
   ok(Date.parse(cancelled.body.messages.at(-1).finishedAt) >= Date.parse(cancelled.body.messages.at(-1).startedAt), "a stopped run: its start and end too");
   ok(gitIn(p.id, "rev-parse", "HEAD") === commitBefore && gitIn(p.id, "status", "--porcelain") === "", "folder clean after cancel");
 

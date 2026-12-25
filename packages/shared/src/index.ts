@@ -250,6 +250,8 @@ export interface Message {
   status?: MessageStatus;
   /** Credits charged for this message (0 when it failed or was refused: failures are free). */
   credits?: number;
+  /** The player stopped it (status failed, nothing charged): the site never says that it didn't work. Added 2026-12-26. */
+  stopped?: boolean;
   /** The version this message produced, when it produced one. */
   versionN?: number;
   /** Agent messages: when the build started (later than createdAt when it waited in line). Added 2026-10-26. */

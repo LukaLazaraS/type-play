@@ -705,7 +705,9 @@ export function Stage({
             <div className="stage__empty">
               <p className="stage__line">No game yet.</p>
               <p className="stage__note">
-                {neverStarted ? inLine.firstNotStarted : "The first build didn't work. Nothing was charged. Try again, or say it in other words in the chat."}
+                {neverStarted
+                  ? inLine.firstNotStarted
+                  : `${lastAnswer?.stopped ? "You stopped the first build." : "The first build didn't work."} Nothing was charged. Try again, or say it in other words in the chat.`}
               </p>
               {retryError && retryError.after === project.messages.length && <ErrorLine tone="sky">{retryError.text}</ErrorLine>}
               {onRetry && (

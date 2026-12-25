@@ -31,6 +31,7 @@ import { runFakeAgent } from "./fake-agent.js";
 import { KeyProxy, type RunLimit } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
 import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
+import { STOPPED_TEXT } from "./stopped.js";
 
 export const projectDir = (projectId: string) => join(config.dataDir, "projects", projectId);
 
@@ -77,7 +78,7 @@ export const FAILED_TEXT = {
   new: "I couldn't build that game this time. Nothing was charged. Try again, maybe in other words.",
   edit: "I couldn't get that change working, so your game is unchanged. Nothing was charged. Try again, maybe in other words.",
   refused: "I can't make that one. Try a different idea. Nothing was charged.",
-  cancelled: "Stopped. Your game is unchanged, and nothing was charged.",
+  cancelled: STOPPED_TEXT.edit,
   timedOut: "This took too long, so I stopped it. Your game is unchanged, and nothing was charged.",
   interrupted: "Something went wrong on our side, so this stopped. Please try again.",
   dirty: "Something went wrong on our side, so nothing was built. Please try again in a minute.",
@@ -812,7 +813,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       : run.paused
         ? FAILED_TEXT.paused
         : run.cancelled
-        ? FAILED_TEXT.cancelled
+        ? STOPPED_TEXT[project.currentVersion == null ? "new" : "edit"]
         : run.timedOut
           ? FAILED_TEXT.timedOut
           : limited

@@ -22,6 +22,7 @@ import { picksOf } from "../games/picks.js";
 import type { Attachment, Message, Project, User, Version } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
 import { RunRegistry } from "../runs/registry.js";
+import { isStopped } from "../runs/stopped.js";
 import { questionsOf } from "./questions.js";
 
 /** A message row as views read it: with its pictures (in their order) and its author when they were read with it. */
@@ -42,6 +43,7 @@ export function toMessage(m: MessageRow): MessageView {
     if (m.effort) view.effort = m.effort as Effort;
     if (m.status) view.status = m.status;
     if (m.status && m.status !== "running" && m.status !== "queued") view.credits = Number(m.credits ?? 0);
+    if (m.status === "failed" && isStopped(m.text)) view.stopped = true;
     if (m.versionN != null) view.versionN = m.versionN;
     if (m.startedAt) view.startedAt = m.startedAt.toISOString();
     if (m.startedAt && m.finishedAt) view.finishedAt = m.finishedAt.toISOString();

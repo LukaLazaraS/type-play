@@ -21,7 +21,8 @@ import { PrismaService } from "../prisma.js";
 import { ProjectViews, toMessage, WITH_AUTHOR } from "../projects/views.js";
 import { turnAtOf, type RunKind } from "./queue-math.js";
 import { RunRegistry, type QueuedEntry } from "./registry.js";
-import { FAILED_TEXT, RunsService, type RetryWhy } from "./runs.service.js";
+import { RunsService, type RetryWhy } from "./runs.service.js";
+import { STOPPED_TEXT } from "./stopped.js";
 
 /** Why a waiting build didn't start at its turn, by the check that stopped it (credits.service `assertCanStart`). */
 export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
@@ -224,7 +225,7 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
     await startDone();
     if (!removed.count) return false;
     if (this.registry.queued.get(projectId) === q) this.registry.queued.delete(projectId);
-    await this.leave(q, FAILED_TEXT.cancelled, "stopped", "stopped");
+    await this.leave(q, STOPPED_TEXT[q.kind], "stopped", "stopped");
     this.tick(); // the ones behind it move up
     return true;
   }

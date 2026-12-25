@@ -12,6 +12,7 @@ import type { Message, PrismaClient, User } from "../generated/prisma/client.js"
 import { SHOWCASE, SHOWCASE_OWNER } from "../gallery/showcase.js";
 import { EXPIRED_TEXT, NOT_STARTED, TAKEN_TEXT } from "../runs/queue.service.js";
 import { FAILED_TEXT } from "../runs/runs.service.js";
+import { isStopped } from "../runs/stopped.js";
 
 export const STATS_USAGE = "admin stats [--since YYYY-MM-DD]";
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -39,7 +40,7 @@ export function endOf(m: { status: string | null; versionN: number | null; quest
   if (m.status === "queued" || m.status === "running") return "busy";
   if (m.status === "refused") return "refused";
   if (m.status === "done") return m.versionN != null ? "built" : m.questions != null ? "asked" : m.biggerModel != null ? "too_big" : "answer";
-  if (m.text === FAILED_TEXT.cancelled) return "stopped";
+  if (isStopped(m.text)) return "stopped";
   if (m.text === FAILED_TEXT.timedOut) return "timeout";
   if (m.text === FAILED_TEXT.interrupted || m.text === TAKEN_TEXT) return "interrupted";
   if (m.text === FAILED_TEXT.dirty) return "dirty";
