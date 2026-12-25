@@ -15,7 +15,7 @@ import { ErrorLine } from "@/components/ui/ErrorLine";
 import { PageWidget } from "@/components/ui/PageWidget";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextLink } from "@/components/ui/TextLink";
-import { inLine, people as together } from "@/content/app";
+import { inLine, newGameMinutes, people as together } from "@/content/app";
 import { CLOSED_BETA_NOTE, closedBeta } from "@/content/beta";
 import { api, ApiFailure } from "@/lib/api";
 import { ago, credits, creditsWord, dayOf, playsWord } from "@/lib/format";
@@ -234,7 +234,7 @@ export function GamesClient() {
 
       {load.status === "ok" && games.length === 0 && (
         <div className="widget mine__empty">
-          <p>{shared.length ? "No games of your own yet." : "No games yet."} Type an idea and play it in a few minutes.</p>
+          <p>{shared.length ? "No games of your own yet." : "No games yet."} Type an idea and play it in {newGameMinutes.fast} minutes.</p>
           <ButtonLink href="/create">Make a game</ButtonLink>
         </div>
       )}

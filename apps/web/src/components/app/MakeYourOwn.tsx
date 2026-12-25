@@ -1,6 +1,7 @@
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { TextLink } from "@/components/ui/TextLink";
 import { cx } from "@/components/ui/cx";
+import { newGameMinutes } from "@/content/app";
 
 /**
  * "Make your own game." (the share page and the gallery): a paper widget beside an upright game or under a wide one, with
@@ -13,7 +14,7 @@ export function MakeYourOwn({ id, wide, narrowOnly, more }: { id: string; wide?:
       <h2 id={id} className="title play__made-title">
         Make your own game.
       </h2>
-      <p className="play__made-text">Type an idea in a sentence. TypePlay builds a real game you can play in a few minutes, and you change it by chatting.</p>
+      <p className="play__made-text">Type an idea in a sentence. TypePlay builds a real game you can play in {newGameMinutes.fast} minutes, and you change it by chatting.</p>
       <div className="play__cta">
         <ButtonLink href="/create">Make your own</ButtonLink>
         <ButtonLink href="/#how" look="quiet">
