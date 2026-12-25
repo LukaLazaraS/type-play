@@ -3334,7 +3334,7 @@ async function main() {
       if (r.body?.status === "idle") full = r.body;
     }
     const last = full?.messages.at(-1);
-    const timedOut = full && last?.status === "failed" && last.credits === 0 && /took too long/.test(last.text);
+    const timedOut = full && last?.status === "failed" && last.credits === 0 && /took too long/.test(last.text) && !/unchanged/.test(last.text); // no game yet that could be unchanged
     ok(timedOut, `a build past RUN_TIMEOUT_MIN: failed, 'took too long', 0 credits${timedOut ? "" : ` (got: ${full ? `${last?.status}, ${last?.credits}, "${last?.text?.slice(0, 80)}"` : "not idle within 20 s"})`}`);
     ok(!existsSync(join(DATA, "projects", tGame.id)), "timed out before a first version: the folder is gone");
     ok((await send("GET", "/me")).body.credits.available === 20, "nothing charged for the timed-out build");

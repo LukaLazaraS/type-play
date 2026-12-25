@@ -80,6 +80,8 @@ export const FAILED_TEXT = {
   refused: "I can't make that one. Try a different idea. Nothing was charged.",
   cancelled: STOPPED_TEXT.edit,
   timedOut: "This took too long, so I stopped it. Your game is unchanged, and nothing was charged.",
+  /** The same for a first build (as `limitNew`): there is no game yet that could be unchanged. */
+  timedOutNew: "This took too long, so I stopped it. Nothing was charged.",
   interrupted: "Something went wrong on our side, so this stopped. Please try again.",
   dirty: "Something went wrong on our side, so nothing was built. Please try again in a minute.",
   /** The Anthropic account is out of money (spend-guard.ts): every running build stops. */
@@ -90,6 +92,7 @@ export const FAILED_TEXT = {
   busy: "Something went wrong on our side. Please try again in a few minutes.",
   /** The run reached its credit limit (key-proxy.ts `maxUsd`): stopped, the game unchanged, the work it did charged. */
   limit: "This run reached its credit limit, so I stopped it. Your game is unchanged; the work it did was charged. Try a smaller step, or add credits.",
+  limitNew: "This run reached its credit limit, so I stopped it. The work it did was charged. Try a smaller game, or add credits.",
 };
 
 /**
@@ -816,9 +819,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         : run.cancelled
         ? STOPPED_TEXT[project.currentVersion == null ? "new" : "edit"]
         : run.timedOut
-          ? FAILED_TEXT.timedOut
+          ? FAILED_TEXT[project.currentVersion == null ? "timedOutNew" : "timedOut"]
           : limited
-            ? FAILED_TEXT.limit
+            ? FAILED_TEXT[project.currentVersion == null ? "limitNew" : "limit"]
           : refused
             ? FAILED_TEXT.refused
             : project.currentVersion == null

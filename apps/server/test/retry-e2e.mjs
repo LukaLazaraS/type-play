@@ -220,8 +220,15 @@ try {
   const waiting = await send(P2, g2.id, "Add fog");
   await sleep(9_000); // past QUEUE_ALERT_MIN (3 s here), two looks of the queue
   ok(lineAlerts().length === 1 && /^TypePlay build line: 1 build waiting, the longest for \d+ min \(1 builders, MAX_RUNS\)/.test(lineAlerts()[0]), `one alert, with the line's length and the longest wait: "${lineAlerts()[0]?.slice(0, 110)}"`);
+  const P3 = `dev:e2e-${stamp}-rc@test.local`; // a first build in the same line: no game yet that could be unchanged
+  await call(P3, "GET", "/me");
+  ok(admin("plan", P3.slice(4), "medium").status === 0 && admin("grant", P3.slice(4), "40").status === 0, "its player is on Medium too: a Free build's turn comes 10 min later");
+  const firstWaiting = (await call(P3, "POST", "/projects", { prompt: "A kite game", model: "fast" })).body;
+  owners.set(firstWaiting.id, P3);
   const w = await ended(waiting, 120_000); // QUEUE_WAIT_MIN 24 s after its turn + a dispatch tick (<= 30 s), on a busy PC
   ok(w.status === "failed" && w.text === EXPIRED_TEXT, `the waiting build left the line after QUEUE_WAIT_MIN (24 s here; ${w.status})`);
+  const fw = await ended(firstWaiting.messages.at(-1).id, 120_000);
+  ok(fw.status === "failed" && /waited too long/.test(fw.text) && !/unchanged/.test(fw.text), `a first build that waited too long: "${fw.text}"`);
   ok(lineAlerts().length === 1, `still one alert after ${Math.round(9 + 24)} s of a long line (at most once an hour)`);
   await call(P, "POST", `/projects/${g1.id}/cancel`);
   ok((await ended(hold)).status === "failed", "the held build is stopped");
@@ -229,7 +236,7 @@ try {
   console.log("admin stats: the queue's numbers");
   const stats = admin("stats");
   const q = stats.stdout.split("== The build queue ==")[1] ?? "";
-  ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 1\b/.test(q), "waited too long: 1");
+  ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 2\b/.test(q), "waited too long: 2");
   ok(/retried at the front of the line: 2 \(built 1, "too busy" 2\)/.test(q), `killed by our server and retried: 2 (built 1, "too busy" 2: the cap and the one with retries off)${/retried/.test(q) ? "" : ` (got: ${q.slice(0, 400)})`}`);
 
   console.log("Free: builds that charged nothing count against their own account, so one can't close Free for everyone");
