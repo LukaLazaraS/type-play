@@ -232,6 +232,27 @@ try {
   ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 1\b/.test(q), "waited too long: 1");
   ok(/retried at the front of the line: 2 \(built 1, "too busy" 2\)/.test(q), `killed by our server and retried: 2 (built 1, "too busy" 2: the cap and the one with retries off)${/retried/.test(q) ? "" : ` (got: ${q.slice(0, 400)})`}`);
 
+  console.log("Free: builds that charged nothing count against their own account, so one can't close Free for everyone");
+  const F1 = `dev:e2e-${stamp}-fa@test.local`, F2 = `dev:e2e-${stamp}-fb@test.local`;
+  const tries = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await call(F1, "POST", "/projects", { prompt: `A maze game FAIL ASKUSD:0.5 ${i}`, model: "fast", ask: true });
+    tries.push(r);
+    if (r.status !== 201) break;
+    owners.set(r.body.id, F1);
+    await ended(r.body.messages.at(-1).id);
+    await call(F1, "DELETE", `/projects/${r.body.id}`); // the game gone: its cost still counts
+  }
+  const last = tries.at(-1);
+  ok(tries.length === 3 && last.status === 402 && last.body.error === "free_failed_limit" && /after 00:00 UTC/.test(last.body.message), `two failed builds of $0.52, then refused until midnight (${tries.map((r) => r.status)}: ${last.body?.message})`);
+  const other = await call(F2, "POST", "/projects", { prompt: "A racing game", model: "fast" });
+  ok(other.status === 201, `another Free account still builds (${other.status})`);
+  if (other.body?.id) {
+    owners.set(other.body.id, F2);
+    await ended(other.body.messages.at(-1).id);
+    await call(F2, "DELETE", `/projects/${other.body.id}`);
+  }
+
   console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");
   await sleep(1500);

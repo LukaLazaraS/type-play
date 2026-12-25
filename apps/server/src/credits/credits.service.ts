@@ -10,7 +10,7 @@ import { ApiException } from "../common/api-error.js";
 import type { CreditEntry, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
 import { PAUSED_LINE, SpendGuard } from "../runs/spend-guard.js";
-import { estimate, FREE_DAILY_AI_USD, fromTenths, planModels, toTenths } from "./credits.js";
+import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_FAILED_USD, fromTenths, planModels, toTenths } from "./credits.js";
 import { LedgerService } from "./ledger.service.js";
 
 /** Credits a run still going may cost: released when its charge (or its failure) is written. */
@@ -134,6 +134,16 @@ export class CreditsService {
         owner
           ? `Free builds are paused until 00:00 UTC, and this game is on ${owner} Free plan: today's free allowance is used up across TypePlay.`
           : "Free builds are paused until 00:00 UTC: today's free allowance is used up across TypePlay. Get a plan to keep going.",
+      );
+    }
+    // This account's own part of it: builds that ended without a charge.
+    if (plan === "free" && (await this.ledger.freeFailedUsdToday(user.id)) >= FREE_DAILY_FAILED_USD) {
+      throw new ApiException(
+        402,
+        "free_failed_limit",
+        owner
+          ? `Too many builds on ${owner} Free plan were stopped or didn't work today, so this game can be built again after 00:00 UTC.`
+          : "Too many of your builds were stopped or didn't work today, so you can build again after 00:00 UTC. They cost you no credits.",
       );
     }
     const est = estimate(kind, model, plan, effort);

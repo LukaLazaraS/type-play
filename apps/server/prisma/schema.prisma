@@ -187,6 +187,7 @@ model User {
   createdAt DateTime      @default(now())
   projects  Project[]
   credits   CreditEntry[]
+  freeFailed FreeFailedSpend[]
 
   // Billing (docs/payments-design.md §3). The plan above changes only when money does (part 2);
   // the subscription fields mirror Paddle and never set the plan themselves.
@@ -784,6 +785,17 @@ model BillingAudit {
 model FreeSpend {
   day DateTime @id
   usd Decimal  @default(0) @db.Decimal(12, 4)
+}
+
+/// The AI money a Free account's builds that charged nothing (stopped, timed out, failed) have cost per UTC day
+/// (FREE_DAILY_FAILED_USD). A row of its own: deleting the game doesn't lower it.
+model FreeFailedSpend {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime
+  usd    Decimal  @default(0) @db.Decimal(12, 4)
+
+  @@id([userId, day])
 }
 
 /// Android export (docs/android-export-design.md §8): a game's identity on Android, set up once.

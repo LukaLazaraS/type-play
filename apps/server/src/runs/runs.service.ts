@@ -848,6 +848,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       : await write(this.prisma);
     // Failed runs count towards the Free kill switch too (the AI was paid for): a Stop's or a timeout's metered calls included.
     if (message.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, aiSpentUsd(result, metered)).catch((e) => this.log.error(`free spend ${run.projectId}: ${e}`));
+    // Nothing charged, and not by our fault (paused, killed by our server, its folder left dirty): the account's own day.
+    if (message.plan === "free" && !run.maintenance && !Number(message.credits) && !why && !run.paused && !result.infra)
+      await this.ledger.addFreeFailed(run.userId, aiSpentUsd(result, metered)).catch((e) => this.log.error(`free failed spend ${run.projectId}: ${e}`));
     this.registry.active.delete(run.projectId);
     run.hold?.release();
     this.registry.free();

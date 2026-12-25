@@ -611,7 +611,9 @@ numbers and the two decided constants: `UPGRADE_CREDITS = "prorated"`, `PACK_CRE
   `FreeSpend` (one row per UTC day,
   added to by `runs.service` when a Free run ends, never lowered; migration `20261022000000_free_spend`,
   2026-10-22): `Message` rows go with their game when it is deleted, so a sum over them would forget
-  what a deleted game cost. The tests take their own Free builds out of it again when they clean up.
+  what a deleted game cost. One account's part that charged nothing (stopped, timed out, failed; not what our server
+  broke) is held in `FreeFailedSpend`: past `FREE_DAILY_FAILED_USD` ($1.00) its next build answers 402
+  `free_failed_limit` until midnight, so one account can't close Free for everyone. The tests take their own Free builds out of it again when they clean up.
 - **Holds** are unchanged: a run holds its estimate's high in memory until its charge or failure is
   written; `assertCanRun` subtracts a user's holds for its own check only.
 - **`GET /me`** adds `credits.expiring` ("12 credits end on 3 Nov": the spendable buckets ending on

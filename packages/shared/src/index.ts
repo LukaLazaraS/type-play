@@ -2109,6 +2109,7 @@ export type ApiErrorCode =
   | "busy" // a run is already active or waiting in line on this project, or the plan's builds at once are used (409)
   | "no_credits" // not enough credits (402)
   | "daily_limit" // Free plan: 5 credits a day used (402)
+  | "free_failed_limit" // too many of this Free account's builds today were stopped or didn't work; until 00:00 UTC (402)
   | "free_paused" // Free builds are paused until 00:00 UTC: the day's free allowance is used up across TypePlay (402)
   | "model_not_in_plan" // e.g. Smart on Free (403)
   | "needs_confirm" // estimate passes the ask-first limit and confirm wasn't sent (409)
