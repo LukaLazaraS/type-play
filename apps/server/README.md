@@ -114,7 +114,7 @@ npm run test:e2e -w @typeplay/server          # 473 checks (2026-10-27); starts 
 npm run test:ledger -w @typeplay/server       # the ledger's arithmetic (53 checks, no database; after a build)
 npm run test:queue -w @typeplay/server        # the build queue's order and rough waits (21 checks, no database; after a build)
 npm run test:pictures -w @typeplay/server     # attached pictures: what is taken and refused, what is kept (no database; after a build)
-npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (11 checks, no key, no network)
+npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (no key, no network); bodies too big or of too many JSON values, in a process with the live server's heap
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
@@ -1339,7 +1339,8 @@ restart that keeps the line.
 On the server (`deploy/api/compose.yaml`, how to go live: `deploy/README.md` "The API") one image runs as
 two containers:
 
-- **api**: this NestJS app and the key proxy (`src/runs/key-proxy.ts`). Holds every secret. Never runs
+- **api**: this NestJS app and the key proxy (`src/runs/key-proxy.ts`; a request body is refused past 32 MB or
+  200,000 JSON values, and all runs together hold at most 192 MB of them). Holds every secret. Never runs
   anything inside a game folder: run.mjs, Godot (it runs a game's `@tool` scripts on import) and git (a
   repo's hooks and config are the agent's to write) all go to the runner. It reads only regular files
   inside a game folder (`src/games/files.ts`: a planted symlink to `/proc/self/environ` is refused).

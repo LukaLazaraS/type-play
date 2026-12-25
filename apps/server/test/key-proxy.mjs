@@ -6,10 +6,29 @@
 // The spend stop (src/runs/spend-guard.ts, 2026-11-30): a fake 429 enforced_spend_limit_reached and a fake 400 "credit
 // balance is too low" trip it (builds paused, HQ told once, the agent gets a 400 it won't retry); other errors pass
 // through unchanged; the pause clears by itself; the $300 month warning goes out once per UTC month.
-import { createServer } from "node:http";
+// Launch check 12-25: a body of many tiny JSON values (32 MB of `{},`), which used to run the API out of heap, is refused
+// before it is parsed and the process (512 MB heap, as the 1 GB api container gives itself) lives; the biggest real request
+// (10 pictures and a long session) passes; one run holds at most 32 MB of bodies at once, all runs together at most 192 MB.
+import { spawn } from "node:child_process";
+import { createServer, request } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// The proxy alone in a process of its own (`node key-proxy.mjs proxy-child`), started below with a small heap.
+if (process.argv[2] === "proxy-child") {
+  const { KeyProxy } = await import("../dist/runs/key-proxy.js");
+  const p = new KeyProxy();
+  const port = await p.listen(0, "127.0.0.1");
+  console.log(`READY ${port} ${Array.from({ length: 8 }, (_, i) => p.issue(`run ${i}`, "haiku", 5)).join(" ")}`);
+  let t = Date.now();
+  setInterval(() => {
+    if (Date.now() - t > 100) console.log(`BLOCKED ${Date.now() - t - 50}`);
+    t = Date.now();
+  }, 50);
+  await new Promise(() => {});
+}
 
 let failures = 0;
 const ok = (cond, what) => {
@@ -189,6 +208,92 @@ proxy.revoke(ftoken);
 const utoken = proxy.issue("unlimited run", "sonnet", 5);
 ok((await lcall(sonnetStream, utoken)).status === 200 && (await lcall(sonnetStream, utoken)).status === 200, "no limit given (TypePlay's own change): no dollar limit");
 proxy.revoke(utoken);
+
+console.log("bodies that would take the API down (a process with a 512 MB heap)");
+{
+  // Its own upstream, which only counts what reaches it: nothing is parsed here either.
+  let reached = 0;
+  const sink = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      reached++;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ content: [], usage: JSON_USAGE }));
+    });
+  });
+  await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+  const child = spawn(process.execPath, ["--max-old-space-size=512", fileURLToPath(import.meta.url), "proxy-child"], {
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...process.env, ANTHROPIC_UPSTREAM: `http://127.0.0.1:${sink.address().port}` },
+  });
+  let exit = null;
+  child.on("exit", (code, signal) => (exit = code ?? signal));
+  let said = "";
+  child.stdout.on("data", (d) => (said += d));
+  for (let i = 0; i < 300 && !/READY.*\n/.test(said); i++) await new Promise((r) => setTimeout(r, 100));
+  const [, cport, ...tokens] = /READY (.*)/.exec(said)[1].split(" ").reduce((a, x) => (a.push(x), a), [""]);
+  /** Sends `body` (a Buffer) with a run's token; `stall`: all but its last byte, then waits. The answer's status, or the
+   * connection's error; `end()` sends the rest. */
+  const post = (body, key, stall = false) => {
+    let req;
+    const status = new Promise((resolve) => {
+      req = request({ host: "127.0.0.1", port: cport, path: "/v1/messages", method: "POST", headers: { "x-api-key": key, "content-type": "application/json", "content-length": body.length } }, (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+        res.on("error", () => resolve("cut"));
+      });
+      req.on("error", (e) => resolve(e.code));
+      if (stall) req.write(body.subarray(0, body.length - 1));
+      else req.end(body);
+    });
+    return { status, end: () => req.end(body.subarray(body.length - 1)) };
+  };
+  const head = '{"model":"claude-haiku-5-5","max_tokens":10,"messages":[';
+  const MB32 = 32 * 1024 * 1024;
+  const fill = (unit) => Buffer.from(head + unit.repeat(Math.floor((MB32 - 200) / unit.length)) + "0]}");
+  for (const [unit, what] of [["{},", "empty objects"], ["[],", "empty lists"], ['"",', "empty texts"], ["1,", "numbers"], ['{"a":{"b":1}},', "nested objects"]]) {
+    const s = await post(fill(unit), tokens[0]).status;
+    ok(s === 413, `32 MB of ${what}: 413 (${s})`);
+    await new Promise((r) => setTimeout(r, 100));
+    if (exit !== null) break;
+  }
+  ok(exit === null, `the process is alive (${exit === null ? "yes" : `it exited with ${exit}`})`);
+  if (exit === null) {
+    ok(reached === 0, "none of them reached upstream");
+    // The biggest real request: 10 pictures of 2 MB each (a view of 1.15 megapixels is at most ~1 MB) in base64, and a
+    // session of 600 turns, each a tool call and its answer with 4 KB of game code (its braces are text, not JSON).
+    const code = 'func _process(delta): var a = {"x": [1, 2], "y": {"z": 3}}\n'.repeat(70);
+    const turns = Array.from({ length: 600 }, (_, i) => [
+      { role: "assistant", content: [{ type: "text", text: "Next step." }, { type: "tool_use", id: `t${i}`, name: "Edit", input: { file_path: "/data/a.gd", old_string: "x", new_string: "y", replace_all: false } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: `t${i}`, content: [{ type: "text", text: code }] }] },
+    ]).flat();
+    const pictures = Array.from({ length: 10 }, () => ({ type: "image", source: { type: "base64", media_type: "image/webp", data: "Ab3/".repeat(700_000) } }));
+    const real = Buffer.from(JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 32000, system: "s".repeat(20_000), messages: [{ role: "user", content: pictures }, ...turns] }));
+    const s = await post(real, tokens[0]).status;
+    ok(s === 200 && reached === 1, `the biggest real request passes: ${(real.length / 1048576).toFixed(1)} MB, 10 pictures and 600 turns (${s})`);
+    ok((await post(Buffer.alloc(33 * 1024 * 1024, 32), tokens[0]).status) === 413, "33 MB: 413, an answer and not a cut connection");
+    // Bodies held at once. One run: a second big one waits its turn (429, which Claude Code tries again); a small one goes.
+    const big = Buffer.from(head + '"' + "A".repeat(30 * 1024 * 1024) + '"]}');
+    const small = Buffer.from(head + '"hi"]}');
+    const held = [post(big, tokens[0], true)];
+    await new Promise((r) => setTimeout(r, 500));
+    ok((await post(big, tokens[0]).status) === 429, "a second 30 MB body of the same run while the first still arrives: 429");
+    ok((await post(small, tokens[0]).status) === 200, "a small one of the same run goes");
+    for (let i = 1; i < 6; i++) held.push(post(big, tokens[i], true));
+    await new Promise((r) => setTimeout(r, 1500));
+    ok((await post(big, tokens[6]).status) === 429, "six runs hold 180 MB: a seventh run's 30 MB waits (429)");
+    ok((await post(small, tokens[7]).status) === 200, "another run's ordinary request still goes");
+    for (const h of held) h.end();
+    const done = await Promise.all(held.map((h) => h.status));
+    ok(done.every((x) => x === 200), `the six held ones all pass once they are whole (${done.join()})`);
+    ok((await post(big, tokens[6]).status) === 200, "then the seventh goes too");
+    const blocked = Math.max(0, ...[...said.matchAll(/BLOCKED (\d+)/g)].map((m) => Number(m[1])));
+    ok(exit === null && blocked < 2000, `the process is alive, its longest pause ${blocked} ms`);
+  }
+  child.kill();
+  sink.close();
+}
 
 proxy.onModuleDestroy();
 

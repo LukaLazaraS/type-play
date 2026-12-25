@@ -37,6 +37,8 @@ interface Grant {
   costUsd: number;
   /** The run's dollar limit (Infinity: none); `setMaxUsd` moves it. */
   maxUsd: number;
+  /** Bytes of its request bodies held now (MAX_BODY at most). */
+  heldBytes: number;
   /** The worst case of the calls in flight now (reserveUsd each), released as each one ends. */
   reservedUsd: number;
   /** Reads the limit again (the user's credits now) before a call is refused at it: credits bought, or another run of
@@ -91,7 +93,17 @@ const PATHS = /^\/v1\/messages(\/count_tokens)?(\?[^#]*)?$/;
 const MAX_IN_FLIGHT = 4;
 /** Our longest builds take ~100 turns (two Haiku sessions of up to 50); this is a runaway stop. */
 const MAX_REQUESTS = 1000;
+/** One body, as the Messages API itself takes at most 32 MB; also what one run's bodies may hold in memory together. */
 const MAX_BODY = 32 << 20;
+/** What the bodies of every run may hold together, from their first byte until they are sent on (the api container has 1 GB,
+ * its heap ~512 MB, which buffers are outside of; a body being parsed takes a few times its size more, one at a time). */
+const MAX_HELD = 192 << 20;
+/** JSON values in one body (launch check 12-25): 32 MB of `{},` is 11 million objects, which ran the API out of heap. The
+ * longest of 1,508 Claude Code sessions on Luka's PC has under 13,000, a build fewer; a big body is big by its texts
+ * and pictures. */
+const MAX_VALUES = 200_000;
+/** A body arrives from the same machine: seconds. Past this Node ends the request (408), so a stalled one holds no memory. */
+const BODY_MS = 60_000;
 /** An answer is metered from at most this much of its body (a message with its usage is far smaller). */
 const METER_MAX = 8 << 20;
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
@@ -127,20 +139,62 @@ function error(res: ServerResponse, status: number, type: string, message: strin
   res.end(JSON.stringify({ type: "error", error: { type, message } }));
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer | null> {
+/** The body, or why not: "large" (over MAX_BODY) or "busy" (`hold` had no room for more bytes). What still arrives after a
+ * refusal is read and dropped, so the caller gets the answer and not a cut connection. */
+function readBody(req: IncomingMessage, hold: (bytes: number) => boolean): Promise<Buffer | "large" | "busy"> {
   return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
+    let chunks: Buffer[] = [];
     let size = 0;
+    let held = 0;
+    let over = false;
+    const refuse = (why: "large" | "busy") => {
+      over = true;
+      chunks = [];
+      resolve(why);
+    };
+    const need = (bytes: number) => {
+      if (bytes > MAX_BODY) return refuse("large");
+      if (bytes <= held) return;
+      if (hold(bytes - held)) held = bytes;
+      else refuse("busy");
+    };
+    need(Number(req.headers["content-length"]) || 0);
     req.on("data", (c: Buffer) => {
+      if (over) return;
       size += c.length;
-      if (size > MAX_BODY) {
-        resolve(null);
-        req.destroy();
-      } else chunks.push(c);
+      need(size);
+      if (!over) chunks.push(c);
     });
     req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", () => resolve(null));
+    // A cut connection: nobody is left to answer.
+    req.on("error", () => refuse("busy"));
   });
+}
+
+/** Whether a JSON text has more than `max` values, read off its bytes without parsing it: each value but the first follows a
+ * comma, a colon or an opening bracket, counted outside its texts (game code is full of all three). */
+export function tooManyValues(body: Buffer, max = MAX_VALUES): boolean {
+  let n = 0;
+  let text = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (text) {
+      if (c === 0x5c) i++; // a backslash: the next letter is part of the text, a quote too
+      else if (c === 0x22) text = false;
+    } else if (c === 0x22) text = true;
+    else if ((c === 0x2c || c === 0x3a || c === 0x5b || c === 0x7b) && ++n > max) return true;
+  }
+  return false;
+}
+
+/** What the proxy needs of a body; null when it is not JSON. The parsed body itself (as big again) is not kept. */
+function readFields(body: Buffer): { model: unknown; maxTokens: unknown; refused: string | null } | null {
+  try {
+    const p = JSON.parse(body.toString("utf8")) as { model?: unknown; max_tokens?: unknown } | null;
+    return { model: p?.model, maxTokens: p?.max_tokens, refused: refusedFeature(p) };
+  } catch {
+    return null;
+  }
 }
 
 /** The API's usage object (a JSON answer's `usage`, a stream's message_start / message_delta). */
@@ -223,6 +277,8 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger("key-proxy");
   private readonly grants = new Map<string, Grant>();
   private server: Server | null = null;
+  /** Bytes of request bodies held now, every run's (MAX_HELD at most). */
+  private heldBytes = 0;
 
   constructor(@Optional() private readonly spend?: SpendGuard) {}
 
@@ -239,7 +295,7 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
 
   /** Starts the proxy server (tests call this directly). */
   async listen(port = config.keyProxy.port, host = config.keyProxy.host): Promise<number> {
-    const server = createServer((req, res) => void this.handle(req, res).catch(() => error(res, 500, "api_error", "proxy error")));
+    const server = createServer({ requestTimeout: BODY_MS }, (req, res) => void this.handle(req, res).catch(() => error(res, 500, "api_error", "proxy error")));
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(port, host, () => resolve());
@@ -266,6 +322,7 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       usage: NO_USAGE,
       costUsd: 0,
       maxUsd: limit?.maxUsd ?? Infinity,
+      heldBytes: 0,
       reservedUsd: 0,
       refresh: limit?.refresh,
       refreshing: null,
@@ -328,9 +385,23 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     grant.inFlight++;
     let released = false;
     let reserved = 0;
+    let held = 0;
+    const hold = (bytes: number) => {
+      if (released || grant.heldBytes + bytes > MAX_BODY || this.heldBytes + bytes > MAX_HELD) return false;
+      held += bytes;
+      grant.heldBytes += bytes;
+      this.heldBytes += bytes;
+      return true;
+    };
+    const letGo = () => {
+      grant.heldBytes -= held;
+      this.heldBytes -= held;
+      held = 0;
+    };
     const release = () => {
       if (!released) {
         released = true;
+        letGo();
         grant.inFlight--;
         grant.reservedUsd -= reserved;
       }
@@ -339,18 +410,18 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       release();
       error(res, status, type, message);
     };
-    const body = await readBody(req);
-    if (!body) return refuse(413, "request_too_large", "Request too large.");
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(body.toString("utf8"));
-    } catch {
-      return refuse(400, "invalid_request_error", "The body is not JSON.");
+    const body = await readBody(req, hold);
+    if (body === "large") return refuse(413, "request_too_large", "Request too large.");
+    if (body === "busy") return refuse(429, "rate_limit_error", "Too many large requests at once; try again in a moment.");
+    if (tooManyValues(body)) {
+      this.log.warn(`${grant.label}: refused a body of ${body.length} bytes with more than ${MAX_VALUES} JSON values`);
+      return refuse(413, "request_too_large", "Request too large: too many JSON values.");
     }
-    const model = parsed && typeof parsed === "object" ? (parsed as { model?: unknown }).model : undefined;
-    const feature = refusedFeature(parsed);
-    if (feature) {
-      this.log.warn(`${grant.label}: refused ${feature}`);
+    const fields = readFields(body);
+    if (!fields) return refuse(400, "invalid_request_error", "The body is not JSON.");
+    const { model, maxTokens } = fields;
+    if (fields.refused) {
+      this.log.warn(`${grant.label}: refused ${fields.refused}`);
       return refuse(403, "permission_error", "That feature is not available through TypePlay's proxy.");
     }
     const family = familyOf(model);
@@ -369,19 +440,19 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       return refuse(400, "invalid_request_error", CREDIT_LIMIT_FOR_AGENT);
     }
     // In flight near the limit (reserveUsd): this one waits (a 429 Claude Code retries) while others could cross it.
-    const reserve = reserveUsd(family, body.length, (parsed as { max_tokens?: unknown }).max_tokens, url.startsWith("/v1/messages/count_tokens"));
+    const reserve = reserveUsd(family, body.length, maxTokens, url.startsWith("/v1/messages/count_tokens"));
     if (grant.inFlight > 1 && grant.costUsd + grant.reservedUsd + reserve > grant.maxUsd) {
       return refuse(429, "rate_limit_error", "Too many requests at once near this run's credit limit; try again in a moment.");
     }
     reserved = reserve;
     grant.reservedUsd += reserve;
-    this.forward(url, req.headers, body, res, release, (u) => {
+    this.forward(url, req.headers, body, res, letGo, release, (u) => {
       grant.usage = addUsage(grant.usage, u);
       grant.costUsd += usageCostUsd(family, u);
     });
   }
 
-  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, res: ServerResponse, release: () => void, metered: (u: TokenUsage) => void) {
+  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, res: ServerResponse, sent: () => void, release: () => void, metered: (u: TokenUsage) => void) {
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(inHeaders)) {
       // No accept-encoding: the answer comes back plain, so its usage can be read as it passes.
@@ -436,6 +507,7 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
       });
       upRes.on("close", release);
     });
+    up.on("finish", sent);
     up.setTimeout(15 * 60_000, () => up.destroy(new Error("upstream timeout")));
     up.on("error", (e) => {
       release();
