@@ -280,6 +280,11 @@ export class BillingHandlers {
         note = "Credit pack";
         await this.ledger.grantIn(tx, userId, { source: "pack", tenths: credits.tenths, expiresAt: addMonths(paidAt, PACK_MONTHS), note, paymentId: payment.id, startsAt: paidAt }, grantAt, { settled: true });
       }
+      // Money for a subscription that has ended here since (a late retry around the cancel): its credits, never the plan back.
+      if (sameSub && user.subscriptionStatus === "canceled" && kind !== "pack") {
+        for (const k of ["plan", "pendingPlan", "cancelsAt", "subscriptionStatus", "periodEndsAt", "paddleSubscriptionId"] as const) delete userData[k];
+        anomalies.push(`subscription ${t.subscription_id} is canceled: the credits only, no plan`);
+      }
       const fresh = await tx.user.update({ where: { id: userId }, data: userData });
       await this.ledger.settleIn(tx, fresh, now); // nextSettleAt follows the new and corrected expiry dates
       await this.ledger.audit(tx, {

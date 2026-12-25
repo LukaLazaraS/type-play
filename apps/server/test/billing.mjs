@@ -1111,6 +1111,16 @@ async function main() {
   const orphanRow = await eventRow(orphan.event_id);
   ok(orphanRow.status === "parked" && orphanRow.attempts === 20, `a payment that never comes: parked after the last try (${orphanRow.status}, ${orphanRow.attempts})`);
 
+  const BB = token("bb");
+  const { t: tBB, sub: subBB } = await onPlan(BB);
+  Object.assign(subBB, { status: "canceled", scheduled_change: null, current_billing_period: null, next_billed_at: null });
+  await deliver(ev("subscription.canceled", subBB, { at: Date.now() + 5000 }));
+  const lateRow = await deliver(ev("transaction.completed", stub.makeTransaction({ origin: "subscription_recurring", customerId: tBB.customer_id, subscriptionId: subBB.id, customData: tBB.custom_data, lines: [{ price_id: PRICE_IDS.medium }], billingPeriod: { starts_at: new Date().toISOString(), ends_at: monthLater(new Date()).toISOString() } })));
+  const uBB = await userRow(BB);
+  ok(lateRow.status === "processed" && uBB.plan === "free" && uBB.subscriptionStatus === "canceled" && (await credits(BB)) === 120, `a renewal's payment after the cancel: its 100 credits, still Free and canceled (${uBB.plan}, ${uBB.subscriptionStatus}, ${await credits(BB)})`);
+  const againBB = await buy(BB, "plan:medium");
+  ok(againBB.status === 201, `and they can buy again (${againBB.status})`);
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };
