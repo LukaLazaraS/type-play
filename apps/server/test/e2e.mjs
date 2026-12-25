@@ -285,17 +285,17 @@ async function securityChecks() {
   const agentRow = async (id) =>
     (await dbMain.query(`SELECT status, credits::float AS credits, "costUsd"::float AS cost, "meteredUsd"::float AS metered FROM "Message" WHERE "projectId" = $1 AND role = 'agent' ORDER BY "createdAt" DESC LIMIT 1`, [id])).rows[0];
   try {
-    // A Stop 1.5 s in: the fake agent is cut before its record ($0 reported), after one model call the proxy metered.
+    // A Stop 1.5 s in: the fake agent is cut before its record ($0 reported), after one model call the proxy metered (below FREE_DAILY_FAILED_USD, or the build after it is refused).
     const before = await freeToday();
-    const stopped = (await call("POST", "/projects", { prompt: "METER:6000000 A runner I stop", model: "fast" })).body;
+    const stopped = (await call("POST", "/projects", { prompt: "METER:1600000 A runner I stop", model: "fast" })).body;
     if (stopped?.id) projects.push(stopped.id);
     await sleep(1500);
     await call("POST", `/projects/${stopped?.id}/cancel`);
     await idle(stopped?.id);
     const s = await agentRow(stopped?.id);
-    ok(s?.status === "failed" && s.credits === 0 && s.cost === 0 && Math.abs(s.metered - usd(6_000_000)) < 1e-6, `a Stop: nothing charged, $0 reported, $${usd(6_000_000).toFixed(2)} metered (one model call through the proxy)`);
+    ok(s?.status === "failed" && s.credits === 0 && s.cost === 0 && Math.abs(s.metered - usd(1_600_000)) < 1e-6, `a Stop: nothing charged, $0 reported, $${usd(1_600_000).toFixed(2)} metered (one model call through the proxy)`);
     const afterStop = await freeToday();
-    ok(afterStop - before >= usd(6_000_000) - 1e-4, `... and the Free kill switch counts it: +$${(afterStop - before).toFixed(2)} today (before 10-20: +$0.00)`);
+    ok(afterStop - before >= usd(1_600_000) - 1e-4, `... and the Free kill switch counts it: +$${(afterStop - before).toFixed(2)} today (before 10-20: +$0.00)`);
     ok(keys.length === 1 && keys[0] === "sk-ant-api-e2e-only", "only our key reached the model API, never the run's token");
     // A build with $0.30 metered: charged the larger of the agent's $0.10 and the meter; the kill switch counts the larger of $0.14 and $0.30.
     const built = (await call("POST", "/projects", { prompt: "METER:600000 A runner I keep", model: "fast" })).body;
