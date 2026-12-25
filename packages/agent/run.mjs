@@ -48,6 +48,7 @@ import { nextSteps } from './tools/next-steps.mjs';
 import { BIGGER, NAMES, SIZED, sizeCheck } from './tools/size-check.mjs';
 import { askQuestions } from './tools/questions.mjs';
 import { finalCheck } from './tools/final-check.mjs';
+import { NO_KILL } from './tools/no-kill.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, genreOf, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
@@ -460,6 +461,7 @@ async function attempt(key, { request = prompt, extra = '', label = '' } = {}) {
       systemPrompt: slim ? sessionRules : { type: 'preset', preset: 'claude_code', append: sessionRules },
       ...ISOLATED,
       permissionMode: 'bypassPermissions',
+      hooks: NO_KILL, // on a developer PC: never end other work's processes
       // --max-turns: the Builder's ports only. A maintenance change reworks a whole game: a new game's room, twice.
       maxTurns: Number(opt('max-turns')) || (maintenance ? 150 : key === 'haiku' ? 50 : 60),
       maxBudgetUsd: Number(opt('budget', maintenance ? BUDGET.new[key] * 2 : BUDGET[isEdit ? 'edit' : 'new'][key])),
