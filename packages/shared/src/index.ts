@@ -622,6 +622,9 @@ export interface AccountExport {
   /** The games others own that you build with them (added 2026-11-04, pair developing): each with its owner's name, when
    * you joined, and the messages you sent there. */
   shared?: { gameId: string; name: string; owner: string; role: GameRole; since: string; messages: { at: string; text: string }[] }[];
+  /** What builds on the Free plan that charged nothing (stopped, timed out, failed) cost us, per UTC day, newest first
+   * (added 2026-12-26): what the Free plan's daily limit for them counts. */
+  unfinishedBuilds?: { day: string; usd: number }[];
   /** Plain words on what is not in this file and where it is. */
   notes: string[];
 }

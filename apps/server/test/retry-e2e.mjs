@@ -252,6 +252,12 @@ try {
   }
   const last = tries.at(-1);
   ok(tries.length === 3 && last.status === 402 && last.body.error === "free_failed_limit" && /after 00:00 UTC/.test(last.body.message), `two failed builds of $0.52, then refused until midnight (${tries.map((r) => r.status)}: ${last.body?.message})`);
+  const spendRows = async () => (await db.query(`SELECT count(*)::int AS n FROM "FreeFailedSpend" f JOIN "User" u ON u.id = f."userId" WHERE u.email = $1`, [F1.slice(4)])).rows[0].n;
+  const f1 = (await call(F1, "GET", "/me")).body.id;
+  const mine = (await call(F1, "GET", "/me/export")).body;
+  const today = new Date().toISOString().slice(0, 10);
+  ok(mine.unfinishedBuilds?.length >= 1 && mine.unfinishedBuilds.every((d) => d.day <= today) && Math.abs(mine.unfinishedBuilds.reduce((n, d) => n + d.usd, 0) - 1.04) < 0.05, `the account's file has it (${JSON.stringify(mine.unfinishedBuilds)}; ${await spendRows()} row(s))`);
+  ok((await call(F1, "DELETE", "/me", { confirm: "DELETE" })).status === 200 && (await db.query(`SELECT count(*)::int AS n FROM "FreeFailedSpend" WHERE "userId" = $1`, [f1])).rows[0].n === 0, "and it goes when the account is closed");
   const other = await call(F2, "POST", "/projects", { prompt: "A racing game", model: "fast" });
   ok(other.status === 201, `another Free account still builds (${other.status})`);
   if (other.body?.id) {
