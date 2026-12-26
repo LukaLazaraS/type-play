@@ -36,14 +36,15 @@ try {
   assert.deepEqual([b.read('export/screenshot-start.png'), b.read('GENRE').trim(), b.read('PLATFORM').trim(), /config\/name=/.test(b.read('project.godot'))], ['core', 'puzzle', 'auto', true], 'with its picture, genre, screens and name');
   assert.deepEqual([b.git('log', '-1', '--format=%s'), b.git('show', 'HEAD:PITCH')], ['new (polish): a cat game', PITCH], "the public line joins the finished build's commit, as before");
   assert.equal(b.stamp(), b.git('rev-parse', 'HEAD'), 'and the capture is stamped with it');
+  assert.equal(b.result.coreOnly, false, 'and the end is a better game than the core');
 
   b = build('polish-fails', { polish: 'fails', extra: EVENTS });
-  assert.deepEqual([b.result.ok, b.result.chargeUsd, b.core.length], [true, 0.1, 1], 'a failed polish: the core is the game, and all that is charged');
+  assert.deepEqual([b.result.ok, b.result.chargeUsd, b.core.length, b.result.coreOnly], [true, 0.1, 1, true], 'a failed polish: the core is the game, and all that is charged');
   assert.equal(b.git('rev-parse', 'HEAD~1'), b.core[0].commit, "the core's commit stays as the server has it: the public line gets one after it");
   assert.deepEqual([b.git('show', 'HEAD:PITCH'), b.git('diff', '--name-only', 'HEAD~1', 'HEAD'), b.stamp()], [PITCH, 'PITCH', b.git('rev-parse', 'HEAD')], 'with the line alone, and the capture stamped with it');
 
   b = build('no-server', { polish: 'fails', early: false, extra: EVENTS });
-  assert.deepEqual([b.core.length, b.git('log', '-1', '--format=%s'), b.git('show', 'HEAD:PITCH')], [0, 'new (core): a cat game', PITCH], 'nobody waiting for it: no core said, one commit, as before');
+  assert.deepEqual([b.core.length, 'coreOnly' in b.result, b.git('log', '-1', '--format=%s'), b.git('show', 'HEAD:PITCH')], [0, false, 'new (core): a cat game', PITCH], 'nobody waiting for it: no core said, one commit, as before');
   b = build('no-time', { core: 33, extra: EVENTS });
   assert.deepEqual([b.core.length, existsSync(b.kept), b.result.ok], [0, false, true], 'no later step will start: the end is the core, said once');
   b = build('no-pack', { pack: false, extra: EVENTS });

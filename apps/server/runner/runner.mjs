@@ -17,6 +17,7 @@
 //           scratch copy, captured headless by packages/agent/tools/store-shots.mjs (feature graphic + screenshots), copied
 //           into the game's gdignored export/store/<setId>/, which the API reads and removes. Shares the Android jobs' turn.
 //   remove  delete the game folder
+// A first build's playable core is handed to the API while the job goes on (takeEarly, 2026-12-26).
 // An agent job may name the pictures the player's message carries (by attachment id): they are copied from the API's
 // own folder into the job's home, like the prompt file (2026-11-04).
 // Each job runs as a throwaway user (slot N = uid 10000+N) that owns only that game's folder and an
@@ -41,6 +42,9 @@ const AGENT_LOGS = join(DATA, 'agent-logs');
 /** The pictures players attach (apps/server/src/attachments/store.ts): the API's, mode 0700; only this root process reads
  * them, to copy a job's own into its home. */
 const ATTACHMENTS = join(DATA, 'attachments');
+/** The playable core of a first build, one folder per game (takeEarly): the API's, mode 0700; it publishes from here and
+ * removes it at the run's end. */
+const EARLY = join(DATA, 'early');
 const SOCKET = env.RUNNER_SOCKET || '/run/typeplay/runner.sock';
 const SLOTS = Number(env.RUNNER_SLOTS || 6);
 const UID_BASE = Number(env.RUNNER_UID_BASE || 10001);
@@ -82,6 +86,12 @@ const MAX_FILE = 1 << 20;
 const MAX_IMAGES = 10;
 const MAX_IMAGE_FILE = 16 << 20;
 const IMAGE_EXT = { png: 'png', jpeg: 'jpg', webp: 'webp' };
+/** What run.mjs --early keeps of the core (packages/agent/tools/early.mjs) and how big each may be, as the API reads them. */
+const EARLY_FILES = {
+  'export/web/index.pck': 64 << 20, 'export/screenshot-start.png': 8 << 20, 'export/screenshot-card.png': 8 << 20,
+  'export/screenshot-play.png': 8 << 20, 'project.godot': 1 << 20, PLATFORM: 64, GENRE: 64,
+};
+const CORE_LINE = '@@event {"type":"core"';
 const GIT_COMMANDS = new Set(['rev-parse', 'reset', 'clean', 'read-tree', 'commit', 'add', 'init', 'status', 'log']);
 const PASS_ENV = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'AGENT_AUTH']);
 /** Processes one job's user may have at once (prlimit --nproc): a fork bomb from an agent's shell
@@ -137,8 +147,8 @@ for (const d of [DATA, PROJECTS]) {
   chmodSync(d, 0o711);
 }
 // The API's own folders under /data (run records; the run logs, which carry players' prompts; the pictures players
-// attach): the API's, and nobody else's: slot users traverse /data but can't enter these.
-for (const d of [AGENT_LOGS, join(DATA, 'logs'), ATTACHMENTS]) {
+// attach; the playable cores): the API's, and nobody else's: slot users traverse /data but can't enter these.
+for (const d of [AGENT_LOGS, join(DATA, 'logs'), ATTACHMENTS, EARLY]) {
   mkdirSync(d, { recursive: true });
   chownSync(d, OWNER.uid, OWNER.gid);
   chmodSync(d, 0o700);
@@ -376,6 +386,7 @@ function plan(job, dir, uid, home) {
     if (args.includes('--dir') || args.includes('--game')) throw new JobError('the runner sets the folder');
     if (args.includes('--prompt-file')) throw new JobError('the runner sets the prompt file');
     if (args.includes('--images')) throw new JobError('the runner sets the pictures');
+    if (args.includes('--early')) throw new JobError('the runner sets the early folder');
     if (prompt !== null) {
       const file = join(home, 'prompt.txt');
       writeFileSync(file, prompt, { mode: 0o600 });
@@ -391,6 +402,7 @@ function plan(job, dir, uid, home) {
       removeTree(dir); // a first build always starts clean
       mkdirSync(dir, { mode: 0o700 });
       chownSync(dir, uid, uid);
+      args = ['--early', join(home, 'early'), ...args]; // the core, to play while the rest is built (takeEarly)
     }
     return [{ cmd: process.execPath, args: [AGENT, '--dir', dir, ...args], cwd: dirname(AGENT) }];
   }
@@ -550,6 +562,44 @@ function takeImages(list, home, uid) {
   }
   chownTree(dir, uid, uid);
   return n ? dir : null;
+}
+
+/** Copies the first `max` bytes of a job's file into `fd`, read as the job's own user: it owns its home, so a "file" there
+ * may be a link to another player's game, which root would follow and that user can't open. False when it could not be
+ * read (missing, not allowed, or a pipe nobody writes to, after 10 s). */
+function copyAs(uid, from, fd, max) {
+  return new Promise((resolve) => {
+    const p = spawn('head', ['-c', String(max), '--', from], { windowsHide: true, uid, gid: uid, env: { PATH: '/usr/bin:/bin' }, cwd: '/', stdio: ['ignore', fd, 'ignore'], timeout: 10_000, killSignal: 'SIGKILL' });
+    p.on('error', () => resolve(false));
+    p.on('close', (code) => resolve(code === 0));
+  });
+}
+
+/**
+ * The core of a first build, kept by run.mjs in <home>/early when it passed its check, handed to the API as
+ * <DATA>/early/<project>: the API publishes it while the job goes on (runs.service `publishCore`), and the game folder is
+ * the job's until it ends. False when there is no whole pack: the player then gets the game at the end, as ever.
+ */
+async function takeEarly(home, project, uid) {
+  const to = join(EARLY, project);
+  try {
+    removeTree(to);
+    for (const [f, max] of Object.entries(EARLY_FILES)) {
+      const file = join(to, f);
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      const fd = openSync(file, 'wx', 0o600);
+      const read = await copyAs(uid, join(home, 'early', f), fd, max + 1).finally(() => closeSync(fd));
+      const { size } = lstatSync(file);
+      if (!read || !size || size > max) rmSync(file);
+    }
+    if (!existsSync(join(to, 'export/web/index.pck'))) throw new Error('no pack');
+    chownTree(to, OWNER.uid, OWNER.gid, true);
+    return true;
+  } catch (e) {
+    log(`agent ${project}: the core could not be handed over: ${String(e?.message ?? e).slice(0, 200)}`);
+    try { removeTree(to); } catch (err) { log(err.message); }
+    return false;
+  }
 }
 
 /** The icon the API passed (an Android job's poster or user PNG; a store job's 512 store icon): at most one file, named
@@ -748,9 +798,10 @@ async function runJob(job, req, res) {
       send({ e: `stopped: the job used more than ${MAX_JOB_DISK_BYTES >> 20} MB of disk (${used >> 20} MB)\n` });
       stop?.();
     }, DISK_CHECK_MS);
+    const onCore = job.kind === 'agent' && Array.isArray(job.args) && !job.args.includes('--edit') ? () => takeEarly(home, project, uid) : null;
     for (const step of steps) {
       if (gone || diskOver) break;
-      ({ code, signal, killed } = await runStep(step, slot, home, job.env, send, deadline, (fn) => (stop = fn), job.kind));
+      ({ code, signal, killed } = await runStep(step, slot, home, job.env, send, deadline, (fn) => (stop = fn), job.kind, onCore));
       if (code !== 0) break;
     }
     if (gone) return;
@@ -793,7 +844,7 @@ async function runJob(job, req, res) {
   }
 }
 
-function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
+function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind, onCore = null) {
   return new Promise((resolve) => {
     const uid = uidOf(slot);
     // prlimit (util-linux, in the image) caps the user's process count, then runs the step.
@@ -810,7 +861,17 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
     setStop(kill);
     const timer = setTimeout(kill, Math.max(1000, deadline - Date.now()));
     const flood = () => { send({ e: `stopped: the job wrote more than ${MAX_OUTPUT >> 20} MB of output\n` }); kill(); };
-    readLines(child.stdout, (line) => send({ o: line }), flood);
+    // The core's line goes out once its files are the API's (takeEarly), and not at all when they aren't; what the job
+    // says meanwhile waits behind it, in order.
+    let behind = null;
+    readLines(child.stdout, (line) => {
+      if (onCore && line.startsWith(CORE_LINE)) {
+        const take = onCore;
+        onCore = null; // one core per run
+        behind = take().then((there) => { if (there) send({ o: line }); });
+      } else if (behind) behind = behind.then(() => send({ o: line }));
+      else send({ o: line });
+    }, flood);
     // stderr: the first 1 MB goes to the API; past MAX_OUTPUT the job is stopped, like stdout.
     let stderrBytes = 0, stderrOver = false;
     child.stderr.on('data', (d) => {
@@ -821,9 +882,11 @@ function runStep(step, slot, home, extraEnv, send, deadline, setStop, kind) {
     child.on('error', (e) => { clearTimeout(timer); send({ e: `could not start ${step.cmd}: ${e.message}\n` }); resolve({ code: 127, signal: null, killed: null }); });
     // A SIGKILL we didn't send: only the kernel sends one here (a job's user can't signal another's, and run.mjs ends
     // itself so when its Claude Code was killed). With the OOM count up meanwhile, it was memory.
-    child.on('close', (code, signal) => {
+    child.on('close', async (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, signal, killed: signal === 'SIGKILL' && !ours ? (oomKills() > oomBefore ? 'oom' : 'killed') : null });
+      const killed = signal === 'SIGKILL' && !ours ? (oomKills() > oomBefore ? 'oom' : 'killed') : null;
+      await behind;
+      resolve({ code, signal, killed });
     });
   });
 }

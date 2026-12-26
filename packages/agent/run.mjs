@@ -36,7 +36,8 @@
 //          ends with tooBig: true, the game untouched, and the check's message as the answer)
 //          --early <dir> (a new game built in steps, with --events: when its core passed the check and a later step
 //          will start, the core's files are copied there, tools/early.mjs, and `@@event {"type":"core"}` says so with
-//          its commit and what it cost so far: the server lets the player play it while the rest is built)
+//          its commit and what it cost so far: the server lets the player play it while the rest is built. The result
+//          then says coreOnly: true when no later step made it into the game, so it is the game they have already)
 // Each game folder is its own git repo: every successful run is a commit, a failed one is
 // rolled back, so a change can never leave the game broken.
 // Auth: no ANTHROPIC_API_KEY → the Claude Code login on this PC (Luka's Max). AGENT_AUTH=api
@@ -727,6 +728,8 @@ const record = {
   chargeUsd: final.ok ? +attempts.filter((a) => a.ok).reduce((s, a) => s + a.costUsd, 0).toFixed(3) : 0,
   minutes: +attempts.reduce((s, a) => s + a.minutes, 0).toFixed(1),
   attempts: attempts.map(({ reply, checkOutput, ...a }) => a),
+  // The player has the core already (offerCore): whether the end is that same game, or a better one to offer.
+  ...(coreCommit && { coreOnly: attempts.filter((a) => a.ok).length === 1 }),
   ...(captured && { captureSeconds: captured.seconds }),
   // The icon: what the step did and its cost (part of the charge, as the public line's).
   ...(iconed && { icon: iconed.action, iconOnly, iconEarly: !!earlyIconAt, iconCostUsd: +(iconed.costUsd ?? 0).toFixed(4), iconSeconds: iconed.seconds, iconRenderSeconds: iconed.renderSeconds, iconWaitedSeconds: iconed.waitedSeconds, iconTokens: iconed.tokens }),

@@ -31,6 +31,7 @@
     "test:reports": "node test/report-alert.mjs",
     "test:hardening": "node test/runner-hardening.mjs",
     "test:runner": "node test/runner-isolation.mjs",
+    "test:runner:early": "node test/runner-early.mjs",
     "test:android": "node test/android.mjs",
     "test:android:e2e": "node test/android-e2e.mjs",
     "test:android:real": "node test/android-real.mjs",
