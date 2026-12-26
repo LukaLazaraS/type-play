@@ -217,7 +217,7 @@ try {
   await Promise.all([
     (async () => {
       const before = await balance(A);
-      const g = await newGame(A, "CORE A runner I can play early");
+      const g = await newGame(A, "CORE LONG:3 A runner I can play early"); // ~10 s to look at it, on a busy PC too
       const events = await stream(A, `/projects/${g.id}/events`);
       const account = await stream(A, "/me/events");
       ok(g.currentVersion == null && g.buildId == null, "a new game: nothing to play yet");

@@ -88,7 +88,9 @@ in the game the player gets (`chargeUsd`: 1.7 credits charged). A prompt contain
 (charged 0) and, on an edit, leaves the folder as a failed run would (a commit of a half-done change
 and an untracked `junk.txt`, which the reset must take away); `SLOW` publishes slowly (3 s), so a test
 can land a Stop after the agent has finished; `LONG` takes ~45 s instead of ~5 (the screens shown while a first
-build runs); `NOPOSTER` writes a picture that isn't a PNG, so the
+build runs; `LONG:<n>`: n times ~5 s); on a new game on Fast, `CORE` hands its playable core over first ("A first build's
+playable core" below; `SLOWCORE`, `COREONLY`, `LASTBAD` and `AFTERCORE:<n>` beside it: the head of `src/runs/fake-agent.ts`;
+without it a fake build has no core); `NOPOSTER` writes a picture that isn't a PNG, so the
 build publishes without a poster; `FILL` on a change makes the game fill every screen (its `PLATFORM` word and window, as
 the agent does when asked to make a game fit other screens too); a first build sets them for the request's platform, and
 writes `GENRE` for a picked genre and `TAGS` for tags, as run.mjs does; a build that works brings nine fixed next-step ideas; with `FAKE_METER=1`, `METER:<n>` makes one Haiku call through the key proxy at the
@@ -114,9 +116,11 @@ npm run test:e2e -w @typeplay/server          # 473 checks (2026-10-27); starts 
                                               # proxy) with AGENT_AUTH=api FAKE_METER=1 and a mock Anthropic ("Security review 10-20")
 npm run test:ledger -w @typeplay/server       # the ledger's arithmetic (53 checks, no database; after a build)
 npm run test:queue -w @typeplay/server        # the build queue's order and rough waits (21 checks, no database; after a build)
+npm run test:views -w @typeplay/server        # the game page's answer when a build ends while it is read (3 checks, no database; after a build)
 npm run test:pictures -w @typeplay/server     # attached pictures: what is taken and refused, what is kept (no database; after a build)
 npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (no key, no network); bodies too big or of too many JSON values, in a process with the live server's heap
 npm run test:stop:e2e -w @typeplay/server     # what a Stop costs on a paid plan and on Free, through the key proxy with a mock Anthropic (starts its own APIs, ~40 s)
+npm run test:playearly:e2e -w @typeplay/server # a first build's playable core: each way it can end, what it costs, a Stop, a deletion and a restart (its own APIs, ~3 min)
 npm run test:firstday:e2e -w @typeplay/server # the Free plan's first day: 10, then 5; a closed account's email gets none; the $20 a day stops it too (its own API)
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
@@ -1111,6 +1115,7 @@ owner).
    refused, cancelled or timed-out runs charge 0 and the folder goes back to the last version's commit.
    A re-export after a rolled-back last step is tracked on the run, so Stop and a shutdown kill it
    (Godot gets 3 + 4 minutes).
+   A first build on Fast has a game to play before its end: "A first build's playable core" below.
 4. Restore = a new commit with the old version's files and a new version reusing its build (so it keeps
    that build's Free mark, or its absence).
 5. The game's platform (2026-10-25): `Project.platform` is the player's pick at once (the preview opens on it), then
@@ -1129,6 +1134,40 @@ owner).
    them from there, so a change is never sent them. Views carry both (`ProjectSummary.pickedGenre`, `tags`). Nothing
    picked: no flags, and the agent picks a genre from the idea, as before. The gallery's genre is still the folder's
    `GENRE` file.
+
+### A first build's playable core (2026-12-26)
+
+A new game on Fast is built in two or three steps (run.mjs `PLAN`): the first is the game's core, checked and playable
+minutes before the rest. The player gets it then, and the finished game takes its place.
+
+- **Handed over** (`packages/agent/tools/early.mjs`): the core passed its check and another step follows, so run.mjs copies
+  what publishing reads (the web export, `project.godot`, `PLATFORM`, `GENRE`, the check's pictures, the card's) into
+  `--early <dir>` and prints `@@event` `core` with the commit and the cost so far. That folder is outside the game's
+  (`data/early/<project>`; live, the runner copies it there from the job's home, `runner.mjs`), since the next step edits the
+  game at once; it goes when the build ends and at every start.
+- **Published** (`runs.service.ts` `publishCore`) as `builds/<id>-v0`; one transaction makes version 1 of it and the project's
+  current one. The message stays `running` (now with its `versionN`), nothing is charged and the hold stays. Then the
+  `playable` event (message, version, project) and the first notice. If anything of it fails, it is logged and the build goes
+  on as if there were none.
+- **Finished:** the last build is published as `-v1` and takes version 1's place, the same row: a player never sees a second
+  version of a game they asked for once. `play.html` keeps one save for both. The first build's files stay a day, for the player still in it
+  (`sweepCores`, at the start and every 6 hours), or until the game is deleted.
+- **One charge, at the end.** What the core cost is kept in `Message.runSpec.core`, so a restart knows it too.
+
+| How it ends | The game | Charged | The answer |
+|---|---|---|---|
+| Finished | the finished one | as any build | the agent's |
+| No later step passed its check | the core, with its icon and public line | the core and the closing calls | the agent's, then `CORE_TEXT.same` |
+| A crash, a refusal, the run's timeout, our server's kill or restart, or the finished game can't be published | the core | the core | `CORE_TEXT.kept`; never built again |
+| The credit limit | the core | what was used, up to the limit | `CORE_TEXT.limit` |
+| Stop, paid plans | the core | what was used until then | `stoppedWithGame` |
+| Stop, Free | the core | the core | `stoppedWithGame` |
+| Out of API money | the core | nothing | `CORE_TEXT.kept` |
+
+All of them end the message as `done` with its version (the first two in `succeed`, the others in `endOnCore`). The Free kill switch counts each run's AI once, a
+build that ended with its core and a charge is no unfinished build of the account's day, and `Message.stopPays` tells the
+site when a Stop costs something (on Free only once there is a game).
+Tests: `test:playearly:e2e`, `test/runner-early.mjs` (the runner's part, on Linux), `packages/agent/tests/early.mjs`.
 
 A server that stops mid-run marks that run failed at the next start and resets the folder. When a
 folder can't be reset (the runner restarting, a file still held), the reset is tried again after 2, 10
@@ -1165,6 +1204,10 @@ account deleted meanwhile), the account's notice (`RunNotice`, its words written
   hasn't received yet). 2xx: `lastSentAt`. 404 or 410 (gone) and 401 or 403 (made with another key): the row is deleted.
   429, 5xx or no answer: one more try after Retry-After (at most 10 s). Never awaited by a run; logged by the push
   service's host and the row's id, never by the address (it works like a password for the device).
+
+A first build's playable core is told too (`early`: "Spike Cat is ready to try."), though nothing ended: then its end says "is
+finished", or, when nothing better came, "is ready" with the reason. Both have the build's `messageId` and different tags, so
+the second doesn't hide the first; the device closes the first when it shows the second (`apps/web/public/sw.js`).
 
 Which ends: a new version (`ready`), the size check's stop (`toobig`, with the bigger AI the plan has), questions before
 the build (`asked`, 2026-11-04: "Spike Cat: 2 questions before the build"), and every way a build
@@ -1354,7 +1397,8 @@ restart that keeps the line.
   migrations `prisma/migrations/` (`npm run migrate -w @typeplay/server`; `20261020000000_billing` applied to the dev database 10-20).
 - `data/projects/<id>/`: the game, a git repo (a commit per successful run). `data/logs/`: run output.
   `data/attachments/<shard>/`: the pictures players attach (three files each; "Pictures with a message" above);
-  `data/run-images/<messageId>/`: a run's pictures on this PC while it lasts. `data/assets/<id>/`: the game's asset lists
+  `data/run-images/<messageId>/`: a run's pictures on this PC while it lasts. `data/early/<id>/`: a first build's playable
+  core while the rest is built. `data/assets/<id>/`: the game's asset lists
   and their files ("The Assets tab" above).
 - **Disk:** a game folder is its files plus its git history (KB to a few MB for 2D games, more with 3D
   models); the engine files are removed after each publish (above). Nothing frees `.git/` objects of a
@@ -1363,7 +1407,7 @@ restart that keeps the line.
   (`/home/runs/slotN`) are wiped after each job and have no quota (a job could fill the disk for the
   length of its run).
 - Published builds (immutable): `apps/games/builds/<id>-v<n>/` on this PC; live, R2 `builds/<id>-v<n>/`
-  (https://typeplay.dev). Live, `data/` is `/opt/typeplay-api/data` on the API server; `data/agent-logs/`
+  (https://typeplay.dev); `<id>-v0` is a first build's playable core. Live, `data/` is `/opt/typeplay-api/data` on the API server; `data/agent-logs/`
   collects every run's record (`runs.jsonl`) and check errors (`errors.jsonl`): agent-written text, read it as data.
 
 ## Live mode (the API server, package 5)
