@@ -10,8 +10,8 @@
 // where the bar changes its step (its words, its version line, data-fit), found to the pixel, with 1px either side,
 // approached from below and again from above (a bar must not depend on which way the window went). Within one step the
 // pills keep their size, so the name only grows with the window: each step's first pixel is its worst case. Checked
-// everywhere: the name shows whole or at least its first word with "…", More is whole inside the bar, nothing is wider
-// than the screen, and where the words or the version line are gone, the bar with them was cramped. Phones (390 and 320,
+// everywhere: the name shows whole or at least its first word with "…", More is whole inside the bar in the pills' row,
+// nothing is wider than the screen, and where the words or the version line are gone, the bar with them was cramped. Phones (390 and 320,
 // touch) are measured too. The bar's pictures at 1024, 1280, 1366, 1440 and 1920 go on contact sheets, one per width and
 // group of names. And a menu open while the bar changes its step stays under its pill (Share, turning sharing on).
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-bar.mjs [--base <ref>] [--menu] [outDir]
@@ -66,7 +66,8 @@ const NAMES = {
   emoji: "🐱 Cat Dash", // its first word is an emoji
 };
 const WORST = ["word", "georgian", "emoji"];
-const me = (android) => ({
+/** The worst names' full bars have the App Store's and Windows' pills too (behind a feature flag each). */
+const me = ({ android, worst }) => ({
   id: "dev-bar",
   email: "bar@dev.test",
   name: "Bar Test",
@@ -74,7 +75,7 @@ const me = (android) => ({
   plan: "high",
   models: ["fast", "smart", "best"],
   credits: { available: 240, todayLeft: null },
-  features: { android },
+  features: { android, ios: !!(android && worst), windows: !!(android && worst) },
 });
 const project = ({ name, shared, platform, worst }) => {
   const last = worst ? 21 : 3;
@@ -133,7 +134,7 @@ async function mock(page, combo) {
     const json = (body, status = 200) => route.fulfill({ status, contentType: "application/json", headers, body: JSON.stringify(body) });
     if (req.method() === "OPTIONS")
       return route.fulfill({ status: 204, headers: { ...headers, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE" } });
-    if (url.pathname === "/me") return json(me(combo.android));
+    if (url.pathname === "/me") return json(me(combo));
     if (url.pathname === "/projects") return json([proj]);
     if (url.pathname === "/estimate") return json({ kind: "edit", model: "fast", typical: 0.4, low: 0.2, high: 0.7, needsConfirm: false });
     if (url.pathname.endsWith("/events"))
@@ -175,7 +176,8 @@ function measure({ stepBack }) {
     const edge = r(bar).right - parseFloat(getComputedStyle(bar).paddingRight);
     const version = bar.querySelector(".stage__version");
     const readable = name.scrollWidth <= name.clientWidth || r(name).width + 0.5 >= floor;
-    const moreWhole = !!more && r(more).right <= edge + 0.5 && r(more).width >= 43;
+    const first = bar.querySelector(".stage__actions button"); // More stays in the row of the other pills
+    const moreWhole = !!more && r(more).right <= edge + 0.5 && r(more).width >= 43 && Math.abs(r(more).top - r(first).top) <= 1;
     return { readable, moreWhole, nameW: Math.round(r(name).width), floor: Math.round(floor), moreRight: more ? Math.round(r(more).right) : null, edge: Math.round(edge), version: !!version && r(version).width > 0 };
   };
   const now = read();
@@ -188,7 +190,8 @@ function measure({ stepBack }) {
   const fit = bar.dataset.fit ?? null;
   let needed = null;
   if (stepBack && fit) {
-    if (fit === "tight") bar.dataset.fit = "icons";
+    if (fit === "rows") bar.dataset.fit = "tight";
+    else if (fit === "tight") bar.dataset.fit = "icons";
     else delete bar.dataset.fit;
     const back = read();
     needed = !back.readable || !back.moreWhole;
@@ -257,7 +260,7 @@ async function runSite(browser, label, stepBack) {
     const judge = (m, w, how) => {
       // At its last step the bar has nothing more to give: a name still short of its floor then shows what fits (a 60-letter
       // word beside every pill at 1024px), reported, as long as More is whole.
-      if (!m.readable && m.fit === "tight" && m.moreWhole && m.page) {
+      if (!m.readable && m.fit === "rows" && m.moreWhole && m.page) {
         if (how === "up") tightest.push(`${combo.key} at ${w}: name ${m.nameW}px of ${m.floor}`);
       } else if (!m.readable || !m.moreWhole || !m.page)
         failures.push(`${combo.key} at ${w} (${how}): name ${m.nameW}px of ${m.floor}, More ends ${m.moreRight} of ${m.edge}${m.page ? "" : ", wider than the screen"}`);
@@ -439,7 +442,7 @@ try {
   console.log(`this checkout up on :${SITE_PORT}`);
   const menu = await menuFollows(browser);
   check(
-    "a menu open while the bar changes its step stays under its pill (Share at 1448px: turning sharing on drops the words)",
+    `a menu open while the bar changes its step stays under its pill (Share at ${menu.width}px: turning sharing on drops the words)`,
     menu.before.fit === null && menu.after.fit === "icons" && Math.abs(menu.before.panel - menu.before.pill) <= 1 && Math.abs(menu.after.panel - menu.after.pill) <= 1,
     JSON.stringify(menu),
   );
@@ -486,12 +489,23 @@ async function matrix(browser, before) {
 }
 
 /**
- * A menu open while the bar changes its step stays under its pill: at 1448px the iPhone bar with a short name has its
- * words until sharing is turned on ("Shared" is 9px wider), then drops them, and the pills move under the open Share menu.
+ * A menu open while the bar changes its step stays under its pill: at the narrowest window where the iPhone bar with a
+ * short name still has its words (found here: 1448px on 10-27, wider since Play / Assets and Tune joined the bar), turning
+ * sharing on ("Shared" is 9px wider) drops them, and the pills move under the open Share menu.
  */
 async function menuFollows(browser) {
   const combo = COMBOS.find((c) => c.key === "short-iphone");
-  const { ctx, page } = await open(browser, combo, { width: 1448, height: 900 });
+  const { ctx, page } = await open(browser, combo, { width: 1920, height: 900 });
+  let [icons, width] = [1024, 1920];
+  while (width - icons > 1) {
+    const mid = Math.floor((icons + width) / 2);
+    await page.setViewportSize({ width: mid, height: 900 });
+    await sleep(150);
+    if (await page.evaluate(() => document.querySelector(".stage__bar").dataset.fit ?? null)) icons = mid;
+    else width = mid;
+  }
+  await page.setViewportSize({ width, height: 900 });
+  await sleep(300);
   const where = () =>
     page.evaluate(() => {
       const pill = document.querySelector('.stage__bar [aria-label^="Share"]').getBoundingClientRect();
@@ -506,7 +520,7 @@ async function menuFollows(browser) {
   await page.locator('.stage__bar [aria-label^="Shared"]').waitFor({ timeout: 10_000 });
   await sleep(300);
   const after = await where();
-  await page.screenshot({ path: join(opts.out, "menu-follows.png"), clip: { x: 900, y: 0, width: 548, height: 420 } });
+  await page.screenshot({ path: join(opts.out, "menu-follows.png"), clip: { x: width - 548, y: 0, width: 548, height: 420 } });
   await ctx.close();
-  return { before, after };
+  return { width, before, after };
 }

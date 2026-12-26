@@ -40,8 +40,9 @@ const PHONE = `${TOUCH} and (max-width: 599px), ${TOUCH} and (max-height: 599px)
 /** Room kept around a device's drawn bezel (the widest, a tablet's, is 16 px). */
 const BEZEL = 16;
 
-/** The bar's steps when it runs out of room (app.css `.stage__bar[data-fit]`): the pills' words go, then the version line. */
-const FIT_STEPS = ["icons", "tight"] as const;
+/** The bar's steps when it runs out of room (app.css `.stage__bar[data-fit]`): the pills' words go, then the version line,
+ * then the pills get a row of their own. */
+const FIT_STEPS = ["icons", "tight", "rows"] as const;
 
 let measurer: CanvasRenderingContext2D | null = null;
 /** The least of the name that must show: its first word and "…" (a one-word name whole), at most 12em (a 60-letter word
