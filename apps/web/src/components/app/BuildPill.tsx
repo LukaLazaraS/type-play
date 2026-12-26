@@ -10,17 +10,19 @@ import { Toast } from "@/components/ui/Toast";
 import { inLine, questions } from "@/content/app";
 import { watchProject } from "@/lib/api";
 import { aheadWord, clock, waitWord } from "@/lib/format";
+import { isEarly } from "@/lib/versions";
 import { ReadyLine } from "./ReadyLine";
 import { useNow } from "./useNow";
 import { forgetWaiting, useWaiting } from "./WhileYouWait";
 
-/** `at`: when it was last heard of, so the clock is right before the first tick (the pill lives as long as the page).
+/** `early`: it can be played while the rest of it is built (2026-12-26). `at`: when it was last heard of, so the clock is right before the first tick (the pill lives as long as the page).
  * `place`: while it waits for its turn. */
-type Seen = { name: string; status: "queued" | "running" | "ready" | "asked" | "failed"; since: string | null; line: string; place: QueuePlace | null; at: number; charged?: boolean };
+type Seen = { name: string; status: "queued" | "running" | "early" | "ready" | "asked" | "failed"; since: string | null; line: string; place: QueuePlace | null; at: number; charged?: boolean };
 
 /**
  * The way back from the gallery (WhileYouWait's "More in the gallery"): on every other page of this tab, a pill
- * that follows the first build ("Building your game · 1:23") and turns into "Spike Cat is ready · Play it".
+ * that follows the first build ("Building your game · 1:23") and turns into "Spike Cat is ready · Play it" (on Fast by way of
+ * "Spike Cat is ready to try · Play it", while the rest of it is built).
  * Gone once the player is back on the game's page, or closes it.
  */
 export function BuildPill() {
@@ -40,7 +42,7 @@ export function BuildPill() {
           const asked = !e.project.buildId && !!e.project.messages.at(-1)?.questions;
           setSeen({
             name: e.project.name,
-            status: e.project.status === "running" ? "running" : e.project.status === "queued" ? "queued" : e.project.buildId ? "ready" : asked ? "asked" : "failed",
+            status: isEarly(e.project) ? "early" : e.project.status === "running" ? "running" : e.project.status === "queued" ? "queued" : e.project.buildId ? "ready" : asked ? "asked" : "failed",
             since: running ? (running.startedAt ?? running.createdAt) : null,
             line: "",
             place: e.project.queue ?? null,
@@ -53,6 +55,8 @@ export function BuildPill() {
           setSeen((s) => (s ? { ...s, status: "running", since: e.startedAt ?? new Date().toISOString(), line: "", place: null, at: Date.now() } : s));
         } else if (e.type === "progress") {
           setSeen((s) => (s ? { ...s, line: e.text, at: Date.now() } : s));
+        } else if (e.type === "playable") {
+          setSeen((s) => ({ name: e.project.name, status: "early", since: s?.since ?? null, line: "", place: null, at: Date.now() }));
         } else if (e.type === "done" || e.type === "failed") {
           // A first build whose AI asked first (2026-11-04): its questions wait on the game's page.
           const status = e.project.buildId ? "ready" : e.type === "done" && e.message.questions ? "asked" : "failed";
@@ -108,8 +112,8 @@ export function BuildPill() {
             <span className="buildpill__label">Back to it</span>
           </InkPillLink>
         </>
-      ) : seen.status === "ready" ? (
-        <ReadyLine name={seen.name} href={href} />
+      ) : seen.status === "ready" || seen.status === "early" ? (
+        <ReadyLine name={seen.name} early={seen.status === "early"} href={href} />
       ) : seen.status === "asked" ? (
         <>
           <span className="buildpill__text">

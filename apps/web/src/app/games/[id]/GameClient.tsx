@@ -25,9 +25,10 @@ import { api, ApiFailure, watchProject, type StreamState } from "@/lib/api";
 import { assetPictureFile } from "@/lib/assets";
 import { isShared } from "@/lib/gallery";
 import { pictureUrl } from "@/lib/pictures";
-import { assets as assetWords, inLine, people as together, questions } from "@/content/app";
+import { assets as assetWords, early, inLine, people as together, questions } from "@/content/app";
 import { aheadWord, creditsWord } from "@/lib/format";
 import { refreshMe, setCredits, signOut, useSession } from "@/lib/session";
+import { isEarly, withVersion } from "@/lib/versions";
 
 /** Why the page or its live updates can't go on (ApiFailure's code and status, or server_error for anything else). */
 type Fatal = { code: ApiFailure["code"] | "server_error"; status: number; message: string };
@@ -37,12 +38,12 @@ const fatalOf = (e: unknown): Fatal => ({
   message: e instanceof Error ? e.message : String(e),
 });
 
-/** A finished run's message, version and summary, folded into the project. */
+/** A run's message, version and summary, folded into the project: at its end, and when a new game can be played before it. */
 function settle(p: Project, message: Message, version: Version | null, summary: ProjectSummary): Project {
   const messages = p.messages.some((m) => m.id === message.id)
     ? p.messages.map((m) => (m.id === message.id ? message : m))
     : [...p.messages, message];
-  const versions = version && !p.versions.some((v) => v.n === version.n) ? [...p.versions, version] : p.versions;
+  const versions = version ? withVersion(p.versions, version) : p.versions;
   // `queue` as the summary says it: gone once the build has left the line.
   return { ...p, ...summary, queue: summary.queue, messages, versions, currentVersion: version ? version.n : p.currentVersion };
 }
@@ -137,8 +138,17 @@ export function GameClient() {
       case "progress":
         setLive({ messageId: e.messageId, text: e.text });
         break;
+      case "playable":
+        // A new game can be played while the rest of it is built (2026-12-26): the stage shows it, the build goes on.
+        setProject((p) => (p ? settle(p, e.message, e.version, e.project) : p));
+        // On a phone's other tabs the stage's own line isn't there to say it: the dot on Play, and read out once.
+        if (tabRef.current !== "play") {
+          setFresh(true);
+          if (window.matchMedia(TABS).matches) setSaid(early.line);
+        }
+        break;
       case "done":
-      case "failed":
+      case "failed": {
         // A build that left the line without starting: why, read out (nobody may have pressed anything).
         if (e.type === "failed" && !e.message.startedAt) setSaid(e.message.text);
         // The AI asks before it builds (2026-11-04): said once, wherever the player is on the page.
@@ -147,8 +157,10 @@ export function GameClient() {
         setLive(null);
         // The owner's balance comes only on the owner's stream (a member's own credits didn't move).
         if (e.credits) setCredits(e.credits);
-        if (e.type === "done" && e.version && tabRef.current !== "play") setFresh(true);
+        // News for the Play tab only when it is another build (a new game played early may end as the very same one).
+        if (e.type === "done" && e.version && e.version.buildId !== current.current?.buildId && tabRef.current !== "play") setFresh(true);
         break;
+      }
       case "people": {
         setPeopleChanged((n) => n + 1);
         // Only an invitation changed: who is in is the same (the owner's open panel reads it again, nothing else).
@@ -487,6 +499,7 @@ export function GameClient() {
           othersBuild={othersBuild}
           stopsOthers={stopsOthers}
           stopPays={!!building?.stopPays}
+          playable={isEarly(project)}
           onIcon={member ? null : iconFrom}
         />
       </section>

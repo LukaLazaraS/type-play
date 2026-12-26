@@ -14,10 +14,11 @@ import { Tabs } from "@/components/ui/PillBar";
 import { Pulse } from "@/components/ui/Pulse";
 import { android } from "@/content/android";
 import { appstore } from "@/content/appstore";
-import { assets as assetWords, firstBuildNote, fitHint, inLine, models, newGameMinutes, questions, tune as tuneWords, update } from "@/content/app";
+import { assets as assetWords, early as earlyWords, firstBuildNote, firstPlayMinutes, fitHint, inLine, models, newGameMinutes, questions, tune as tuneWords, update } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
 import { api } from "@/lib/api";
 import { aheadWord, clock, placeWords, playsWord, tooLong, waitWord, whenParts } from "@/lib/format";
+import { isEarly } from "@/lib/versions";
 import type { LiveLine } from "./ChatLog";
 import { DeviceMenu, deviceFor, FILL, type Device } from "./DeviceMenu";
 import { GameMenu } from "./GameMenu";
@@ -185,6 +186,10 @@ export function Stage({
   const waitingVersion = project.buildId && shown && project.buildId !== shown ? project.currentVersion : null;
   // The version in the frame meanwhile (a restore shares its build with an older one: the newest of them).
   const playingVersion = waitingVersion != null ? project.versions.reduce((n, v) => (v.buildId === shown && v.n > n ? v.n : n), 0) || null : null;
+  // A new game played before it was finished (2026-12-26): the finished one is the same version 1 with another build, so the
+  // build in the frame is no version's any more. What waits is "the finished game", not a version.
+  const earlyInFrame = waitingVersion != null && playingVersion == null;
+  const finishedWaiting = earlyInFrame && waitingVersion === 1;
   // While a version waits, the frame keeps the shape of the build it runs (the new version may be made for another screen,
   // or the other way up): what the stage knows of it from when it last loaded.
   const [kept, setKept] = useState({ orientation: project.orientation, platform: project.platform });
@@ -198,6 +203,10 @@ export function Stage({
   const [renaming, setRenaming] = useState(false);
   const full = useRef<HTMLButtonElement>(null);
   const running = project.status === "running";
+  // It can be played already while the rest of it is built: a small line over the game says so, nothing counts versions yet.
+  const early = isEarly(project);
+  // Nothing counts versions until the finished game is in the frame: the strip coming in under a game in play would shrink it.
+  const uncounted = early || earlyInFrame;
   // Its build waits for its turn (the build queue): where it is in line and the rough wait.
   const queued = project.status === "queued";
   const place = queued ? (project.queue ?? null) : null;
@@ -216,7 +225,7 @@ export function Stage({
   const firstBuild = (running || queued) && !project.buildId;
   const waitGames = useWaitGames(project.messages.find((m) => m.role === "user")?.text ?? "", firstBuild);
   const [waiting, setWaiting] = useState<WaitGame | null>(null);
-  const ready = !!waiting && !running && !queued && !!project.buildId; // the build finished while they played
+  const ready = !!waiting && (!running || early) && !queued && !!project.buildId; // their game can be played (finished, or early)
   const [startOwn, setStartOwn] = useState(false); // "Play it": their game starts at once
   const [goFull, setGoFull] = useState(0);
   // A phone plays full screen (as GameFrame's own Play does): asked right after the tap that picked the game.
@@ -293,6 +302,7 @@ export function Stage({
   const updateBar = waitingVersion != null && (
     <UpdateBar
       n={waitingVersion}
+      finished={finishedWaiting}
       later={later === project.buildId}
       onRestart={restart}
       onLater={() => {
@@ -338,7 +348,7 @@ export function Stage({
     setTuneOpen(false);
     requestAnimationFrame(() => tunePill.current?.focus({ preventScroll: true }));
   };
-  const readyLine = <ReadyLine name={project.name} onPlay={playOwn} />;
+  const readyLine = <ReadyLine name={project.name} early={early} onPlay={playOwn} />;
   const bar = useFit();
   // The assets show in place of the game (2026-11-04): the pills that act on the game's frame go meanwhile.
   const listing = pane === "assets" && !!assetsPanel;
@@ -383,7 +393,7 @@ export function Stage({
             <h1 className="title stage__name" title={project.name}>
               {project.name}
             </h1>
-            {project.currentVersion !== null && (
+            {project.currentVersion !== null && !uncounted && (
               <span className="figures stage__version">
                 version {project.currentVersion}
                 {project.plays > 0 && <> · {playsWord(project.plays)}</>}
@@ -461,7 +471,9 @@ export function Stage({
       {/* Another game while the first build runs: the build's line, then "ready" with the way to their game. */}
       {waiting && !listing && (
         <div className="stage__busy stage__wait" role="status" data-ready={ready || undefined}>
-          {running ? (
+          {ready ? (
+            readyLine
+          ) : running ? (
             <>
               <Pulse />
               <span className="stage__busy-text">
@@ -489,8 +501,6 @@ export function Stage({
                 Close
               </InkPill>
             </>
-          ) : ready ? (
-            readyLine
           ) : onQuestions ? (
             // The AI asked before building (2026-11-04): nothing failed, the questions wait in the chat.
             <>
@@ -523,9 +533,7 @@ export function Stage({
             {running && (
               <>
                 <Pulse />
-                <span className="stage__busy-text">
-                  Making version {nextN}: {live?.text || "getting started"}
-                </span>
+                <span className="stage__busy-text">{early ? earlyWords.line : `Making version ${nextN}: ${live?.text || "getting started"}`}</span>
               </>
             )}
             {queued && (
@@ -548,7 +556,7 @@ export function Stage({
             {onQuestions && !running && !queued && <span className="stage__busy-text">{questions.live(questionCount, nextN)}</span>}
             {hint && <span className="fithint">{hint.made}</span>}
             {/* The update bar's one announcer (the bar itself, here and in full screen, is not a live region). */}
-            {waitingVersion != null && later !== project.buildId && <span className="sr-only">{update.said(waitingVersion)}</span>}
+            {waitingVersion != null && later !== project.buildId && <span className="sr-only">{finishedWaiting ? earlyWords.said : update.said(waitingVersion)}</span>}
           </p>
           {hint && (
             <InkPill size="small" className="fithint__ask" icon={<ChatCircleText size={16} weight="bold" aria-hidden="true" />} onClick={() => onAsk(hint.ask)}>
@@ -647,7 +655,7 @@ export function Stage({
               {live?.text && live.text !== "Reading your idea" && (
                 <p className="stage__note">
                   {runningMessage?.model
-                    ? firstBuildNote(models.find((m) => m.id === runningMessage.model)?.name ?? "", newGameMinutes[runningMessage.model])
+                    ? firstBuildNote(models.find((m) => m.id === runningMessage.model)?.name ?? "", newGameMinutes[runningMessage.model], firstPlayMinutes[runningMessage.model])
                     : "This takes a few minutes. You can leave this page: it keeps building."}
                 </p>
               )}
@@ -743,7 +751,7 @@ export function Stage({
           />
         )}
         {/* In the split too: on a computer the panel runs down beside the versions, which stay under the game. */}
-        {!listing && <Versions versions={project.versions} current={project.currentVersion} playing={playingVersion} running={running || queued} onRestore={onRestore} />}
+        {!listing && !uncounted && <Versions versions={project.versions} current={project.currentVersion} playing={playingVersion} running={running || queued} onRestore={onRestore} />}
       </div>
     </section>
   );

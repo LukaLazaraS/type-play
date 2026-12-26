@@ -71,9 +71,44 @@ export const PASTE_CUT = `Only the first ${MAX_TEXT.toLocaleString("en-US")} let
  * 2026-11-19; app/page.tsx says where they come from), also said on the stage while a first build runs (2026-12-16: it
  * said "a few minutes" to a stranger whose Fast game takes 10 to 25). */
 export const newGameMinutes: Record<ModelChoice, string> = { fast: "10 to 25", smart: "8 to 30", best: "12 to 25" };
-/** The stage's note under a first build's progress. */
-export const firstBuildNote = (ai: string, minutes: string) =>
-  `A new game on ${ai} usually takes ${minutes} minutes. You can leave this page: it keeps building.`;
+/** When a new game can be tried, by AI (2026-12-26): a new game on Fast is built in steps, and it can be played after the
+ * first one while the rest goes on. In our own builds' records that moment came after 11 to 19 minutes. No figure for an AI
+ * whose games come in one piece: the note then says how long the whole build takes. */
+export const firstPlayMinutes: Partial<Record<ModelChoice, string>> = { fast: "10 to 20" };
+/** The stage's note under a first build's progress: when it can be played, or how long it takes. */
+export const firstBuildNote = (ai: string, minutes: string, play?: string) =>
+  play
+    ? `A new game on ${ai} is usually ready to try in ${play} minutes, then gets better while you play. You can leave this page: it keeps building.`
+    : `A new game on ${ai} usually takes ${minutes} minutes. You can leave this page: it keeps building.`;
+
+/**
+ * A new game that can be played while the rest of it is built (2026-12-26; Stage.tsx, UpdateBar.tsx, ReadyLine.tsx): small
+ * plain words, nothing about how it is made and no "version 1". The finished game never throws the player out of the one
+ * they are in: it waits over the top of it until they press Play it.
+ */
+export const early = {
+  /** The line above the game while the rest is built. */
+  line: "Ready to try. Still getting better.",
+  /** After the game's name (another game in the stage, the build pill). */
+  toTry: "is ready to try.",
+  /** The finished game, while they play the early one. */
+  ready: "The finished game is ready.",
+  play: "Play it",
+  /** Its name for screen readers (the visible words first). */
+  playLabel: "Play it: the finished game",
+  laterLabel: "Later: keep playing this one",
+  chip: "Finished game",
+  chipLabel: "Finished game: play it",
+  /** Read out once when it waits. */
+  said: "The finished game is ready. This one keeps running until you press Play it.",
+  /** Stop, once it can be played: it stays, and it is charged (on every plan). */
+  stopAsk: (owner: string | null) =>
+    owner ? `Stop here? The game stays as it is now, and ${owner} pays for the credits it used so far.` : "Stop here? The game stays as it is now, and the credits it used so far are charged.",
+  /** The Tune panel meanwhile. */
+  tune: "The AI is still making this game better. Tune it when it's finished.",
+  /** The notifications question, once the game can be played (before that: notify.ask). */
+  notify: "Tell me when it's finished?",
+};
 
 /** The model picker: one honest line each, for a new game and for a change (docs/pricing.md). */
 export const models: { id: ModelChoice; name: string; newGame: string; edit: string }[] = [

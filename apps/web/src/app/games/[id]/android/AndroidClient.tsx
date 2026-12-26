@@ -18,6 +18,7 @@ import { PageWidget } from "@/components/ui/PageWidget";
 import { android } from "@/content/android";
 import { api, ApiFailure, watchProject, type StreamState } from "@/lib/api";
 import { signOut, useSession } from "@/lib/session";
+import { withVersion } from "@/lib/versions";
 
 type Fatal = { code: ApiFailure["code"] | "server_error"; status: number; message: string };
 const fatalOf = (e: unknown): Fatal => ({
@@ -53,13 +54,13 @@ export function AndroidClient() {
           break;
         case "done":
         case "failed":
-          // A new version of the game: the version picker gains it.
+          // A new version of the game: the version picker gains it (or the finished game takes the early one's place).
           setProject((p) =>
             p
               ? {
                   ...p,
                   ...e.project,
-                  versions: e.type === "done" && e.version && !p.versions.some((v) => v.n === e.version!.n) ? [...p.versions, e.version] : p.versions,
+                  versions: e.type === "done" && e.version ? withVersion(p.versions, e.version) : p.versions,
                   currentVersion: e.type === "done" && e.version ? e.version.n : p.currentVersion,
                 }
               : p,

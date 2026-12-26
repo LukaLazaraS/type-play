@@ -8,7 +8,7 @@ import { ButtonLink } from "@/components/ui/ButtonLink";
 import { InkPillLink } from "@/components/ui/InkPill";
 import { Toast } from "@/components/ui/Toast";
 import { questions } from "@/content/app";
-import { closeNotices, startNotices, stopNotices, useNotices } from "@/lib/notices";
+import { closeNotices, noticeKey, startNotices, stopNotices, useNotices } from "@/lib/notices";
 import { closeShown, syncDevice } from "@/lib/push";
 import { useWaiting } from "./WhileYouWait";
 
@@ -64,19 +64,19 @@ export function Notices({ userId }: { userId: string }) {
   // News: read out (when this tab shows it), and the tab's title and icon while it is in the background.
   useEffect(() => {
     if (!known.current) {
-      known.current = new Set(notices.map((n) => n.messageId));
+      known.current = new Set(notices.map(noticeKey));
       return;
     }
-    const fresh = notices.filter((n) => !known.current!.has(n.messageId));
+    const fresh = notices.filter((n) => !known.current!.has(noticeKey(n)));
     if (!fresh.length) return;
-    fresh.forEach((n) => known.current!.add(n.messageId));
+    fresh.forEach((n) => known.current!.add(noticeKey(n)));
     const last = fresh[fresh.length - 1];
     if (last.projectId !== page && last.projectId !== waiting) setSaid(`${last.title}. ${last.body}`);
     if (document.visibilityState !== "visible") setAttention((a) => ({ count: (a?.count ?? 0) + fresh.length, notice: last }));
   }, [notices, page, waiting]);
 
   // Its notice closed in another tab (seen there): the title goes back too.
-  if (attention && !notices.some((n) => n.messageId === attention.notice.messageId)) setAttention(null);
+  if (attention && !notices.some((n) => noticeKey(n) === noticeKey(attention.notice))) setAttention(null);
 
   // The game's own page on screen: its notices are seen.
   useEffect(() => {
@@ -102,7 +102,7 @@ export function Notices({ userId }: { userId: string }) {
   useTabAttention(attention, () => setAttention(null));
 
   const close = (n: RunNotice) => {
-    closeNotices(userId, (m) => m.messageId === n.messageId);
+    closeNotices(userId, (m) => noticeKey(m) === noticeKey(n));
     void closeShown({ messageId: n.messageId });
   };
   const shown = notices.filter((n) => n.projectId !== page && n.projectId !== waiting).slice(-SHOWN);
@@ -114,7 +114,7 @@ export function Notices({ userId }: { userId: string }) {
         {said}
       </p>
       {shown.map((n) => (
-        <Toast key={n.messageId} className="runnotice" closeLabel={`Close: ${n.name}`} onClose={() => close(n)}>
+        <Toast key={noticeKey(n)} className="runnotice" closeLabel={`Close: ${n.name}`} onClose={() => close(n)}>
           <span className="runnotice__text">
             <Who notice={n} />.{n.kind === "failed" && " Nothing was charged."}
           </span>

@@ -71,16 +71,22 @@ function change(user: string, fn: (s: Stored) => Stored) {
   write(fn(now.user === user ? now : { user, open: [], closed: [] }));
 }
 
-/** A build end, kept to show: one per game (its newest end replaces an older one still open, which counts as closed). */
+/** One notice's own name: a new game that can be tried before it is finished says two things about the same answer
+ * (2026-12-26), so the answer's id alone would lose the second. */
+export const noticeKey = (n: RunNotice) => (n.early ? `${n.messageId}:early` : n.messageId);
+
+/** A build end, kept to show: one per game (its newest end replaces an older one still open, which counts as closed). "Ready
+ * to try" says nothing any more once the same answer's end is known (a stream that starts again may bring it late). */
 function add(user: string, notice: RunNotice) {
   change(user, (s) => {
-    if (s.closed.includes(notice.messageId) || s.open.some((n) => n.messageId === notice.messageId)) return s;
+    const known = (key: string) => s.closed.includes(key) || s.open.some((n) => noticeKey(n) === key);
+    if (known(noticeKey(notice)) || known(notice.messageId)) return s;
     if (Date.now() - Date.parse(notice.at) > MAX_AGE_MS) return s;
     const older = s.open.filter((n) => n.projectId === notice.projectId);
     return {
       user,
       open: [...s.open.filter((n) => n.projectId !== notice.projectId), notice].slice(-KEEP_OPEN),
-      closed: [...s.closed, ...older.map((n) => n.messageId)].slice(-KEEP_CLOSED),
+      closed: [...s.closed, ...older.map(noticeKey)].slice(-KEEP_CLOSED),
     };
   });
 }
@@ -89,7 +95,7 @@ function add(user: string, notice: RunNotice) {
 export function closeNotices(user: string, match: (n: RunNotice) => boolean) {
   const s = read();
   if (s.user !== user || !s.open.some(match)) return;
-  const gone = s.open.filter(match).map((n) => n.messageId);
+  const gone = s.open.filter(match).map(noticeKey);
   write({ ...s, open: s.open.filter((n) => !match(n)), closed: [...s.closed, ...gone].slice(-KEEP_CLOSED) });
 }
 

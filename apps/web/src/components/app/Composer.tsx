@@ -13,7 +13,7 @@ import { TextArea } from "@/components/ui/Field";
 import { Strip } from "@/components/ui/Strip";
 import { TextLink } from "@/components/ui/TextLink";
 import { android } from "@/content/android";
-import { gameIcon, inLine, MAX_TEXT, PASTE_CUT, people as together, pictures, questions } from "@/content/app";
+import { early, gameIcon, inLine, MAX_TEXT, PASTE_CUT, people as together, pictures, questions } from "@/content/app";
 import { picturesAsIcon } from "@/lib/icon";
 import { checkoutHref, HOLD_LINE, pack, paddleOn, planAbove, planFacts } from "@/content/billing";
 import { credits as siteCredits } from "@/content/site";
@@ -73,6 +73,8 @@ type Props = {
   stopsOthers?: string | null;
   /** The build going is on a paid plan: a Stop charges the credits it used so far, so it asks first (2026-12-26). */
   stopPays?: boolean;
+  /** The build running is a new game that can be played already (2026-12-26): Stop keeps it, and says so. */
+  playable?: boolean;
 };
 
 /**
@@ -118,6 +120,7 @@ export function Composer({
   othersBuild = null,
   stopsOthers = null,
   stopPays = false,
+  playable = false,
   onIcon,
 }: Props) {
   const going = running || queued; // a build of this game going or waiting: Stop instead of Send (yours, or as the owner)
@@ -318,7 +321,7 @@ export function Composer({
       {panel && <CreditPanel kind={panel} me={me} backTo={backTo} owners={paidBy ? { name: paidBy, text: panelText ?? "" } : null} onClose={() => setPanel(null)} />}
       {stopAsk && going && asksFirst && (
         <Ask
-          text={stopsOthers ? together.stopAsk(stopsOthers, pays) : together.stopOwnAsk(paidBy)}
+          text={playable && pays ? early.stopAsk(paidBy) : stopsOthers ? together.stopAsk(stopsOthers, pays) : together.stopOwnAsk(paidBy)}
           actions={
             <>
               <Button look="ink" size="small" busy={busy} onClick={() => void stop(true)}>
@@ -332,7 +335,7 @@ export function Composer({
         />
       )}
       {/* A change building: tell me when it's ready? (a first build asks on the stage, beside its progress). */}
-      {going && kind === "edit" && <NotifyAsk tone="paper" />}
+      {going && kind === "edit" && <NotifyAsk tone="paper" playable={playable} />}
       {error && <ErrorLine>{error}</ErrorLine>}
       <TextArea
         id="say"

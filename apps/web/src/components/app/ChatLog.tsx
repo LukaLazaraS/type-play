@@ -211,6 +211,12 @@ function AgentMessage({
   // "Fast", or "Fast, high effort" when the effort wasn't the usual medium.
   const model = m.model ? `${modelName[m.model]}${m.effort && m.effort !== "medium" ? `, ${m.effort} effort` : ""}` : null;
   const whom = forWhom ? ` · ${together.forWhom(forWhom)}` : "";
+  const playButton = (
+    <Pressable className="msg__play" onClick={onPlay}>
+      <Play size={14} weight="fill" aria-hidden="true" />
+      Play
+    </Pressable>
+  );
   if (m.status === "queued") {
     // Nothing runs yet: the still dot, the state, and the place and rough wait under it. Not a live region: the game page
     // has one announcer for the place (GameClient), so a screen reader hears a change once, not from every panel.
@@ -241,6 +247,8 @@ function AgentMessage({
           {model ? `${model} · ` : ""}building {clock(m.startedAt ?? m.createdAt, now)}
           {whom}
         </span>
+        {/* A new game that can be played while the rest is built (2026-12-26): a phone's way to it, as on a finished answer. */}
+        {current && playButton}
       </li>
     );
   }
@@ -302,12 +310,7 @@ function AgentMessage({
     <li className="msg msg--agent" data-failed={failed || undefined}>
       <p className="bubble bubble--agent">{m.text || "Done."}</p>
       <span className="msg__meta figures">{figuresLine([model, ran, ...cost])}</span>
-      {current && !failed && (
-        <Pressable className="msg__play" onClick={onPlay}>
-          <Play size={14} weight="fill" aria-hidden="true" />
-          Play
-        </Pressable>
-      )}
+      {current && !failed && playButton}
     </li>
   );
 }

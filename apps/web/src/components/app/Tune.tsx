@@ -12,9 +12,10 @@ import { NumberBox } from "@/components/ui/NumberBox";
 import { Pulse } from "@/components/ui/Pulse";
 import { Slider } from "@/components/ui/Slider";
 import { TextButton } from "@/components/ui/TextButton";
-import { tune as t } from "@/content/app";
+import { early, tune as t } from "@/content/app";
 import { api, ApiFailure } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { isEarly } from "@/lib/versions";
 import { charsOf, clampValue, formatValue, keepTried, readTried, sayNumber, triedKey, tuneParam, unitWords, valueText, withUnit } from "@/lib/tune";
 
 type Values = Record<string, number>;
@@ -248,7 +249,7 @@ export type TuneState = ReturnType<typeof useTune>;
 /** Why the numbers can't change right now (one plain line), or null. */
 export function tuneBusy(project: Project, saving: boolean): string | null {
   if (saving) return t.busy.saving;
-  if (project.status === "running") return t.busy.running;
+  if (project.status === "running") return isEarly(project) ? early.tune : t.busy.running;
   if (project.status === "queued") return t.busy.queued;
   if (project.status === "exporting") return t.busy.exporting;
   return null;

@@ -645,6 +645,17 @@ PLAN.md package 6; the API's side: `apps/server/README.md` "The closed beta and 
   mounted from the account slot, put into `<body>`): the gallery button remembers the game for this tab
   (`sessionStorage`), and every other page shows an ink pill that follows the build ("Building your game 1:23") and turns
   into "<name> is ready. Play it"; gone once the player is back on the game's page or closes it.
+- **A new game that can be played before it is finished** (2026-12-26, new games on Fast; the API's side in
+  `apps/server/README.md` "A first build's playable core"; words in `content/app.ts` `early`; `lib/versions.ts` `isEarly`: the
+  build runs and the project has a build already, so a reload or a second tab shows the same as the `playable` event did):
+  the stage has the game with its Play, and its busy line says "Ready to try. Still getting better."; no version count, no
+  versions strip, and Tune waits for the end. Playing another game meanwhile, or on another page: "<name> is ready to
+  try." with Play it (`ReadyLine` `early`). On a phone the chat's running answer has its Play, and the Play tab its dot.
+  **When the finished game comes**, it loads by itself if nobody has played; if they have, the update bar says "The
+  finished game is ready." with **Play it** and **Later** (then the Finished game chip), and the game in play goes on, at its
+  size (the versions strip comes with the finished game): same bar, same rule as for any new version. When nothing better came, the game stays the one it is and nothing is
+  offered. Stop's question says the game stays. The wait says when a game on Fast can first be played
+  (`firstPlayMinutes`, next to `newGameMinutes`). Walk-through: `scripts/shot-first-message.mjs` (orders A, C and D).
 - **A build waiting for its turn** (the build queue, 2026-10-26; the API's side in `apps/server/README.md` "The build
   queue"; words in `content/app.ts` `inLine`, `lib/format.ts` `placeWords`): when TypePlay is building as many games as
   it can, a new build waits in line instead of being turned away (status `queued`, `Project.queue` = its place, a rough

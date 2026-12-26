@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { InkPill } from "@/components/ui/InkPill";
 import { TextLink } from "@/components/ui/TextLink";
-import { notify } from "@/content/app";
+import { early, notify } from "@/content/app";
 import { markAsked, pushSupport, turnOn, wasAsked } from "@/lib/push";
 import { useSession } from "@/lib/session";
 
@@ -27,9 +27,10 @@ function Said({ answer }: { answer: Exclude<Answer, "asking" | "no"> }) {
  * "Tell me when it's ready?" (notifications, 2026-10-29): the site's own question at the first build an account starts on
  * this device, never on page load, and only where the browser can push (an iPhone only from the Home Screen). A yes brings
  * the browser's prompt; either answer is the last time it asks here (the switch on Your account changes it later). On the
- * ink stage under a first build's note (`ink`), or as the ask panel in the chat's composer while a change builds.
+ * ink stage under a first build's note (`ink`), or as the ask panel in the chat's composer while a change builds, or while
+ * a new game that can be played already is finished (`playable`: "Tell me when it's finished?").
  */
-export function NotifyAsk({ tone }: { tone: "ink" | "paper" }) {
+export function NotifyAsk({ tone, playable = false }: { tone: "ink" | "paper"; playable?: boolean }) {
   const session = useSession();
   const userId = session.status === "in" ? (session.me?.id ?? null) : null;
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -63,7 +64,7 @@ export function NotifyAsk({ tone }: { tone: "ink" | "paper" }) {
     return (
       <Ask
         role="status"
-        text={notify.ask}
+        text={playable ? early.notify : notify.ask}
         actions={
           <>
             <Button size="small" busy={busy} busyLabel={notify.yes} onClick={yes}>
