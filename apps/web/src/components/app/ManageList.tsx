@@ -8,7 +8,7 @@ import { AppTile } from "@/components/ui/AppIcon";
 import { Button } from "@/components/ui/Button";
 import { ErrorLine } from "@/components/ui/ErrorLine";
 import { TextField } from "@/components/ui/Field";
-import { inLine } from "@/content/app";
+import { early, inLine } from "@/content/app";
 import { posterUrl } from "@/lib/urls";
 import { api } from "@/lib/api";
 import { ago, playsWord } from "@/lib/format";
@@ -66,7 +66,7 @@ function Row({ game, paid, onChange, onRemoved }: { game: ProjectSummary; paid: 
   const running = game.status === "running";
   const queued = game.status === "queued"; // its build waits for its turn
   const meta = [
-    running ? "building…" : queued ? inLine.tile : game.buildId ? `changed ${ago(game.updatedAt)}` : "not built yet",
+    game.early ? early.tile : running ? "building…" : queued ? inLine.tile : game.buildId ? `changed ${ago(game.updatedAt)}` : "not built yet",
     game.shared ? (game.listed && !game.galleryHidden ? "shared, in the gallery" : "shared") : null,
     game.plays > 0 ? playsWord(game.plays) : null,
   ]

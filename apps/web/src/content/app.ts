@@ -92,6 +92,8 @@ export const early = {
   line: "Ready to try. Still getting better.",
   /** After the game's name (another game in the stage, the build pill). */
   toTry: "is ready to try.",
+  /** Its line in the games lists. */
+  tile: "ready to try",
   /** The finished game, while they play the early one. */
   ready: "The finished game is ready.",
   play: "Play it",

@@ -15,7 +15,7 @@ import { ErrorLine } from "@/components/ui/ErrorLine";
 import { PageWidget } from "@/components/ui/PageWidget";
 import { TextButton } from "@/components/ui/TextButton";
 import { TextLink } from "@/components/ui/TextLink";
-import { inLine, newGameMinutes, people as together, questions } from "@/content/app";
+import { early, inLine, newGameMinutes, people as together, questions } from "@/content/app";
 import { CLOSED_BETA_NOTE, closedBeta } from "@/content/beta";
 import { api, ApiFailure } from "@/lib/api";
 import { ago, credits, creditsWord, dayOf, playsWord } from "@/lib/format";
@@ -23,8 +23,9 @@ import { refreshMe, useSession } from "@/lib/session";
 
 type Load = { status: "loading" } | { status: "ok"; games: ProjectSummary[] } | { status: "error"; message: string };
 
-/** A game's line under its icon: building, waiting, not built, its plays, or when it last changed (`whose`: a shared game's). */
+/** A game's line under its icon: ready to try while the rest is built, building, waiting, not built, its plays, or when it last changed (`whose`: a shared game's). */
 function statOf(g: ProjectSummary, whose?: string) {
+  if (g.early) return early.tile;
   if (g.status === "running") return "building…";
   if (g.status === "queued") return inLine.tile;
   if (!g.buildId) return g.asking ? questions.tile : "not built yet";

@@ -213,6 +213,8 @@ export interface ProjectSummary {
   queue?: QueuePlace;
   /** The AI's questions before a build wait for their answers (the newest message). Added 2026-12-26. */
   asking?: boolean;
+  /** A new game that can be played while the rest of it is built: status "running", with a `buildId`. Added 2026-12-26. */
+  early?: boolean;
   createdAt: string; // ISO
   updatedAt: string;
   /** Anyone with the link can play it at typeplay.app/play/<id> (PATCH /projects/:id { shared }). Private by default. */

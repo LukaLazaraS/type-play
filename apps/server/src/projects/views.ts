@@ -35,8 +35,8 @@ type MessageRow = Message & {
 export const WITH_AUTHOR = { author: { select: PERSON } } as const;
 
 /** A game's newest message, as far as its summary needs it (`asking`). */
-type LastMessage = Pick<Message, "role" | "status" | "questions">;
-const LAST_MESSAGE = { orderBy: { createdAt: "desc" }, take: 1, select: { role: true, status: true, questions: true } } as const;
+type LastMessage = Pick<Message, "role" | "status" | "questions" | "versionN">;
+const LAST_MESSAGE = { orderBy: { createdAt: "desc" }, take: 1, select: { role: true, status: true, questions: true, versionN: true } } as const;
 
 export function toMessage(m: MessageRow): MessageView {
   const view: MessageView = { id: m.id, role: m.role, text: m.text, createdAt: m.createdAt.toISOString() };
@@ -91,6 +91,7 @@ export class ProjectViews {
       status,
       ...(queue ? { queue } : {}),
       asking: status === "idle" && last?.role === "agent" && last.status === "done" && !!questionsOf(last.questions),
+      early: status === "running" && last?.role === "agent" && last.status === "running" && last.versionN !== null,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
       shared: p.shared,

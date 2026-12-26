@@ -244,13 +244,13 @@ async function buildInSteps(page, tag) {
 }
 
 /** A second game that nobody plays while it can be tried, waited for in the gallery or with another game in the stage
- * (`way`): what says so there, the chat, Stop's question, and the finished one in its place by itself. */
+ * (`way`): what says so there, their games list, the chat, Stop's question, and the finished one in its place by itself. */
 async function buildUnplayed(page, tag, way) {
   const phone = page.viewportSize().width < 800;
   await page.goto(`${base}/create`, { waitUntil: "domcontentloaded", timeout: 300_000 });
   await hydrated(page, "#idea");
   await page.locator("#idea").filter({ visible: true }).first().fill("A penguin who slides down a mountain and picks up fish");
-  await send(page, tag, "CORE LONG:12"); // to try after ~24 s, finished after ~64
+  await send(page, tag, "CORE LONG:20"); // to try after ~40 s, finished after ~104
   const address = page.url();
   if (way === "gallery") {
     await press(page, page.locator(".wait__more").first());
@@ -274,6 +274,16 @@ async function buildUnplayed(page, tag, way) {
     await page.goto(address, { waitUntil: "domcontentloaded" });
   }
   await earlyLine(page).waitFor({ timeout: 120_000 });
+  const list = await page.context().newPage(); // their games, in another tab
+  await list.goto(`${base}/games`, { waitUntil: "domcontentloaded" });
+  const mine = list.locator("li", { has: list.locator(`a[href="${new URL(address).pathname}"]`) }).first();
+  await mine.waitFor({ timeout: 120_000 });
+  await step(list, `${tag}-list`, "Their games while it can be tried");
+  check(`${tag}: their games say it can be tried`, /ready to try$/.test((await mine.innerText()).trim()), (await mine.innerText()).replace(/\s+/g, " "));
+  await press(list, list.getByRole("button", { name: "Manage" }));
+  check(`${tag}: …the list to manage them too`, /ready to try/.test(await words(list, ".manage li")), await words(list, ".manage li"));
+  await fits(list, `${tag}-list`);
+  await list.close();
   if (phone) await press(page, page.locator("#ws-tab-chat"));
   await page.waitForTimeout(800);
   await step(page, `${tag}-chat`, "The chat while it can be tried");
