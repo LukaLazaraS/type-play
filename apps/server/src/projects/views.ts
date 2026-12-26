@@ -179,19 +179,29 @@ export class ProjectViews {
    * versions, and `access` (who they are in it, the owner, the members, the plan every message here goes by).
    */
   async full(projectId: string, viewerId: string): Promise<ProjectView> {
-    const p = await this.prisma.project.findUniqueOrThrow({
-      where: { id: projectId },
-      include: {
-        messages: { orderBy: { createdAt: "asc" }, include: { attachments: { select: { id: true, width: true, height: true, position: true } }, ...WITH_AUTHOR } },
-        versions: { orderBy: { n: "asc" } },
-        owner: { select: { ...PERSON, plan: true } },
-        members: { orderBy: { createdAt: "asc" }, include: { user: { select: PERSON } } },
-      },
-    });
+    const read = () =>
+      this.prisma.project.findUniqueOrThrow({
+        where: { id: projectId },
+        include: {
+          messages: { orderBy: { createdAt: "asc" }, include: { attachments: { select: { id: true, width: true, height: true, position: true } }, ...WITH_AUTHOR } },
+          versions: { orderBy: { n: "asc" } },
+          owner: { select: { ...PERSON, plan: true } },
+          members: { orderBy: { createdAt: "asc" }, include: { user: { select: PERSON } } },
+        },
+      });
+    const plays = await this.playsOf(projectId);
+    // The status is this process's own, the rest is the database's: a build that ended while this was read would come out as
+    // "idle" beside its message still "running" and without its version. Then it is read again (2026-12-26).
+    let status = this.runs.status(projectId);
+    let p = await read();
+    for (let i = 0; i < 3 && this.runs.status(projectId) !== status; i++) {
+      status = this.runs.status(projectId);
+      p = await read();
+    }
     const current = p.versions.at(-1) ?? null;
     const plan = p.owner.plan as PlanId;
     return {
-      ...this.summaryOf(p, current, await this.playsOf(projectId), p.messages.at(-1)),
+      ...this.summaryOf(p, current, plays, p.messages.at(-1)),
       messages: p.messages.map(toMessage),
       versions: p.versions.map(toVersion),
       currentVersion: p.currentVersion,
