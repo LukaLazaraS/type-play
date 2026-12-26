@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { notFound } from "next/navigation";
 import type { PublicGame } from "@typeplay/shared";
+import { creditLead } from "@/content/ours";
 import { publicGame, UNAVAILABLE } from "@/lib/public";
 import { posterUrl } from "@/lib/urls";
 
@@ -121,7 +122,7 @@ export async function renderCard(id: string) {
               {game.name}
             </div>
             <div style={{ display: "flex", alignItems: "baseline", marginTop: 26, fontSize: 30, color: "rgba(255,255,255,0.86)" }}>
-              <span>Made with</span>
+              <span>{creditLead(game.id)}</span>
               <span style={{ fontFamily: "Gabarito", marginLeft: 10, color: "#ffffff", fontSize: 34 }}>Type</span>
               <span style={{ fontFamily: "Gabarito", color: C.sun, fontSize: 34 }}>Play</span>
             </div>

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { MakeYourOwn } from "@/components/app/MakeYourOwn";
 import { JsonLd } from "@/components/JsonLd";
 import { genreBreakable } from "@/content/gallery";
+import { gameBy, moreOf } from "@/content/ours";
 import { gameDescription, gamePreview, gameStructuredData, gameTitle } from "@/content/seo";
 import { site } from "@/content/site";
 import { publicGame, UNAVAILABLE } from "@/lib/public";
@@ -43,7 +44,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = gameTitle(game.name, game.genre ?? null);
   // The game's own line when it has one (2026-11-20: the owner's, else the AI's), else the genre's words.
   const description = gameDescription(game.name, game.genre ?? null, game.plays ?? 0, game.pitch);
-  const image = { url: gamePreview(game), width: 1200, height: 630, alt: `${game.name}, a game made with TypePlay`, type: "image/png" };
+  const image = { url: gamePreview(game), width: 1200, height: 630, alt: `${game.name}, ${gameBy(game.id)}`, type: "image/png" };
   return {
     title,
     description,
@@ -94,7 +95,7 @@ export default async function Play({ params }: Props) {
         genre={game.genre ? genreBreakable[game.genre] : null}
         dates={game.listed === true ? galleryDates(game.listedAt ?? null, game.builtAt ?? null) : null}
       />
-      <MakeYourOwn id="play-made" more />
+      <MakeYourOwn id="play-made" more={moreOf(game.id)} />
       <MoreGames id={game.id} genre={game.genre ?? null} />
     </main>
   );

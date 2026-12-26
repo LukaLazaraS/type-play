@@ -9,6 +9,7 @@ import { ReportDialog, type ReportHandle } from "@/components/app/ReportDialog";
 import { ReportGameButton } from "@/components/app/ReportGameButton";
 import { FigureParts } from "@/components/ui/FigureParts";
 import { howToPlay } from "@/content/games";
+import { creditOf } from "@/content/ours";
 import { playsWord } from "@/lib/format";
 import { countPlay } from "@/lib/gallery";
 
@@ -81,7 +82,7 @@ export function PlayStage({
           )}
           {pitch && <p className="play__pitch">{pitch}</p>}
           <p className="figures play__by">
-            <FigureParts parts={[genre, "Made with TypePlay", plays > 0 ? playsWord(plays) : null]} />
+            <FigureParts parts={[genre, creditOf(id), plays > 0 ? playsWord(plays) : null]} />
           </p>
           {dates && (
             // Like the line above, each date a box of its own with its dot: whole unless it alone is wider than the line.

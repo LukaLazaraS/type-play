@@ -21,6 +21,7 @@ import { PlayCount } from "@/components/ui/PlayCount";
 import { SearchField } from "@/components/ui/SearchField";
 import { genreBreakable, genreName, sorts } from "@/content/gallery";
 import { howToPlay } from "@/content/games";
+import { gameBy } from "@/content/ours";
 import { playsShort, playsWord } from "@/lib/format";
 import { countPlay, galleryPage, galleryQuery, type GalleryView } from "@/lib/gallery";
 import { useGameLook } from "@/lib/look";
@@ -297,7 +298,7 @@ function Featured({ game, onReport }: { game: GalleryGame; onReport: () => void 
   const share = () => {
     const url = `${window.location.origin}/play/${game.id}`;
     if (canShare) {
-      navigator.share({ title: game.name, text: `Play ${game.name}, a game made with TypePlay`, url }).catch(() => {
+      navigator.share({ title: game.name, text: `Play ${game.name}, ${gameBy(game.id)}`, url }).catch(() => {
         /* closed the share sheet */
       });
       return;

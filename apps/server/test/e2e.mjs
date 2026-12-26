@@ -813,7 +813,12 @@ async function showcaseChecks(db) {
     { id: "showbox", build: "box-push-v2", genre: "puzzle", name: "Box Push", orientation: "landscape" },
     { id: "showcar", build: "little-car-v2", genre: "racer", name: "Little Car", orientation: "landscape" },
     { id: "showblackhole", build: "black-hole-galaxy-v1", genre: "arcade", name: "Black Hole Galaxy", orientation: "portrait" },
+    // 2026-12-26: two more store games of ours.
+    { id: "showwheel", build: "almost-a-wheel-v1", genre: "arcade", name: "Almost a Wheel", orientation: "portrait" },
+    { id: "showpress", build: "splitpress-v1", genre: "arcade", name: "Splitpress", orientation: "portrait" },
   ];
+  // Our store games (`staysOurs`): never handed to a player account.
+  const STORE = ["showblackhole", "showwheel", "showpress"];
   const N = SIX.length;
   const builds = join(DATA, `e2e-showcase-builds-${stamp}`);
   for (const g of SIX) {
@@ -852,7 +857,7 @@ async function showcaseChecks(db) {
       return g.name === want.name && g.orientation === want.orientation && g.genre === want.genre && g.buildId === want.build && g.poster === true && g.plays === 0 && g.playsWeek === 0 && g.platform === null;
     });
     ok(same, "each with its name, orientation, kind, build and poster, at 0 plays");
-    ok(JSON.stringify(page?.genres) === JSON.stringify({ runner: 4, platformer: 1, puzzle: 4, racer: 3, towerdefence: 1, arcade: 2 }), `the kinds count in the filter (${JSON.stringify(page?.genres)})`);
+    ok(JSON.stringify(page?.genres) === JSON.stringify({ runner: 4, platformer: 1, puzzle: 4, racer: 3, towerdefence: 1, arcade: 4 }), `the kinds count in the filter (${JSON.stringify(page?.genres)})`);
     ok((await gallery("sort=all&genre=platformer")).games?.map((g) => g.id).join() === "show3d", "the platformer filter: Sky Hopper");
     const before = await rows();
     const again = showcase();
@@ -931,7 +936,7 @@ async function showcaseChecks(db) {
     g("commit", "-qm", "new: a showcase game");
     const srcHead = g("rev-parse", "HEAD").stdout.trim();
     const bundle = (id) => g("bundle", "create", "-q", join(bundles, `${id}.bundle`), "HEAD", g("symbolic-ref", "--short", "HEAD").stdout.trim());
-    const OURS = SIX.filter((x) => x.id !== "showblackhole");
+    const OURS = SIX.filter((x) => !STORE.includes(x.id));
     for (const x of OURS) bundle(x.id);
     const own = (...a) =>
       spawnSync(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "src/admin.ts", "gallery", "own", ...a], { windowsHide: true, cwd: here, encoding: "utf8", env: { ...process.env, DATA_DIR: DATA, GAMES_BUILDS_DIR: builds } });
@@ -942,7 +947,7 @@ async function showcaseChecks(db) {
     const owners = async () => (await db.query(`SELECT id, "ownerId" FROM "Project" WHERE id = ANY($1) ORDER BY id`, [SIX.map((x) => x.id)])).rows.map((r) => `${r.id}:${r.ownerId}`).join();
     const beforeOwn = await owners();
     const dry = own(OWN_EMAIL, "--from", bundles);
-    ok(dry.status === 0 && new RegExp(`${OURS.length} would move`).test(dry.stdout) && /showblackhole.*stays TypePlay's/.test(dry.stdout), `the dry run: ${OURS.length} would move, Black Hole Galaxy stays ours (${(dry.stderr || dry.stdout).trim().split("\n").at(-1)})`);
+    ok(dry.status === 0 && new RegExp(`${OURS.length} would move`).test(dry.stdout) && STORE.every((id) => new RegExp(`${id}.*stays TypePlay's`).test(dry.stdout)), `the dry run: ${OURS.length} would move, our store games stay ours (${(dry.stderr || dry.stdout).trim().split("\n").at(-1)})`);
     ok((await owners()) === beforeOwn && !existsSync(join(DATA, "projects", "showracer")), "…nothing changed: owners as before, no folder");
     unlinkSync(join(bundles, "showbox.bundle"));
     const missing = own(OWN_EMAIL, "--from", bundles, "--write");
@@ -952,7 +957,7 @@ async function showcaseChecks(db) {
     const ownRows = (await db.query(`SELECT p.id, p."ownerId", p.listed, p.shared, v.commit FROM "Project" p JOIN "Version" v ON v."projectId" = p.id AND v.n = p."currentVersion" WHERE p.id = ANY($1)`, [SIX.map((x) => x.id)])).rows;
     const lukaId = (await db.query(`SELECT id FROM "User" WHERE email = $1`, [OWN_EMAIL])).rows[0]?.id;
     ok(handed.status === 0 && new RegExp(`${OURS.length} moved`).test(handed.stdout), `--write: ${OURS.length} moved (${(handed.stderr || handed.stdout).trim().split("\n").at(-1)})`);
-    ok(ownRows.filter((r) => r.ownerId === lukaId && r.commit === srcHead && r.listed && r.shared).length === OURS.length && ownRows.find((r) => r.id === "showblackhole")?.ownerId === OWNER, "…each the account's, its playing version at the folder's commit, still listed and shared; Black Hole Galaxy still ours");
+    ok(ownRows.filter((r) => r.ownerId === lukaId && r.commit === srcHead && r.listed && r.shared).length === OURS.length && STORE.every((id) => ownRows.find((r) => r.id === id)?.ownerId === OWNER), "…each the account's, its playing version at the folder's commit, still listed and shared; Black Hole Galaxy still ours");
     ok(OURS.every((x) => existsSync(join(DATA, "projects", x.id, ".git", "HEAD")) && existsSync(join(DATA, "projects", x.id, "NOTES.md"))), "…each with its project folder (a git repo with NOTES.md)");
     ok(own(OWN_EMAIL, "--from", bundles).stdout.includes("already this account's"), "run again: already this account's, nothing to move");
     const mine = await api(OWNT, "GET", "/projects/showracer");

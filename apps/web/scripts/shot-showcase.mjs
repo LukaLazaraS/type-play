@@ -1,9 +1,9 @@
-// The showcase games in the gallery (2026-10-29; fifteen since 2026-12-10: src/gallery/showcase-list.ts), end to end with screenshots, on a stack of its own on ports picked
+// The showcase games in the gallery (2026-10-29; seventeen since 2026-12-26: src/gallery/showcase-list.ts), end to end with screenshots, on a stack of its own on ports picked
 // free and a database of its own (dev-env.mjs useOwnStack), so the local site and other runs are never touched:
-// `admin gallery showcase` twice (15 added, then nothing to change), a tester's game beside them (the fake agent's build,
-// shared, in the gallery, one play), then /explore signed out at 1440 and 390 px: Popular, New and All with the sixteen,
-// the fifteen's kinds and posters; a showcase card opens its share page, Play starts the game there (one play counted), Full
-// screen and back, Report this game sends a report. Needs the fifteen builds showcase-list.ts names and the engine in apps/games
+// `admin gallery showcase` twice (17 added, then nothing to change), a tester's game beside them (the fake agent's build,
+// shared, in the gallery, one play), then /explore signed out at 1440 and 390 px: Popular, New and All with the eighteen,
+// the seventeen's kinds and posters; a showcase card opens its share page, Play starts the game there (one play counted), Full
+// screen and back, Report this game sends a report. Needs the seventeen builds showcase-list.ts names and the engine in apps/games
 // (git-ignored; a checkout without them copies apps/games/engine and those builds from the main one). Build the
 // API first (npm run build -w @typeplay/server), then, through the CPU limiter:
 //   node packages/agent/tools/cpu.mjs node apps/web/scripts/shot-showcase.mjs [outDir]
@@ -43,6 +43,8 @@ const SIX = [
   { id: "showbox", name: "Box Push", kind: "Puzzle" },
   { id: "showcar", name: "Little Car", kind: "Racer" },
   { id: "showblackhole", name: "Black Hole Galaxy", kind: "Arcade" },
+  { id: "showwheel", name: "Almost a Wheel", kind: "Arcade" },
+  { id: "showpress", name: "Splitpress", kind: "Arcade" },
 ];
 const results = [];
 const check = (name, ok, detail = "") => {

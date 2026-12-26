@@ -16,7 +16,7 @@ export const instant = false;
 // In search (2026-11-20): the gallery shows only games their makers chose to show. One page for every view: an order, a
 // genre or a search in the address (?sort=new&genre=puzzle&q=fox) is the same page, so the canonical is always /explore.
 const description =
-  "Free games to play in your browser, with no download and no sign-up. Each one began as an idea someone typed into TypePlay. Play one, then make your own.";
+  "Free games to play in your browser, with no download and no sign-up. Most began as an idea someone typed into TypePlay. Play one, then make your own.";
 export const metadata: Metadata = {
   title: galleryName,
   description,
@@ -47,7 +47,7 @@ export default async function Explore({ searchParams }: Props) {
       <header className="explore__head">
         <div>
           <h1 className="title explore__title">Explore.</h1>
-          <p className="explore__lead">Games people made with TypePlay, each one from a typed idea. Play any of them here, free.</p>
+          <p className="explore__lead">Games people made with TypePlay, each one from a typed idea, and a few of our own. Play any of them here, free.</p>
         </div>
       </header>
 

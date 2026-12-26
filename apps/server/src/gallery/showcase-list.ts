@@ -13,8 +13,9 @@ export const SHOWCASE_OWNER = { id: "typeplay-showcase", email: "showcase@typepl
  * show-*-polished), as the games have no player folder on the server.
  * 2026-12-10: the home page's eight other games and Black Hole Galaxy too, in the home page's order after the six; their
  * lines written by hand in the same voice from each build's NOTES.md. `staysOurs`: `admin gallery own` (showcase-own.ts)
- * never hands it to a player account: Black Hole Galaxy is a store game with its own repo, not a TypePlay project folder. */
-export const SHOWCASE: { id: string; build: string; genre: Genre; label?: string; pitch: string; staysOurs?: true }[] = [
+ * never hands it to a player account: a store game of ours with its own repo, not a TypePlay project folder.
+ * `added`: the day it joined, for a game that takes its own place by date instead of after the ones before it. */
+export const SHOWCASE: { id: string; build: string; genre: Genre; label?: string; pitch: string; staysOurs?: true; added?: string }[] = [
   // 2026-11-07: the builds that pass the speed budgets and the colour check (the 11-04 night's fixes included).
   {
     id: "showracer",
@@ -114,5 +115,23 @@ export const SHOWCASE: { id: string; build: string; genre: Genre; label?: string
     genre: "arcade",
     pitch: "Steer a black hole through space, swallowing asteroids, rockets and planets to grow big enough to eat the sun.",
     staysOurs: true,
+  },
+  // 2026-12-26 (Luka: every playable game of ours is on TypePlay): two more store games, their web builds from
+  // games/almost-a-wheel and games/splitpress. Not made with TypePlay: apps/web/src/content/ours.ts has their credit.
+  {
+    id: "showwheel",
+    build: "almost-a-wheel-v1",
+    genre: "arcade",
+    pitch: "Launch a triangle down a hill and slam it into the ground to knock its corners off, until it rolls over the line as a wheel.",
+    staysOurs: true,
+    added: "2026-12-26T06:00:00Z",
+  },
+  {
+    id: "showpress",
+    build: "splitpress-v1",
+    genre: "arcade",
+    pitch: "Hold to crush a ball and let go in the gold: every ball splits into more, until the pile bursts the box.",
+    staysOurs: true,
+    added: "2026-12-26T06:00:00Z",
   },
 ];

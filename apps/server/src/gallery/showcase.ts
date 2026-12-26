@@ -1,4 +1,4 @@
-// `admin gallery showcase` (src/admin.ts): our showcase games (showcase-list.ts: six, fifteen since 2026-12-10) in the public gallery, under a TypePlay account of
+// `admin gallery showcase` (src/admin.ts): our showcase games (showcase-list.ts: six, seventeen since 2026-12-26) in the public gallery, under a TypePlay account of
 // their own. The one way they get there: on the live database after a deploy (docs/beta/runbook.md), and on this PC's
 // development database by the local site's seed (scripts/local-site.mjs). Running it again adds what is missing and
 // moves a game that is there to a newer build named below as its next version (2026-11-07: the faster builds of the
@@ -84,7 +84,8 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
   const shots = new Set((await Promise.all(SHOWCASE.map(async (g) => ((await buildHasIcon(g.build, "play.png")) ? g.build : null)))).filter((b): b is string => !!b));
   // A second apart, in the home page's order, as if all were added at once: a game added to a gallery that already has
   // some of them (2026-12-10: the nine after the first six) is dated from the first one there, so it comes after them
-  // in New and, with no plays, in Popular, and the gallery doesn't open on a newer, plainer game.
+  // in New and, with no plays, in Popular, and the gallery doesn't open on a newer, plainer game. `added` gives a game its
+  // own day (2026-12-26: our two store games, which are not plainer): first in New until a newer one, in Popular by plays.
   const anchor = SHOWCASE.map((g, i) => (there.has(g.id) ? there.get(g.id)!.createdAt.getTime() + i * 1000 : null)).find((t) => t != null);
   const now = anchor ?? Date.now();
   const { ids: added, lined, iconed } = await prisma.$transaction(async (tx) => {
@@ -93,7 +94,7 @@ export async function showcaseAdmin(prisma: PrismaClient, ledger: LedgerService,
     for (const [i, g] of SHOWCASE.entries()) {
       const b = builds.get(g.id);
       if (!b) continue;
-      const at = new Date(now - i * 1000);
+      const at = new Date((g.added ? Date.parse(g.added) : now) - i * 1000);
       await tx.project.create({
         data: {
           id: g.id,

@@ -394,6 +394,16 @@ every game ... when someone builds a game ... changeable"). The method was picke
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js gallery icons --write"
   node deploy/deploy.mjs api-ssh "cd /opt/typeplay-api && docker compose exec -T -w /app/apps/server -e ADMIN_NAME=hq api node dist/admin.js run status"
   ```
+- **Two more store games of ours: Almost a Wheel and Splitpress (2026-12-26, HQ job typeplay-own-games).** `showwheel`
+  (almost-a-wheel-v1) and `showpress` (splitpress-v1) follow `showblackhole`: `staysOurs`, a single-threaded web export
+  on engine 4.7.2 (in each game's repo: its "Web" preset, `--export-release Web <dir>/index.html`; only the
+  `index.pck` is ours to publish), the store icon as icon.png, play.png from a store picture, poster.png the first
+  screen. On the web they have no ads and no purchases: an ad's reward is free or its button is gone (the games'
+  `web.gd`). TypePlay's agent didn't build them, so their page, link preview and share text say "By the makers of
+  TypePlay" (`apps/web/src/content/ours.ts`), and `added` dates them on their own day. **Live, in order:** `games` (dry
+  run first), `api`, `gallery showcase` (below), `site`. **Way back:** `... node dist/admin.js gallery hide showwheel`
+  (and `showpress`) takes it off the gallery at once, `unhide` brings it back; its link works on until `gallery unshare`,
+  which only a database write undoes. The code: the rollback images (`deploy/README.md`). A new build of either: folder `-v2`, then its `build` and a `label` in the list.
 - **The fifteen showcase games and Luka's account (2026-12-10, HQ job typeplay-icons-round3).** `showcase-list.ts` names
   15: the six, then the home page's other eight (`showrobot` robot-runner-v2, `showfruit` fruit-match-v2, `showtown`
   town-driver-v2, `shownight` night-runner-v2, `showfruitnight` fruit-match-night-v2, `showdash` desert-dash-v2, `showbox`
