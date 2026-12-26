@@ -1,13 +1,14 @@
 // For tests/time-left.mjs and tests/early.mjs (node --import): run.mjs as it is, with a stand-in for the Agent SDK, the
 // check and the capture, and a clock a test can move. STAND_IN: { core: minutes the core takes, polish: 'ok' | 'fails' |
 // 'hang' | 'check hangs', said: a file for the ids of the processes it started, pack: the check exports a pack and a picture
-// (the step's name in them) and the capture stamps its commit, pitch: the public line's answer }.
+// (the step's name in them) and the capture stamps its commit, pitch: the public line's answer, icon: what each of the icon's
+// calls costs (they draw nothing, so it makes two and gives up) }.
 import childProcess from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 
-const { core, polish, said, pack, pitch } = JSON.parse(process.env.STAND_IN);
+const { core, polish, said, pack, pitch, icon } = JSON.parse(process.env.STAND_IN);
 const realNow = Date.now, spawn = childProcess.spawn;
 let ahead = 0, step = '';
 Date.now = () => realNow() + ahead;
@@ -36,6 +37,7 @@ syncBuiltinESMExports();
 const success = (result, cost) => ({ type: 'result', subtype: 'success', result, total_cost_usd: cost, num_turns: 1, modelUsage: {} });
 globalThis.standInQuery = async function* ({ options }) {
   if (options.permissionMode !== 'bypassPermissions') { yield success((pitch && /public sentence/.test(options.systemPrompt) && pitch) || '[]', 0); return; } // the small calls around a build
+  if (/app icon/.test(options.systemPrompt)) { yield success('', icon); return; }
   step = step ? 'polish' : 'core';
   writeFileSync(join(options.cwd, `${step}.gd`), 'extends Node\n');
   if (pitch) writeFileSync(join(options.cwd, 'NOTES.md'), 'A cat jumps over boxes.\n');

@@ -193,10 +193,11 @@ interface FinalRecord {
 }
 
 /** A core event as run.mjs sends it (the agent can print lines too: anything else is none). */
-export function cleanCore(e: { commit?: unknown; costUsd?: unknown; minutes?: unknown }): Core | null {
+export function cleanCore(e: { commit?: unknown; costUsd?: unknown; iconUsd?: unknown; minutes?: unknown }): Core | null {
   const costUsd = Number(e.costUsd);
+  const iconUsd = Number(e.iconUsd);
   if (typeof e.commit !== "string" || !/^[0-9a-f]{40}$/.test(e.commit) || !Number.isFinite(costUsd) || costUsd < 0) return null;
-  return { commit: e.commit, costUsd, minutes: Number(e.minutes) || 0 };
+  return { commit: e.commit, costUsd, iconUsd: iconUsd > 0 && Number.isFinite(iconUsd) ? iconUsd : 0, minutes: Number(e.minutes) || 0 };
 }
 
 /** The record's ideas as the chat may show them: up to 9 short single lines in their order, anything else dropped. */

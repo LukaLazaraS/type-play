@@ -7,7 +7,7 @@
 // timeout, the credit limit, a Stop (paid and Free, also as the first or the finished build is being published), the game
 // deleted; one charge each, with its amount.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import pg from "pg";
@@ -213,6 +213,7 @@ try {
   const [A, B, C, D, E, G] = [await paid("whole", 200), await paid("ends", 200), await paid("stop", 200), await paid("limit"), await paid("late", 200), await paid("gone")];
   const F = await free("free");
   const F2 = await free("free2");
+  let lostId = ""; // the game whose saved answers got lost
 
   await Promise.all([
     (async () => {
@@ -272,6 +273,16 @@ try {
       ok(p.icon !== null && served(`${p.id}-v0`, "icon.png") && p.versions[0].createdAt === early.versions[0].createdAt, "…with the icon made at the end");
       ok(gitIn(p.id, "log", "--format=%s").split("\n").length === 3 && gitIn(p.id, "rev-parse", "HEAD~1") === (await row(last(p).id)).spec.core.commit, "…its icon and line in a commit after the first game's, which is still there");
 
+      // Its icon ($0.06), in what was metered by the time the first game was out ($0.12) or paid for after it: counted once.
+      for (const [words, credits, what] of [[`ICONFIRST AFTERCORE:${OUT}`, 2, "its icon was paid for before it"], ["", 3, "its icon was paid for after it"]]) {
+        before = await balance(B);
+        const g = await newGame(B, `COREONLY METER:240000 ICONUSD:0.06 ${words} A runner with an icon`);
+        await playable(B, g.id);
+        await keptTheFirst(B, await settled(B, g.id), before, { credits, text: `Your game is ready! Tap or press Space to play. (This is a test build.) ${CORE_TEXT.same}`, what });
+        const warned = api.log().split("\n").find((l) => l.includes(g.id) && l.includes("only its core is charged"));
+        ok(!!warned === (credits === 2), `…${warned ? "the log says how little of the metered work was charged" : "nothing in the log: more than half of the metered work was charged"}`);
+      }
+
       before = await balance(B);
       const some = await newGame(B, "CORE LASTBAD A runner whose last step fails");
       await playable(B, some.id);
@@ -279,7 +290,7 @@ try {
       ok(last(s).status === "done" && s.buildId === `${some.id}-v1` && last(s).text === "Your game is ready! Tap or press Space to play. (This is a test build.)", "one later step made it, the last didn't: the better game is there");
       ok(served(s.buildId, "poster.png") && last(s).credits === WHOLE && (await charges(last(s).id)).n === 1, `…with the first game's picture (the folder's is of the thrown-away step), ${last(s).credits} credits`);
 
-      for (const [word, what] of [["FAIL", "the build fails after it"], ["REFUSED", "the AI refuses after it"], ["INFRAKILL1", "our server kills the build after it"]]) {
+      for (const [word, what] of [["FAIL", "the build fails after it"], ["REFUSED", "the AI refuses after it"], ["INFRAKILL1", "our server kills the build after it"], ["METER:240000 ICONUSD:0.06 ICONFIRST FAIL", "the build fails after it, its icon paid for but never in the game"]]) {
         before = await balance(B);
         const g = await newGame(B, `CORE ${word} A runner`);
         await playable(B, g.id);
@@ -354,6 +365,17 @@ try {
       const p = await settled(E, g.id);
       ok(last(p).status === "done" && p.currentVersion === 1 && p.buildId === `${g.id}-v1` && last(p).credits === WHOLE && (await charges(last(p).id)).n === 1, "the first game can't be published: the build goes on and ends as ever");
       ok(tenths(before) - tenths(await balance(E)) === tenths(WHOLE), "…charged once");
+
+      // The database saved the first game, then the finished one, but the connection dropped before it said so.
+      const had = await balance(E);
+      const lost = await newGame(E, "CORE LOSTANSWER A runner on a bad connection");
+      lostId = lost.id;
+      const first = await playable(E, lost.id);
+      await sleep(500);
+      ok(first.buildId === `${lost.id}-v0` && served(first.buildId), "the first game was saved but the answer got lost: its files stay");
+      const end = await settled(E, lost.id);
+      ok(last(end).status === "done" && end.currentVersion === 1 && end.versions.length === 1 && end.buildId === `${lost.id}-v1` && served(end.buildId), "…the finished game the same: version 1, its files there");
+      ok(last(end).credits === WHOLE && (await charges(last(end).id)).n === 1 && tenths(had) - tenths(await balance(E)) === tenths(WHOLE), "…charged once");
     })(),
     (async () => {
       const before = await balance(G);
@@ -378,6 +400,10 @@ try {
   const [kept] = (await db.query(`SELECT p.id FROM "Project" p JOIN "Version" v ON v."projectId" = p.id JOIN "User" u ON u.id = p."ownerId" WHERE u.email = $1 AND v."buildId" = p.id || '-v0' LIMIT 1`, [emailOf(B)])).rows.map((x) => x.id);
   await db.query(`UPDATE "Message" SET "finishedAt" = "finishedAt" - interval '2 days' WHERE "projectId" IN ($1, $2)`, [done, kept]);
   ok(served(`${done}-v0`) && served(`${kept}-v0`), "two finished games of two days ago, their first builds still there");
+  // An older one before them whose files can't be deleted: a folder where a file should be.
+  await db.query(`UPDATE "Message" SET "createdAt" = "createdAt" - interval '3 days', "finishedAt" = "finishedAt" - interval '2 days' WHERE "projectId" = $1`, [lostId]);
+  rmSync(join(BUILDS, `${lostId}-v0`, "index.pck"));
+  mkdirSync(join(BUILDS, `${lostId}-v0`, "index.pck", "x"), { recursive: true });
   await api.stop();
   api = await startApi();
   const p = await settled(R, r.id);
@@ -386,14 +412,18 @@ try {
   for (let i = 0; i < 50 && served(`${done}-v0`); i++) await sleep(200);
   ok(!existsSync(join(BUILDS, `${done}-v0`)) && served(`${done}-v1`), "a finished game's first build goes a day after its end, the finished one stays");
   ok(served(`${kept}-v0`), "…and one that is the game stays");
+  ok(existsSync(join(BUILDS, `${lostId}-v0`)) && api.log().includes(`${lostId} left for the next sweep`), "…one that can't be deleted stops none of the others, and is logged");
+  rmSync(join(BUILDS, `${lostId}-v0`, "index.pck"), { recursive: true });
   await api.stop();
   api = await startApi();
   const again = await settled(R, r.id);
   ok(last(again).credits === CORE && (await charges(last(again).id)).n === 1 && near((await freeToday()) - spent, 0.06), "a second restart changes nothing");
+  for (let i = 0; i < 50 && existsSync(join(BUILDS, `${lostId}-v0`)); i++) await sleep(200);
+  ok(!existsSync(join(BUILDS, `${lostId}-v0`)) && served(`${lostId}-v1`), "…but clears the one it couldn't delete before");
   await api.stop();
 
   console.log("the run's time is up");
-  api = await startApi({ RUN_TIMEOUT_MIN: "0.08" }); // 4.8 s: after the first game, before the end
+  api = await startApi({ RUN_TIMEOUT_MIN: "0.2" }); // 12 s: well after the first game (2 to 5 s), well before the end (45 s)
   const t0 = await balance(E);
   const slow = await newGame(E, "CORE LONG A runner out of time");
   await playable(E, slow.id);

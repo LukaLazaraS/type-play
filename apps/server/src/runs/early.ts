@@ -12,6 +12,8 @@ export interface Core {
   commit: string;
   /** The AI it took: its own work and the calls before it, dollars. */
   costUsd: number;
+  /** What the icon being made beside it had cost by then, dollars: not in `costUsd`, but in what the key proxy metered. */
+  iconUsd: number;
   minutes: number;
 }
 
@@ -20,8 +22,10 @@ export interface Core {
 export type PublishedCore = {
   buildId: string;
   commit: string;
-  /** What the player pays when nothing better comes after it, dollars. */
+  /** All the AI used until then, dollars (our own accounting). */
   usd: number;
+  /** The same without the icon's calls: what the player pays for it (the icon is counted by itself, when the game gets one). */
+  workUsd: number;
   poster: boolean;
   shot: boolean;
   /** When it was published (ISO). */

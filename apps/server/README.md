@@ -89,7 +89,7 @@ in the game the player gets (`chargeUsd`: 1.7 credits charged). A prompt contain
 and an untracked `junk.txt`, which the reset must take away); `SLOW` publishes slowly (3 s), so a test
 can land a Stop after the agent has finished; `LONG` takes ~45 s instead of ~5 (the screens shown while a first
 build runs; `LONG:<n>`: n times ~5 s); on a new game on Fast, `CORE` hands its playable core over first ("A first build's
-playable core" below; `SLOWCORE`, `COREONLY`, `LASTBAD` and `AFTERCORE:<n>` beside it: the head of `src/runs/fake-agent.ts`;
+playable core" below; `SLOWCORE`, `COREONLY`, `LASTBAD`, `AFTERCORE:<n>`, `ICONFIRST` and `LOSTANSWER` beside it: the head of `src/runs/fake-agent.ts`;
 without it a fake build has no core); `NOPOSTER` writes a picture that isn't a PNG, so the
 build publishes without a poster; `FILL` on a change makes the game fill every screen (its `PLATFORM` word and window, as
 the agent does when asked to make a game fit other screens too); a first build sets them for the request's platform, and
@@ -1148,11 +1148,15 @@ minutes before the rest. The player gets it then, and the finished game takes it
 - **Published** (`runs.service.ts` `publishCore`) as `builds/<id>-v0`; one transaction makes version 1 of it and the project's
   current one. The message stays `running` (now with its `versionN`), nothing is charged and the hold stays. Then the
   `playable` event (message, version, project) and the first notice. If anything of it fails, it is logged and the build goes
-  on as if there were none.
+  on as if there were none. Its files are deleted again only when the database surely didn't save it (`savedCore` reads it
+  again): a connection lost just after the save must not take the files of the game that is current now.
 - **Finished:** the last build is published as `-v1` and takes version 1's place, the same row: a player never sees a second
   version of a game they asked for once. `play.html` keeps one save for both. The first build's files stay a day, for the player still in it
-  (`sweepCores`, at the start and every 6 hours), or until the game is deleted.
-- **One charge, at the end.** What the core cost is kept in `Message.runSpec.core`, so a restart knows it too.
+  (`sweepCores`, at the start and every 6 hours; one it can't delete waits for the next sweep), or until the game is deleted.
+- **One charge, at the end.** What the core cost is kept in `Message.runSpec.core`, so a restart knows it too. The icon is
+  made beside the steps, so the key proxy's figure at the hand-over can have it in: the event says how much (`iconUsd`), and
+  the core's price leaves it out (`workUsd`). A game that gets its icon pays for it once, one that doesn't pays nothing for
+  it. A core charged at under half of what was metered is a warning in the log.
 
 | How it ends | The game | Charged | The answer |
 |---|---|---|---|

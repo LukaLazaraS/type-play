@@ -26,7 +26,9 @@
 // one is: its core is handed over after ~1.5 s ($0.06: 1 credit), then the build goes on to its usual end ("LONG" and "HOLD":
 // for longer; FAIL, REFUSED and INFRAKILL1 end it with nothing better). "COREONLY": no later step passes, so the game is that
 // core; "LASTBAD": one does, and the last doesn't. "SLOWCORE": the core's publishing takes 3 s more (runs.service).
-// "AFTERCORE:<n>[,<n>…]": model calls after it, one after the other, as METER's. A keyword and not every new game: the
+// "AFTERCORE:<n>[,<n>…]": model calls after it, one after the other, as METER's. "ICONFIRST": ICONUSD's icon was paid for
+// before it was handed over (METER's call has it in). "LOSTANSWER" (runs.service): the database saves the core, and the
+// finished game after it, but its answer never comes. A keyword and not every new game: the
 // other tests count one build and one notice a game, and most of the games they make are Fast ones.
 // FROM:<name> on a new game: one of our real games instead of the template (fromGame below).
 // TUNE on a new game (the Tune panel, 2026-11-22): a tuning.json and a main scene that prints and draws its numbers
@@ -429,7 +431,8 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
             const commit = (await git(job.dir, "rev-parse", "HEAD")).trim();
             await called; // the core's own cost has METER's call in it
             if (killed) return;
-            job.onCore?.({ commit, costUsd: CORE_USD + side.classifyCostUsd + side.askCostUsd, minutes: 0 });
+            const iconUsd = job.prompt.includes("ICONFIRST") ? Number(/ICONUSD:([\d.]+)/.exec(job.prompt)?.[1] ?? 0) : 0;
+            job.onCore?.({ commit, costUsd: CORE_USD + side.classifyCostUsd + side.askCostUsd, iconUsd, minutes: 0 });
             for (const n of /AFTERCORE:([\d,]+)/.exec(job.prompt)?.[1].split(",") ?? []) if (!killed) await (called = fakeModelCall(job, cut.signal, Number(n)));
           })().catch(() => {}); // no core: the build goes on without
         }, times ? 2000 * times : 1200),

@@ -36,8 +36,9 @@
 //          ends with tooBig: true, the game untouched, and the check's message as the answer)
 //          --early <dir> (a new game built in steps, with --events: when its core passed the check and a later step
 //          will start, the core's files are copied there, tools/early.mjs, and `@@event {"type":"core"}` says so with
-//          its commit and what it cost so far: the server lets the player play it while the rest is built. The result
-//          then says coreOnly: true when no later step made it into the game, so it is the game they have already)
+//          its commit and what it cost so far (iconUsd: the icon's calls that ended by then, apart: they are in the
+//          key's meter already): the server lets the player play it while the rest is built. The result then says
+//          coreOnly: true when no later step made it into the game, so it is the game they have already)
 // Each game folder is its own git repo: every successful run is a commit, a failed one is
 // rolled back, so a change can never leave the game broken.
 // Auth: no ANTHROPIC_API_KEY → the Claude Code login on this PC (Luka's Max). AGENT_AUTH=api
@@ -210,6 +211,7 @@ const ICON_ON = process.env.TYPEPLAY_ICON !== '0';
 const EARLY_ICON = ICON_ON && !iconOnly && iconPlan === 'new';
 let earlyIcon = null;
 let earlyIconAt = 0;
+let earlyIconUsd = 0; // its calls that have ended
 // Games from before 10-25 have no PLATFORM file: their window stretches to any shape (rules/SCREEN_LEGACY.md).
 const platformFile = join(dir, 'PLATFORM');
 const savedPlatform = existsSync(platformFile) ? readFileSync(platformFile, 'utf8').trim() : '';
@@ -510,7 +512,7 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
   }
   if (EARLY_ICON && !earlyIcon && result?.subtype === 'success') {
     earlyIconAt = Date.now();
-    earlyIcon = startIcon({ dir, query, model: ICON_MODEL, effort: ICON_EFFORT });
+    earlyIcon = startIcon({ dir, query, model: ICON_MODEL, effort: ICON_EFFORT, onCost: (usd) => { earlyIconUsd = usd; } });
   }
   progress('Testing the game');
   // Run without blocking this process, so an icon started above goes on beside the check. Repeated once after a lone
@@ -576,7 +578,7 @@ async function offerCore(a) {
   await writeCard(dir, { genre: genreOf(dir) || genre });
   if (!keepCore(dir, earlyDir)) return;
   coreCommit = git('rev-parse', 'HEAD').stdout.trim();
-  emit({ type: 'core', commit: coreCommit, costUsd: +(a.costUsd + classifyCostUsd + askCostUsd).toFixed(4), minutes: a.minutes });
+  emit({ type: 'core', commit: coreCommit, costUsd: +(a.costUsd + classifyCostUsd + askCostUsd).toFixed(4), iconUsd: +earlyIconUsd.toFixed(4), minutes: a.minutes });
 }
 const attempts = [];
 let final;

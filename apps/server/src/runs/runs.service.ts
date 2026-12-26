@@ -298,7 +298,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
           core,
           model: m.model,
           holdCredits: spec.holdTenths ? fromTenths(spec.holdTenths) : null,
-          usd: core.usd,
+          usd: core.workUsd,
           text: () => CORE_TEXT.kept,
           costUsd: Number(m.costUsd ?? 0) + (core.counted ? 0 : core.usd),
           freeUsd: core.counted ? 0 : core.usd,
@@ -344,15 +344,22 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         runSpec: { path: ["core", "swept"], equals: false },
         OR: [{ finishedAt: { lt: before } }, { finishedAt: null, createdAt: { lt: before } }],
       },
+      orderBy: { createdAt: "asc" },
       select: { id: true, projectId: true, runSpec: true },
     });
+    let cleared = 0;
     for (const m of rows) {
-      const used = new Set((await this.prisma.version.findMany({ where: { projectId: m.projectId }, select: { buildId: true } })).map((v) => v.buildId));
-      const spec = m.runSpec as unknown as RunSpec;
-      for (const id of [coreBuildId(m.projectId), `${m.projectId}-v1`]) if (!used.has(id)) await unpublishBuild(id);
-      await this.prisma.message.update({ where: { id: m.id }, data: { runSpec: { ...spec, core: { ...spec.core!, swept: true } } } });
+      try {
+        const used = new Set((await this.prisma.version.findMany({ where: { projectId: m.projectId }, select: { buildId: true } })).map((v) => v.buildId));
+        const spec = m.runSpec as unknown as RunSpec;
+        for (const id of [coreBuildId(m.projectId), `${m.projectId}-v1`]) if (!used.has(id)) await unpublishBuild(id);
+        await this.prisma.message.update({ where: { id: m.id }, data: { runSpec: { ...spec, core: { ...spec.core!, swept: true } } } });
+        cleared++;
+      } catch (e) {
+        this.log.error(`sweep cores: ${m.projectId} left for the next sweep: ${e}`); // the others still go
+      }
     }
-    if (rows.length) this.log.log(`${rows.length} playable core(s) of finished builds cleared`);
+    if (cleared) this.log.log(`${cleared} playable core(s) of finished builds cleared`);
   }
 
   /** The QueuedRun row that puts a killed build back at the front of the line (its turn now; `front` comes from its
@@ -720,7 +727,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
    * end of the build finds them, a restart's too: `succeed` puts the finished game in its place, still version 1; any other
    * end keeps it (`endOnCore`). Never throws, and never fails the build: without it the player gets the game at the end.
    */
-  private async publishCore(run: ActiveRun, { commit, costUsd, minutes }: Core, metered: number | null): Promise<void> {
+  private async publishCore(run: ActiveRun, { commit, costUsd, iconUsd, minutes }: Core, metered: number | null): Promise<void> {
     const dir = earlyDirOf(run.projectId);
     const buildId = coreBuildId(run.projectId);
     // Stopped, or the server going down: no core, and the build ends as it does without one.
@@ -728,6 +735,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       if (run.cancelled || this.stopping) throw new CancelledLate();
     };
     let out = false;
+    let core: PublishedCore | null = null;
     let rows: readonly [Message, Version];
     try {
       stop();
@@ -740,7 +748,17 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       const genre = genreIn(dir);
       out = true;
       const { poster, icon, shot } = await publishBuild({ buildId, dir, name, orientation, badge: project.owner.plan === "free" });
-      const core: PublishedCore = { buildId, commit, usd: Math.max(costUsd, metered ?? 0), poster, shot, at: new Date().toISOString(), swept: false };
+      const made: PublishedCore = {
+        buildId,
+        commit,
+        usd: Math.max(costUsd, metered ?? 0),
+        workUsd: Math.max(costUsd, (metered ?? 0) - iconUsd),
+        poster,
+        shot,
+        at: new Date().toISOString(),
+        swept: false,
+      };
+      core = made;
       // Fake runs only: "SLOWCORE" publishes slowly, so a test can land a Stop here (as "SLOW" in `succeed`).
       if (config.agentFake && run.prompt.includes("SLOWCORE")) await sleep(3000);
       rows = await this.prisma.$transaction(async (tx) => {
@@ -750,20 +768,28 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         const version = await tx.version.create({ data: { projectId: run.projectId, n: 1, label: run.label || run.prompt, buildId, commit, poster, icon, shot } });
         const message = await tx.message.update({
           where: { id: run.messageId },
-          data: { versionN: 1, runSpec: { ...(runSpec as Prisma.JsonObject), core } },
+          data: { versionN: 1, runSpec: { ...(runSpec as Prisma.JsonObject), core: made } },
           include: WITH_AUTHOR,
         });
         const now = await tx.project.findUniqueOrThrow({ where: { id: run.projectId }, select: { renamed: true } });
         await tx.project.update({ where: { id: run.projectId }, data: { currentVersion: 1, orientation, platform, genre, ...(now.renamed ? {} : { name }) } });
         return [message, version] as const;
       }, TX_OPTIONS);
-      run.core = core;
-      this.log.log(`run ${run.projectId}: its core is out after ${minutes} min ($${core.usd.toFixed(3)} so far, nothing charged); the build goes on`);
+      if (config.agentFake && run.prompt.includes("LOSTANSWER")) throw new Error("fake: saved, but the answer was lost");
     } catch (e) {
-      if (!(e instanceof CancelledLate)) this.log.error(`core of ${run.projectId} not published, the build goes on: ${(e as Error).stack ?? e}`);
-      if (out) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
-      return;
+      const late = e instanceof CancelledLate;
+      if (!late) this.log.error(`core of ${run.projectId}: ${(e as Error).stack ?? e}`);
+      // Its files go only when the database surely hasn't saved it: a lost connection can hide that it did.
+      const saved = out && !late ? await this.savedCore(run, buildId) : null;
+      if (out && saved === null) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
+      if (!saved || !core) {
+        if (!late) this.log.error(`core of ${run.projectId} not published, the build goes on`);
+        return;
+      }
+      rows = saved;
     }
+    run.core = core;
+    this.log.log(`run ${run.projectId}: its core is out after ${minutes} min ($${core.usd.toFixed(3)} so far, nothing charged); the build goes on`);
     const [message, version] = rows;
     try {
       this.events.emit(run.projectId, { type: "playable", message: toMessage(message), version: toVersion(version), project: await this.views.summary(run.projectId) });
@@ -771,6 +797,24 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       this.log.error(`playable event ${run.projectId}: ${e}`);
     }
     await this.tell({ userId: run.senderId, projectId: run.projectId, message, why: "early", first: true });
+  }
+
+  /**
+   * A core whose transaction threw, read again: its rows when the database saved it all the same (only the answer was lost),
+   * null when it didn't, undefined when it can't say. Under the user's row as that transaction was, so after its end.
+   */
+  private async savedCore(run: ActiveRun, buildId: string): Promise<readonly [Message, Version] | null | undefined> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await this.ledger.lock(tx, run.userId);
+        const version = await tx.version.findUnique({ where: { projectId_n: { projectId: run.projectId, n: 1 } } });
+        if (version?.buildId !== buildId) return null;
+        return [await tx.message.findUniqueOrThrow({ where: { id: run.messageId }, include: WITH_AUTHOR }), version] as const;
+      }, TX_OPTIONS);
+    } catch (e) {
+      this.log.error(`core of ${run.projectId}: can't tell whether it was saved, its files stay: ${e}`);
+      return undefined;
+    }
   }
 
   private async succeed(run: ActiveRun, result: AgentResult, metered: number | null) {
@@ -814,10 +858,13 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     // other AI calls (sideUsd: the player-message rewrite, the 9 next-step ideas, the public line, the genre call, the size check;
     // Luka, 10-24: every AI cost they cause is theirs), or what the key proxy metered when that is more (model calls
     // the agent's shell made itself).
-    // When the core is the finished game, what was metered after it went into steps that failed, which cost the player nothing.
+    // When the core is the finished game, what was metered after it went into steps that failed, which cost the player nothing;
+    // its icon is counted once, whether its calls ended before the core was handed over (metered with it) or after.
     const agentUsd = (result.chargeUsd ?? result.costUsd) + sideUsd(result);
     const after = result.messageCostUsd + (result.suggestionsCostUsd ?? 0) + (result.pitchCostUsd ?? 0) + (result.iconCostUsd ?? 0);
-    const chargeUsd = Math.max(agentUsd, same ? core.usd + after : (metered ?? 0));
+    const chargeUsd = Math.max(agentUsd, same ? core.workUsd + after : (metered ?? 0));
+    if (same && (metered ?? 0) >= 2 * chargeUsd)
+      this.log.warn(`run ${run.projectId}: only its core is charged, $${chargeUsd.toFixed(3)}, of $${metered!.toFixed(3)} metered (no later step made it into the game)`);
     const costUsd = result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0); // every attempt (a killed one's too): our accounting
     // TypePlay's own change (`admin run`) is free: the cost is ours (costUsd, meteredUsd), nobody is charged.
     const credits = run.maintenance ? 0 : creditsForUsd(chargeUsd);
@@ -852,9 +899,11 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         if (!run.maintenance) await this.chargeIn(tx, run, charged);
         return [message, version] as const;
       }, TX_OPTIONS);
+      if (config.agentFake && core && run.prompt.includes("LOSTANSWER")) throw new Error("fake: saved, but the answer was lost");
     } catch (e) {
-      // With a core the build ends on that one whatever went wrong, so this one is nobody's.
-      if (!same && (core || e instanceof CancelledLate)) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
+      // Only a late Stop surely left it out of the database: after any other error it may be the game all the same (the
+      // connection lost once it was saved). With a core, `sweepCores` clears it a day later when it is nobody's.
+      if (!same && e instanceof CancelledLate) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
       throw e;
     }
     const [message, version] = rows;
@@ -1120,7 +1169,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       core,
       model: run.model,
       holdCredits: run.hold?.credits ?? null,
-      usd: run.paused ? null : pays ? Math.max(stopUsd(result, metered), core.usd) : limited ? spent : core.usd,
+      usd: run.paused ? null : pays ? Math.max(stopUsd(result, metered), core.usd) : limited ? spent : core.workUsd,
       text: (credits, paid) => (stop ? stoppedWithGame(paid, credits) : limited ? CORE_TEXT.limit : CORE_TEXT.kept),
       costUsd: Math.max(result.costUsd + sideUsd(result), core.usd) + (run.priorCostUsd ?? 0),
       metered,

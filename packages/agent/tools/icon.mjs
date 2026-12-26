@@ -196,6 +196,7 @@ async function ask(query, prompt, options, acc) {
     if (m.type !== 'result') continue;
     if (m.subtype === 'success') answer = (m.result ?? '').trim();
     acc.costUsd += m.total_cost_usd ?? 0;
+    acc.onCost?.(acc.costUsd);
     for (const u of Object.values(m.modelUsage ?? {})) {
       acc.tokens.input += u.inputTokens ?? 0; acc.tokens.output += u.outputTokens ?? 0;
       acc.tokens.cacheRead += u.cacheReadInputTokens ?? 0; acc.tokens.cacheWrite += u.cacheCreationInputTokens ?? 0;
@@ -298,10 +299,11 @@ export async function renderIcon(dir) {
  * The build's icon step. `decision`: iconDecision's answer. Writes meta/ICON.png when a good picture came out; removes an
  * icon scene that never rendered (so it can't trouble the game later). Never throws. Returns
  *   { action: new | rendered | kept | failed, why, costUsd, tokens, calls, seconds, renderSeconds, changed }.
+ * `onCost(usd)`: what it has cost so far, after each of its calls.
  */
-export async function makeIcon({ dir, decision = 'new', query, model = 'haiku', effort = 'low', review = true }) {
+export async function makeIcon({ dir, decision = 'new', query, model = 'haiku', effort = 'low', review = true, onCost }) {
   const t0 = Date.now();
-  const acc = { costUsd: 0, calls: 0, session: null, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const acc = { costUsd: 0, calls: 0, session: null, onCost, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
   let renderSeconds = 0;
   const done = (r) => ({ why: '', changed: false, ...r, costUsd: +acc.costUsd.toFixed(4), tokens: acc.tokens, calls: acc.calls, seconds: +((Date.now() - t0) / 1000).toFixed(1), renderSeconds: +renderSeconds.toFixed(1) });
   const render = async () => { const r = await renderIcon(dir); renderSeconds += r.seconds; return r; };
@@ -355,14 +357,14 @@ export async function makeIcon({ dir, decision = 'new', query, model = 'haiku', 
  * call and its renders run beside the check, the polish step and the closing calls instead of after them). The snapshot
  * is a copy without .git, export/, meta/ and icon/; makeIcon works there. Resolves with makeIcon's result + `snap`.
  */
-export function startIcon({ dir, query, model = 'haiku', effort = 'low', review = true }) {
+export function startIcon({ dir, query, model = 'haiku', effort = 'low', review = true, onCost }) {
   const snap = mkdtempSync(join(tmpdir(), 'tp-icon-early-'));
   try {
     for (const e of readdirSync(dir)) if (!['.git', 'export', 'meta', ICON_DIR, 'node_modules'].includes(e)) cpSync(join(dir, e), join(snap, e), { recursive: true });
   } catch (e) {
     return Promise.resolve({ action: 'failed', why: `snapshot: ${String(e?.message || e).slice(0, 120)}`, costUsd: 0, tokens: {}, calls: 0, seconds: 0, renderSeconds: 0, snap });
   }
-  return makeIcon({ dir: snap, decision: 'new', query, model, effort, review }).then((r) => ({ ...r, snap }));
+  return makeIcon({ dir: snap, decision: 'new', query, model, effort, review, onCost }).then((r) => ({ ...r, snap }));
 }
 
 /** Throws a snapshot away (a build that failed). */
