@@ -115,8 +115,8 @@ const { usageCostUsd } = await import("../dist/credits/prices.js");
 const proxy = new KeyProxy();
 const port = await proxy.listen(0, "127.0.0.1");
 const token = proxy.issue("test run", "sonnet", 5);
-const call = (body, key = token) =>
-  fetch(`http://127.0.0.1:${port}/v1/messages`, {
+const call = (body, key = token, path = "/v1/messages") =>
+  fetch(`http://127.0.0.1:${port}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "accept-encoding": "gzip" },
     body: JSON.stringify(body),
@@ -153,6 +153,46 @@ for (const [extra, what] of [
 ok(seenKeys.length === before, "none of them reached upstream");
 const custom = await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }], tools: [{ name: "Bash", description: "x", input_schema: { type: "object" } }] });
 ok(custom.status === 200 && seenKeys.length === before + 1, "custom tools only (Claude Code's own): passed through");
+// Launch check 12-26: a picture or document named by an address or a file id is ~130 bytes for up to a million tokens (nothing
+// is reserved for it), and Anthropic would fetch the address for a runner that has no internet. Refused wherever it can sit.
+const url = { type: "url", url: "https://example.invalid/a.pdf" };
+const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "aGk=" } };
+const inResult = (...content) => ({ type: "tool_result", tool_use_id: "t", content });
+const inDocument = (...content) => ({ type: "document", source: { type: "content", content } });
+const asked = (content, path) => call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content }] }, token, path).then((r) => r.status);
+const beforeSources = seenKeys.length;
+for (const [content, what] of [
+  [[{ type: "text", text: "read it" }, { type: "document", source: url }], "a document by its address"],
+  [[{ type: "image", source: url }], "an image by its address"],
+  [[{ type: "document", source: { type: "file", file_id: "file_x" } }], "a document by its file id"],
+  [[inResult(image, { type: "image", source: url })], "an address in a tool's result"],
+  [[inDocument({ type: "image", source: url })], "an address in a document's own content"],
+  [[inResult(inDocument({ type: "image", source: { type: "file", file_id: "file_x" } }))], "a file id in a document in a tool's result"],
+]) {
+  const got = [await asked(content), await asked(content, "/v1/messages/count_tokens")];
+  ok(got.join() === "403,403", `${what}: 403, count_tokens too (${got})`);
+}
+const system = (await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [], system: [{ type: "document", source: url }] })).status;
+ok(system === 403, `an address in the system prompt: 403 (${system})`);
+ok(seenKeys.length === beforeSources, `none of them reached upstream (${seenKeys.length - beforeSources})`);
+for (const [content, what] of [
+  [[image, { type: "document", source: { type: "text", media_type: "text/plain", data: "hi" } }, inDocument({ type: "text", text: "hi" }, image)], "a picture and documents sent whole"],
+  [[inResult({ type: "text", text: "hi" }, image), { type: "tool_result", tool_use_id: "u", content: "hi" }], "ordinary tool results"],
+  [[{ type: "tool_use", id: "t", name: "Write", input: { content: [{ source: url }], source: url } }], "a tool call whose own input has a source"],
+]) {
+  const got = await asked(content);
+  ok(got === 200, `${what}: passed through (${got})`);
+}
+const deep = (end) => JSON.parse(`${'{"type":"tool_result","content":['.repeat(3)}${JSON.stringify(end)}${"]}".repeat(3)}`);
+ok((await asked([deep({ type: "image", source: url })])) === 403, "an address three results deep: 403");
+// Looked through without a call per level, so a deep body can't run the API out of stack.
+const { refusedFeature } = await import("../dist/runs/key-proxy.js");
+const well = (end) => {
+  let block = end;
+  for (let i = 0; i < 30_000; i++) block = inResult(block);
+  return { messages: [{ role: "user", content: [block] }] };
+};
+ok(refusedFeature(well(image)) === null && refusedFeature(well({ type: "image", source: url })) !== null, "nested 30,000 deep: still found, and nothing breaks");
 proxy.revoke(token);
 ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 

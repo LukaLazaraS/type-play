@@ -1392,7 +1392,8 @@ live `/health` says `agent: "api"`.
 The proxy swaps in our key. A token works only while its run lasts (≤ 45 min), only for
 `POST /v1/messages` (+ `count_tokens`), only for the run's model family plus Haiku, at most 4 calls at
 once and 1,000 in all; a body that asks for Anthropic's server tools (web search, web fetch, code execution, an MCP
-server), a container or fast mode is a 403 (review 11-30: the runner's way to the internet, or past the meter). Tested with the real Claude Code binary against a mock Anthropic: it needs only
+server), a container or fast mode is a 403 (review 11-30: the runner's way to the internet, or past the meter), and so is a
+picture or document given by an address or a file id instead of sent whole (12-26: a few bytes for up to a million tokens). Tested with the real Claude Code binary against a mock Anthropic: it needs only
 `POST /v1/messages`, and only our key reached upstream.
 
 **Metering.** The proxy reads the `usage` of every answer it relays (a JSON answer's `usage`; a

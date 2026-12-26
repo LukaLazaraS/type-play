@@ -129,11 +129,37 @@ const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-au
  * (packages/agent/tools/isolated.mjs), so a request that names one came from the agent's shell, not from Claude Code. */
 const SERVER_TOOL = /^(web_search|web_fetch|code_execution|mcp_toolset)/;
 
-/** Why a run's request body asks for more than a game build needs (null when it doesn't): a server tool, an MCP server or
- * a container (the runner has no internet; these would be its way out), or fast mode (twice the price, metered at list). */
+/** Pictures and documents whose bytes are in the body itself. An address ("url") or a stored file ("file") is a few bytes
+ * for up to a million tokens, so nothing would be reserved for it, and Anthropic would fetch the address for the run. */
+const SENT_WHOLE = new Set(["base64", "text", "content"]);
+
+/** The type of the first source that isn't sent whole: in a message, a tool's result, a document's own content or the system
+ * prompt. A list and no recursion, so a deeply nested body can't run out of stack; MAX_VALUES bounds the list. */
+function sourceElsewhere(b: { messages?: unknown; system?: unknown }): string | null {
+  const left: unknown[] = [b.messages, b.system];
+  while (left.length) {
+    const v = left.pop();
+    if (!v || typeof v !== "object") continue;
+    if (Array.isArray(v)) {
+      for (const x of v) left.push(x);
+      continue;
+    }
+    const { content, source } = v as { content?: unknown; source?: unknown };
+    left.push(content);
+    if (!source || typeof source !== "object") continue; // a search result's source is a plain text
+    const { type, content: inside } = source as { type?: unknown; content?: unknown };
+    if (!SENT_WHOLE.has(type as string)) return `source ${String(type).slice(0, 20)}`;
+    left.push(inside);
+  }
+  return null;
+}
+
+/** Why a run's request body asks for more than a game build needs (null when it doesn't): a server tool, an MCP server,
+ * a container or a picture or document that isn't in the body (the runner has no internet; these would be its way out), or
+ * fast mode (twice the price, metered at list). */
 export function refusedFeature(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
-  const b = body as { tools?: unknown; mcp_servers?: unknown; container?: unknown; speed?: unknown };
+  const b = body as { tools?: unknown; mcp_servers?: unknown; container?: unknown; speed?: unknown; messages?: unknown; system?: unknown };
   if (b.mcp_servers !== undefined) return "mcp_servers";
   if (b.container !== undefined) return "container";
   if (b.speed !== undefined && b.speed !== "standard") return `speed ${String(b.speed).slice(0, 20)}`;
@@ -143,7 +169,7 @@ export function refusedFeature(body: unknown): string | null {
       if (typeof type === "string" && SERVER_TOOL.test(type)) return `tool ${type.slice(0, 40)}`;
     }
   }
-  return null;
+  return sourceElsewhere(b);
 }
 
 const familyOf = (model: unknown): ModelFamily | null =>
