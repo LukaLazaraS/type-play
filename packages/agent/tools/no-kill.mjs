@@ -11,11 +11,30 @@ const POWERSHELLS = new Set(['powershell', 'pwsh']);
 // Words that stand before the real command: `sudo pkill`, `then pkill`, `xargs kill`.
 const BEFORE = new Set(['sudo', 'env', 'nohup', 'exec', 'command', 'builtin', 'time', 'timeout', 'xargs', 'start', 'winpty', 'wsl',
   'if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '&']);
-const ENDS = new Set(['taskkill', 'stop-process', 'spps', 'pkill', 'killall']);
+const ENDS = new Set(['taskkill', 'tskill', 'stop-process', 'spps', 'pkill', 'killall']);
 
-// The commands of a line, each as its words: quotes keep a word whole, comments and heredoc bodies are left out.
+// What stands in `$(...)` or in backticks, which starts at `i`; null when it doesn't end.
+function inside(text, i, escape) {
+  const tick = text[i] === '`';
+  let depth = 0, quote = '';
+  for (let n = tick ? i + 1 : i + 2; n < text.length; n++) {
+    const c = text[n];
+    if (c === escape && quote !== "'") n++;
+    else if (tick) { if (c === '`') return text.slice(i + 1, n); }
+    else if (quote) {
+      if (c === quote) quote = '';
+      else if (quote === '"' && text.startsWith('$(', n)) n += (inside(text, n, escape)?.length ?? 0) + 2;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')' && depth-- === 0) return text.slice(i + 2, n);
+  }
+  return null;
+}
+
+// The commands of a line, each as its words: quotes keep a word whole (and what a double-quoted text runs in `$(...)` or
+// backticks is a command too), comments and heredoc bodies are left out.
 function commands(text, powershell) {
-  const all = [[]];
+  const all = [[]], ran = [];
   let word = null, quote = '', heredocs = [];
   const endWord = () => { if (word !== null) all.at(-1).push(word); word = null; };
   const endCommand = () => { endWord(); all.push([]); };
@@ -25,7 +44,14 @@ function commands(text, powershell) {
     if (quote) {
       if (c === quote) quote = '';
       else if (c === escape && quote === '"' && i + 1 < text.length) word += text[++i];
-      else word += c;
+      else {
+        const run = quote === '"' && (text.startsWith('$(', i) || c === '`') ? inside(text, i, escape) : null;
+        if (run === null) { word += c; continue; }
+        ran.push(...commands(run, powershell));
+        const whole = run.length + (c === '`' ? 2 : 3);
+        word += text.slice(i, i + whole);
+        i += whole - 1;
+      }
     } else if (c === '"' || c === "'") { quote = c; word ??= ''; }
     else if (c === escape) { if (text[++i] !== '\n') word = (word ?? '') + (text[i] ?? ''); }
     else if (c === '#' && word === null) { while (i + 1 < text.length && text[i + 1] !== '\n') i++; }
@@ -47,7 +73,7 @@ function commands(text, powershell) {
     else word = (word ?? '') + c;
   }
   endWord();
-  return all.filter((words) => words.length);
+  return [...all, ...ran].filter((words) => words.length);
 }
 
 const nameOf = (word) => word.toLowerCase().split(/[\\/]/).at(-1).replace(/\.exe$/, '');
@@ -72,6 +98,7 @@ function ends(words, powershell) {
     const targets = rest.filter((w, n) => !w.startsWith('-') && !/^\d*[<>]/.test(w) && !/^\d*[<>]+$/.test(rest[n - 1] ?? ''));
     return !targets.length || targets.some((w) => !/^(\$!|%\d+)$/.test(w)); // `$!` and `%1` are this command's own jobs
   }
+  if (name === 'eval') return lineEnds(rest.join(' '), false);
   if (SHELLS.has(name)) {
     const c = rest.findIndex((w) => /^-\w*c$/.test(w));
     return c >= 0 && lineEnds(rest[c + 1] ?? '', false);

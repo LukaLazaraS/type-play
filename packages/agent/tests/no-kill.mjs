@@ -26,6 +26,11 @@ const REFUSED = [
   'X=1 timeout 5 taskkill /IM godot.exe',
   'wmic process where "name=\'godot.exe\'" delete',
   'wmic process where name="godot.exe" call terminate',
+  'tskill godot', 'TSKILL.EXE 1234 /A',
+  // run inside a text, which only double quotes allow
+  'echo "$(taskkill /F /IM godot.exe)"', 'X="done: $(cd "a b" && pkill godot)"; echo $X', 'echo "`pkill godot`"',
+  'echo "$(echo "$(kill 1234)")"', 'kill "$(pgrep godot)"', 'powershell -c "echo \\"$(Stop-Process -Name godot)\\""',
+  'eval "taskkill /F /IM godot.exe"', "eval 'cd x; pkill godot'", 'eval taskkill /F /IM godot.exe',
 ];
 const ALLOWED = [
   'ls -la', '', 'node tools/check.mjs game',
@@ -35,6 +40,9 @@ const ALLOWED = [
   'ls # don\'t run taskkill; pkill godot',
   'python -m http.server 8123 & sleep 2; kill $!', 'kill %1 2>/dev/null', 'kill "$!" > /dev/null', 'kill -0 1234', 'kill -l',
   'command -v taskkill', 'which pkill', 'tasklist | grep -i godot', 'wmic process get name',
+  'echo "$(ls "a b") and $((2 * (3 + 4)))"', "echo '$(taskkill /F)'", 'echo "\\$(taskkill /F)"', 'echo "$(grep -n kill a.gd)"',
+  'echo "it costs $(5"', 'eval "ls; echo taskkill"', 'eval', 'echo eval "taskkill /F"',
+  "cat > a.md <<'EOF'\nit's \"$(kill 5)\"\nEOF\nls", 'git commit -m "$(cat <<\'EOF\'\nDon\'t kill the enemy\nEOF\n)"',
   'powershell -Command "Get-Process godot"', 'powershell -c "Select-String Stop-Process x.txt"',
 ];
 const pc = {}, server = { TYPEPLAY_SERVER: '1' };
