@@ -34,6 +34,9 @@
 //          genre call's (classifyCostUsd), the size check's (sizeCheckCostUsd) and the public line's (pitchCostUsd,
 //          tools/pitch.mjs: the game's PITCH, kept in its build commit); a change the size check stopped
 //          ends with tooBig: true, the game untouched, and the check's message as the answer)
+//          --early <dir> (a new game built in steps, with --events: when its core passed the check and a later step
+//          will start, the core's files are copied there, tools/early.mjs, and `@@event {"type":"core"}` says so with
+//          its commit and what it cost so far: the server lets the player play it while the rest is built)
 // Each game folder is its own git repo: every successful run is a commit, a failed one is
 // rolled back, so a change can never leave the game broken.
 // Auth: no ANTHROPIC_API_KEY → the Claude Code login on this PC (Luka's Max). AGENT_AUTH=api
@@ -54,6 +57,7 @@ import { canStart, endInTime, fitsAgain } from './tools/time-left.mjs';
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
 import { PITCH_OPTIONS, genreOf, makePitch, readPitch, savePitch } from './tools/pitch.mjs';
 import { writeCard } from './tools/card-shot.mjs';
+import { keepCore } from './tools/early.mjs';
 import { ICON_DIR, dropIcon, fallbackCut, finishIcon, hasIconFile, hasIconScene, iconDecision, iconOnlyRequest, makeIcon, startIcon } from './tools/icon.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -96,6 +100,8 @@ const pictures = (imagesDir ? readdirSync(imagesDir) : [])
   .map((p, i) => ({ ...p, n: i + 1 }));
 // --deadline: when the server stops this run (ms since 1970), so a finished core isn't lost to a later step (tools/time-left.mjs).
 const deadline = Number(opt('deadline')) || undefined;
+// --early: where a first build's playable core is kept for the server (tools/early.mjs).
+const earlyDir = !isEdit && flag('events') && opt('early') ? resolve(opt('early')) : null;
 const playtest = flag('playtest');
 const slim = flag('slim');
 // Questions before the build (tools/questions.mjs): --ask may ask; --answered builds with the answers; never both.
@@ -562,6 +568,15 @@ const STEP_REQUEST = {
   content: `Add the rest of the content to the game the player asked for: "${prompt}"`,
   polish: `Polish the game the player asked for: "${prompt}"`,
 };
+// The core is a game already: the server lets the player play it while the later steps go on. Only when one will start.
+let coreCommit = '';
+async function offerCore(a) {
+  if (!earlyDir || !canStart(deadline)) return;
+  await writeCard(dir, { genre: genreOf(dir) || genre });
+  if (!keepCore(dir, earlyDir)) return;
+  coreCommit = git('rev-parse', 'HEAD').stdout.trim();
+  emit({ type: 'core', commit: coreCommit, costUsd: +(a.costUsd + classifyCostUsd + askCostUsd).toFixed(4), minutes: a.minutes });
+}
 const attempts = [];
 let final;
 if (iconOnly) {
@@ -576,7 +591,7 @@ if (iconOnly) {
     }
     const a = await attempt(route, { request: STEP_REQUEST[name] || prompt, extra: stepRules(name), label: `step ${i + 1}/${steps} ${name}`, inTime: i > 0 });
     attempts.push(a);
-    if (a.ok) { commit(`new (${name}): ${prompt}`); final = a; continue; }
+    if (a.ok) { commit(`new (${name}): ${prompt}`); final = a; if (i === 0) await offerCore(a); continue; }
     rollback(); // back to the last good version
     if (i === 0) { final = a; break; } // no playable core: the build failed
     console.log(`\nThe ${name} step did not pass; kept the last working version.`);
@@ -650,6 +665,9 @@ if (final.ok) {
   const card = await writeCard(dir, { genre: genreOf(dir) || genre });
   if (card) console.log(`card: ${card.moment}${card.wide ? ', wide' : ''}`);
 }
+// PITCH and the icon below join the build's own commit. Except the core's, when the server has it (offerCore): its version
+// points to that commit, which an amend would leave without a name, so they get one after it.
+const joinBuild = () => git('commit', ...(coreCommit && git('rev-parse', 'HEAD').stdout.trim() === coreCommit ? ['-qm', `new (closing): ${prompt}`.slice(0, 72)] : ['-q', '--amend', '--no-edit'])).status === 0;
 if (pitched) {
   console.log(`pitch: ${pitched.action}${pitched.why ? ` (${pitched.why})` : ''}, $${pitched.costUsd.toFixed(4)}, ${pitched.seconds} s, ${pitched.tokens.input + pitched.tokens.cacheRead + pitched.tokens.cacheWrite} in / ${pitched.tokens.output} out: ${pitched.pitch ? `"${pitched.pitch}"` : '(none)'}${pitched.action === 'rejected' ? ` [answer: "${pitched.answer}"]` : ''}`);
   // PITCH goes into the build's own commit (it travels with the version, a fork and a download, as GENRE does). The
@@ -658,7 +676,7 @@ if (pitched) {
   if (savePitch(dir, pitched.pitch)) {
     const before = git('rev-parse', 'HEAD').stdout.trim();
     git('add', '--all', '--', 'PITCH');
-    if (git('commit', '-q', '--amend', '--no-edit').status === 0) {
+    if (joinBuild()) {
       const after = git('rev-parse', 'HEAD').stdout.trim();
       const stamp = join(dir, 'export', 'assets', 'captured.json');
       try {
@@ -681,7 +699,7 @@ if (iconed) {
     }
   } else if (staged) {
     const before = git('rev-parse', 'HEAD').stdout.trim();
-    if (git('commit', '-q', '--amend', '--no-edit').status === 0) {
+    if (joinBuild()) {
       const after = git('rev-parse', 'HEAD').stdout.trim();
       const stamp = join(dir, 'export', 'assets', 'captured.json');
       try {
