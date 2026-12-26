@@ -297,6 +297,15 @@ try {
   for (const r of [...both, again]) if (r.body?.id) owners.set(r.body.id, H);
   for (const r of [...both, again]) if (r.body?.messages) await ended(r.body.messages.at(-1).id);
   for (const gid of made) if (gid) await call(H, "DELETE", `/projects/${gid}`);
+  // On a plan that builds one game at a time, the same create is not a second build either.
+  const L = `dev:e2e-${stamp}-la@test.local`;
+  await call(L, "GET", "/me");
+  const five = await Promise.all(Array.from({ length: 5 }, () => call(L, "POST", "/projects", twice)));
+  const one = new Set(five.map((r) => r.body?.id));
+  ok(five.every((r) => r.status === 201) && one.size === 1, `five at once on the Free plan: the same game for each (${five.map((r) => r.status)}, ${one.size} game(s))`);
+  for (const gid of one) if (gid) owners.set(gid, L);
+  for (const r of five) if (r.body?.messages) await ended(r.body.messages.at(-1).id);
+  for (const gid of one) if (gid) await call(L, "DELETE", `/projects/${gid}`);
 
   console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");

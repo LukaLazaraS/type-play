@@ -113,6 +113,8 @@ export function cleanName(raw: unknown): string {
 @Injectable()
 export class ProjectsService {
   private readonly log = new Logger("projects");
+  /** The keyed creates being answered now, by user and key. */
+  private readonly creating = new Map<string, Promise<ProjectView>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -155,12 +157,25 @@ export class ProjectsService {
     }
   }
 
-  async create(user: User, body: unknown): Promise<ProjectView> {
+  /** A new game. The same create sent again while the first is still being answered gets that answer: on its own it would
+   * count as a second build and meet the plan's builds at once. */
+  create(user: User, body: unknown): Promise<ProjectView> {
+    const key = parseKey(body);
+    if (!key) return this.createGame(user, body, null);
+    const id = `${user.id} ${key}`;
+    let going = this.creating.get(id);
+    if (!going) {
+      going = this.createGame(user, body, key).finally(() => this.creating.delete(id));
+      this.creating.set(id, going);
+    }
+    return going;
+  }
+
+  private async createGame(user: User, body: unknown, createKey: string | null): Promise<ProjectView> {
     const req = parseRunBody(body, "prompt");
     const ask = parseAsk(body); // "Ask me first": the run may ask before it builds (questions.ts)
     const platform = parsePlatform(body);
     const { genre, tags } = parsePicks(body);
-    const createKey = parseKey(body);
     const made = createKey && (await this.madeWith(user, createKey));
     if (made) return made; // sent before (a retry after a lost answer): that game, not a second one
     // The pictures the player attached (uploaded already, POST /attachments): checked before anything is written.
