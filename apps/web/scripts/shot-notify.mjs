@@ -161,8 +161,9 @@ try {
   const firstId = page.url().split("/").pop();
   await page.locator(".notifyask").waitFor({ timeout: 60_000 });
   check("the first build asks on the stage: 'Tell me when it's ready?' with Yes and No thanks", (await text(page, ".notifyask__q")) === "Tell me when it's ready?" && (await page.locator(".notifyask button").allInnerTexts()).join("|") === "Yes, tell me|No thanks");
-  check("…under the note, before the games to play meanwhile", await page.evaluate(() => {
-    const note = document.querySelector(".stage__empty--wait .stage__note");
+  // The note comes once the build is under way (2026-12-16): while the idea is read, as HOLD's is all along, the line is over it.
+  check("…under the note (the build's line until there is one), before the games to play meanwhile", await page.evaluate(() => {
+    const note = document.querySelector(".stage__empty--wait .stage__note") ?? document.querySelector(".stage__empty--wait .stage__line");
     const ask = document.querySelector(".notifyask");
     const wait = document.querySelector(".wait");
     return !!note && !!ask && !!wait && note.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING && ask.compareDocumentPosition(wait) & Node.DOCUMENT_POSITION_FOLLOWING;
