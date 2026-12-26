@@ -72,9 +72,10 @@ export const PASTE_CUT = `Only the first ${MAX_TEXT.toLocaleString("en-US")} let
  * said "a few minutes" to a stranger whose Fast game takes 10 to 25). */
 export const newGameMinutes: Record<ModelChoice, string> = { fast: "10 to 25", smart: "8 to 30", best: "12 to 25" };
 /** When a new game can be tried, by AI (2026-12-26): a new game on Fast is built in steps, and it can be played after the
- * first one while the rest goes on. In our own builds' records that moment came after 11 to 19 minutes. No figure for an AI
- * whose games come in one piece: the note then says how long the whole build takes. */
-export const firstPlayMinutes: Partial<Record<ModelChoice, string>> = { fast: "10 to 20" };
+ * first one while the rest goes on. In our own builds that moment came after 10.9, 16.1 and 18.7 minutes, and on 12-26, on a
+ * PC at 100% CPU, after 16.9, 28.0 and 28.7. No figure for an AI whose games come in one piece: the note then says how
+ * long the whole build takes. */
+export const firstPlayMinutes: Partial<Record<ModelChoice, string>> = { fast: "10 to 30" };
 /** The stage's note under a first build's progress: when it can be played, or how long it takes. */
 export const firstBuildNote = (ai: string, minutes: string, play?: string) =>
   play

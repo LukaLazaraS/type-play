@@ -95,7 +95,7 @@ Claude Code runs on his Max 20x plan.
 |---|---|---|---|---|---|
 | Opus 5.5 `claude-opus-5-5` | 4 | 20 | 0.20 | v1: $0.82 medium, $1.46 high | not measured |
 | Sonnet 5.5 `claude-sonnet-5-5` | 2 | 10 | 0.20 | **$0.16** medium isolated (1.6 min); v1 high $0.42-0.54, 3D $0.76 | v1 resumed session $0.62 |
-| Haiku 5.5 `claude-haiku-5-5` | 0.10 | 0.50 | ~0.01 | **$0.07-0.12** with genre skill, built in 2 short steps (8-12 min; core playable at ~5-7) | **$0.003-0.03** (4 edits with tests: $0.069) |
+| Haiku 5.5 `claude-haiku-5-5` | 0.10 | 0.50 | ~0.01 | **$0.07-0.12** with genre skill, built in 2 short steps (8-12 min; core playable at 11-29, measured 2026-12-26) | **$0.003-0.03** (4 edits with tests: $0.069) |
 
 Measured in `proof/RESULTS.md` (v1) and `packages/agent/RESULTS.md` (v2 isolated, the current setup):
 API-price estimates, one short prompt each. Prompt caching is what keeps input cheap: the

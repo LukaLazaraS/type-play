@@ -74,7 +74,9 @@ Faults first, then friction.
    **Built:** a new game on Fast can be played as soon as its core passes its check ("Ready to try. Still getting better."),
    and the finished game is offered beside the one in play ("The finished game is ready." with Play it and Later), or simply
    takes its place when nobody has played yet. One charge, at the end (`apps/server/README.md` "A first build's playable
-   core"). The wait now says "usually ready to try in 10 to 20 minutes" (`content/app.ts` `firstPlayMinutes`).
+   core"). The wait now says "usually ready to try in 10 to 30 minutes" (`content/app.ts` `firstPlayMinutes`):
+   three real builds on 2026-12-26 could be played after 16.9, 28.0 and 28.7 minutes, on a PC busy with other projects'
+   renders (100% CPU); the cores in earlier records came at 10.9, 16.1 and 18.7.
 
 ## What changed
 
