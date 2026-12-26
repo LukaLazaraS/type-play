@@ -19,6 +19,7 @@
     "test:ledger": "node test/ledger-math.mjs",
     "test:estimate": "node --experimental-strip-types --no-warnings=ExperimentalWarning test/estimate.mjs",
     "test:queue": "node test/queue-math.mjs",
+    "test:stop:e2e": "node test/stop-e2e.mjs",
     "test:retry:e2e": "node test/retry-e2e.mjs",
     "test:health": "node test/health-report.mjs",
     "test:breaker": "node test/breaker.mjs",

@@ -71,6 +71,8 @@ type Props = {
   othersBuild?: string | null;
   /** The owner, and the build going or waiting is a member's (their name): Stop asks first, as it ends their work. */
   stopsOthers?: string | null;
+  /** The build going is on a paid plan: a Stop charges the credits it used so far, so it asks first (2026-12-26). */
+  stopPays?: boolean;
 };
 
 /**
@@ -115,11 +117,15 @@ export function Composer({
   paidBy = null,
   othersBuild = null,
   stopsOthers = null,
+  stopPays = false,
   onIcon,
 }: Props) {
   const going = running || queued; // a build of this game going or waiting: Stop instead of Send (yours, or as the owner)
   const stoppable = going && !othersBuild;
-  // The owner's Stop on a member's build asks first (pair developing): it ends someone else's change.
+  // The owner's Stop on a member's build asks first (pair developing): it ends someone else's change. So does any Stop
+  // that is charged: a paid plan's build that runs (one waiting in line costs nothing).
+  const pays = running && stopPays;
+  const asksFirst = !!stopsOthers || pays;
   const [stopAsk, setStopAsk] = useState(false);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<ModelChoice | null>(null);
@@ -240,13 +246,14 @@ export function Composer({
   };
 
   // A build that ended or changed hands meanwhile takes its question with it.
-  const [askedFor, setAskedFor] = useState(stopsOthers);
-  if (askedFor !== stopsOthers) {
-    setAskedFor(stopsOthers);
+  const about = going ? `${stopsOthers ?? ""}|${pays}` : null;
+  const [askedFor, setAskedFor] = useState(about);
+  if (askedFor !== about) {
+    setAskedFor(about);
     setStopAsk(false);
   }
   const stop = async (sure = false) => {
-    if (stopsOthers && !sure) {
+    if (asksFirst && !sure) {
       setStopAsk(true);
       return;
     }
@@ -309,9 +316,9 @@ export function Composer({
         />
       )}
       {panel && <CreditPanel kind={panel} me={me} backTo={backTo} owners={paidBy ? { name: paidBy, text: panelText ?? "" } : null} onClose={() => setPanel(null)} />}
-      {stopAsk && going && stopsOthers && (
+      {stopAsk && going && asksFirst && (
         <Ask
-          text={together.stopAsk(stopsOthers)}
+          text={stopsOthers ? together.stopAsk(stopsOthers, pays) : together.stopOwnAsk(paidBy)}
           actions={
             <>
               <Button look="ink" size="small" busy={busy} onClick={() => void stop(true)}>
@@ -439,7 +446,7 @@ export function Composer({
         ) : othersBuild && going ? (
           queued ? together.othersWait(othersBuild) : together.othersBuild(othersBuild)
         ) : stopsOthers && going ? (
-          together.ownersTip(stopsOthers)
+          together.ownersTip(stopsOthers, pays)
         ) : queued ? (
           [queue && tooLong(queue) ? inLine.long(whenParts(queue.leavesAt).time) : inLine.composer, queue?.lane === "free" ? inLine.paidFirst : null].filter(Boolean).join(" ")
         ) : running ? (

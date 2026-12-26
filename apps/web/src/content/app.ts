@@ -315,7 +315,8 @@ export const people = {
   spent: (credits: string) => `${credits} this month`,
   remove: "Remove",
   removeLabel: (who: string) => `Remove ${who} from this game`,
-  removeAsk: (who: string) => `Remove ${who}? They lose this game at once, and a change of theirs still building stops. What they sent stays in the chat.`,
+  removeAsk: (who: string, pays = false) =>
+    `Remove ${who}? They lose this game at once, and a change of theirs still building stops${pays ? " (the credits it used so far are charged)" : ""}. What they sent stays in the chat.`,
   removing: "Removing…",
   keep: "Keep",
   waiting: "Invited",
@@ -326,7 +327,8 @@ export const people = {
   takeBack: "Take back",
   takeBackLabel: (email: string) => `Take back the invitation to ${email}`,
   leave: "Leave this game",
-  leaveAsk: (owner: string) => `Leave ${owner}'s game? A change of yours still building stops, and you can come back only with a new invitation.`,
+  leaveAsk: (owner: string, pays = false) =>
+    `Leave ${owner}'s game? A change of yours still building stops${pays ? ` (${owner} pays for the credits it used so far)` : ""}, and you can come back only with a new invitation.`,
   leaving: "Leaving…",
   stay: "Stay",
   max: (n: number) => `Up to ${n} people besides you.`,
@@ -342,9 +344,13 @@ export const people = {
   cost: (credits: string, owner: string) => `about ${credits} · ${owner} pays`,
   /** A member's Free builds paused across TypePlay (the kill switch), with the wait as the site says waits. */
   paused: (owner: string, until: string) => `Free builds are paused; they start again ${until}. This game is on ${owner}'s Free plan.`,
-  /** The owner, while a member's change builds: Stop asks first. */
-  ownersTip: (who: string) => `${who}'s change is building now. You can stop it; nothing is charged then.`,
-  stopAsk: (who: string) => `Stop ${who}'s change? It ends now, and nothing is charged.`,
+  /** The owner, while a member's change builds: Stop asks first. `pays`: on a paid plan a build that runs is charged the
+   * credits it used until its Stop (2026-12-26, docs/pricing.md); on Free, or still waiting in line, nothing. */
+  ownersTip: (who: string, pays: boolean) =>
+    `${who}'s change is building now. You can stop it; ${pays ? "the credits it used so far are charged then" : "nothing is charged then"}.`,
+  stopAsk: (who: string, pays: boolean) => `Stop ${who}'s change? It ends now, and ${pays ? "the credits it used so far are charged" : "nothing is charged"}.`,
+  /** Your own build on a paid plan: Stop asks first too. A member's: whose credits pay. */
+  stopOwnAsk: (owner: string | null) => (owner ? `Stop this build? ${owner} pays for the credits it used so far.` : "Stop this build? The credits it used so far are charged."),
   stopIt: "Stop it",
   keepBuilding: "Keep building",
   /** My games. */

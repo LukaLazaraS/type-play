@@ -3,7 +3,7 @@
 // person accepts or declines signed in with it; the owner removes anyone, a member leaves. Each change is told on the
 // game's stream ({ type: "people" }; { type: "people", invites: true } when only an invitation changed); someone taken
 // out hears { type: "removed" } and loses their stream, and a build they asked for that is still going or waiting stops
-// (nothing charged): their access is gone, and the owner pays.
+// (charged as any Stop: on a paid plan, the AI it used until then): their access is gone, and the owner pays.
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import type { GamePeople, Invitation, InviteLink, PendingInvite } from "@typeplay/shared";
@@ -189,7 +189,7 @@ export class MembersService {
 
   /**
    * Someone is out of a game (removed, left, or their account closed): a build they asked for that is still going or
-   * waiting stops, as a Stop does (nothing charged); the invitation they accepted goes (their address isn't kept, its
+   * waiting stops, as a Stop does (charged the same way); the invitation they accepted goes (their address isn't kept, its
    * link is 404); their streams of the game hear `removed` and end; the others hear `people`.
    */
   async out(projectId: string, who: Pick<User, "id" | "email">): Promise<void> {

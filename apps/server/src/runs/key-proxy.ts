@@ -423,6 +423,19 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     return g ? { requests: g.requests, usage: g.usage, costUsd: g.costUsd } : null;
   }
 
+  /**
+   * A stopped run's calls still going: no new one starts, and this waits until the ones cut off by the Stop are counted
+   * (their connections close as the agent is killed), so `usageOf` right after it says what the run really used. At most
+   * `ms`: a Stop never hangs on a connection that doesn't close.
+   */
+  async drain(token: string, ms = 3_000): Promise<void> {
+    const g = this.grants.get(token);
+    if (!g) return;
+    g.expires = 0;
+    for (const end = Date.now() + ms; g.inFlight > 0 && Date.now() < end; ) await new Promise((r) => setTimeout(r, 25));
+    if (g.inFlight > 0) this.log.warn(`${g.label}: ${g.inFlight} model call(s) still open ${ms} ms after its Stop, counted as far as known`);
+  }
+
   revoke(token: string) {
     const g = this.grants.get(token);
     if (g) this.log.log(`${g.label}: ${g.requests} model request(s), $${g.costUsd.toFixed(4)} metered`);

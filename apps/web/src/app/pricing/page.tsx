@@ -65,7 +65,8 @@ const faq: FaqItem[] = [
       <>
         What a message costs. Each one spends credits for the work it does: usually about {t.fastEdit} for a Fast change, {t.fastGame} for a Fast new
         game, {t.smartGame} for a Smart new game and {t.bestGame} for a Best one; a big game costs more (<TextLink href="#credits">the table above</TextLink>
-        ). An estimate shows next to the send button before it runs, and a build that fails gives its credits back.
+        ). An estimate shows next to the send button before it runs, and a build that fails gives its credits back. On a paid plan, a
+        build you stop costs the credits it used until then.
       </>
     ),
   },

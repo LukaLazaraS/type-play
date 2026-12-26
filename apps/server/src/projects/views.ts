@@ -48,6 +48,7 @@ export function toMessage(m: MessageRow): MessageView {
     if (m.status) view.status = m.status;
     if (m.status && m.status !== "running" && m.status !== "queued") view.credits = Number(m.credits ?? 0);
     if (m.status === "failed" && isStopped(m.text)) view.stopped = true;
+    if ((m.status === "running" || m.status === "queued") && m.plan && m.plan !== "free") view.stopPays = true; // runs.service `fail`
     if (m.versionN != null) view.versionN = m.versionN;
     if (m.startedAt) view.startedAt = m.startedAt.toISOString();
     if (m.startedAt && m.finishedAt) view.finishedAt = m.finishedAt.toISOString();

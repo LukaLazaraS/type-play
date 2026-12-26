@@ -52,6 +52,12 @@ number (Rork, a0.dev, Base44, Emergent all sell exactly that).
   decimal ("about 4.5"); charges and balances keep their 0.1 (2026-11-19).
 - A build the model refuses costs nothing; a build that fails our check is retried free, and if
   it still fails its credits come back automatically.
+- **A build the player stops** (2026-12-26, HQ V2 #28 on proposal P2 of `docs/audit-2026-12-25.md`): on a paid plan it is
+  charged the AI it used until the Stop, at the normal rate, never more than the run's own cap or what the payer has, and
+  Stop asks first. Free still: any Stop on the Free plan (it counts for the account's $1 a day of unfinished builds), a
+  build still waiting in line, one that failed by itself before the Stop, one the model refused and one our server broke.
+  Deleting the game, leaving it or being removed from it while the build runs is the same Stop. In a game with several
+  people the owner pays, as for a finished change, whoever stops it.
 - **The size check** (10-29): before a change on Fast or Smart is built, one cheap Haiku call (~$0.0003-0.001)
   judges whether it fits that AI (Fast: one change; Smart: a few, or one new feature). It is part of the
   message's charge, like the reply rewrite and the next-step ideas. Too big: nothing is built, and the answer says

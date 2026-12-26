@@ -10,6 +10,7 @@ import { ApiException } from "../common/api-error.js";
 import type { CreditEntry, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
 import { PAUSED_LINE, SpendGuard } from "../runs/spend-guard.js";
+import { isStopped } from "../runs/stopped.js";
 import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_FAILED_USD, fromTenths, planModels, toTenths } from "./credits.js";
 import { LedgerService } from "./ledger.service.js";
 
@@ -24,14 +25,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A ledger row in plain words. Charges carry `<new|edit> on <model>` as their note (runs.service). `stop`: an answer
  * that built nothing: a change the size check stopped as too big for its AI, or the questions the AI asked before a
- * build (2026-11-04); each charged for its calls. */
-function whatOf(e: CreditEntry, model: ModelChoice | null, stop: "toobig" | "asked" | null = null): string {
+ * build (2026-11-04); each charged for its calls. "stopped": a build stopped on a paid plan (2026-12-26). */
+function whatOf(e: CreditEntry, model: ModelChoice | null, stop: "toobig" | "asked" | "stopped" | null = null): string {
   if (e.kind === "charge") {
     const m = /^(new|edit) on (fast|smart|best)$/.exec(e.note ?? "");
     const name = MODEL_NAME[(m?.[2] as ModelChoice | undefined) ?? model ?? "fast"];
     if (stop === "asked") return `Questions before a ${m?.[1] === "new" ? "new game" : "change"} on ${name}`;
     const what = m?.[1] === "new" ? `New game on ${name}` : m || model ? `Change on ${name}` : "Credits used";
-    return stop === "toobig" ? `${what}, stopped: too big for ${name}` : what;
+    return stop === "toobig" ? `${what}, stopped: too big for ${name}` : stop === "stopped" ? `${what}, stopped` : what;
   }
   if (e.kind === "refund") return e.note?.trim() || "Credits back";
   if (e.kind === "expire") return e.note?.trim() || "Credits ended";
@@ -220,6 +221,7 @@ export class CreditsService {
             model: true,
             versionN: true,
             status: true,
+            text: true,
             createdAt: true,
             questions: true,
             authorId: true,
@@ -236,9 +238,9 @@ export class CreditsService {
       : [];
     const label = new Map(versions.map((v) => [`${v.projectId}:${v.n}`, v.label]));
     // A charged answer with no version is a change the size check stopped (runs.service stopTooBig), or questions asked
-    // before a build (stopAsked): the prompt is the player's message, the one sent just before the answer (a game runs one
+    // before a build (stopAsked), or a build stopped on a paid plan (fail): the prompt is the player's message, the one sent just before the answer (a game runs one
     // message at a time).
-    const stopped = messages.filter((m) => m.versionN == null && m.status === "done");
+    const stopped = messages.filter((m) => m.versionN == null && (m.status === "done" || (m.status === "failed" && isStopped(m.text))));
     const asked = new Map(
       await Promise.all(
         stopped.map(async (m) => {
@@ -259,7 +261,7 @@ export class CreditsService {
         at: e.createdAt.toISOString(),
         amount: fromTenths(e.tenths ?? toTenths(Number(e.amount))),
         kind: e.kind,
-        what: whatOf(e, (m?.model as ModelChoice | null) ?? null, !m || !asked.has(m.id) ? null : m.questions != null ? "asked" : "toobig"),
+        what: whatOf(e, (m?.model as ModelChoice | null) ?? null, !m || !asked.has(m.id) ? null : m.status === "failed" ? "stopped" : m.questions != null ? "asked" : "toobig"),
         prompt: prompt && prompt.length > 200 ? `${prompt.slice(0, 199)}…` : prompt,
         game: m ? { id: m.project.id, name: m.project.name } : null,
       };

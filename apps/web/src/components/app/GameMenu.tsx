@@ -36,6 +36,8 @@ export function GameMenu({ project, onRename, onLeft, appStore = false, windows 
   const close = () => menu.current?.close();
   const running = project.status === "running";
   const queued = project.status === "queued"; // its build waits for its turn
+  // The build going is on a paid plan: ending it charges the credits it used so far, as its Stop does.
+  const pays = running && !!project.messages.findLast((m) => m.role === "agent")?.stopPays;
 
   const remove = async () => {
     setBusy("delete");
@@ -71,7 +73,7 @@ export function GameMenu({ project, onRename, onLeft, appStore = false, windows 
         {asking && member ? (
           <MenuAsk
             id={`delete-q-${project.id}`}
-            question={together.leaveAsk(ownerName)}
+            question={together.leaveAsk(ownerName, pays)}
             actions={
               <>
                 <Button look="ink" size="small" busy={busy === "delete"} busyLabel={together.leaving} onClick={() => void remove()}>
@@ -89,7 +91,7 @@ export function GameMenu({ project, onRename, onLeft, appStore = false, windows 
             question={
               <>
                 <b>Delete {project.name}?</b> Every version goes, and its share page
-                {running ? ", and the build that is running now" : queued ? ", and the build waiting for its turn" : ""}
+                {running ? `, and the build that is running now${pays ? " (the credits it used so far are charged)" : ""}` : queued ? ", and the build waiting for its turn" : ""}
                 {project.access?.members.length ? ", and everyone you build it with loses it" : ""}. You can&apos;t undo this.
               </>
             }

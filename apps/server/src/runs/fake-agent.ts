@@ -245,15 +245,17 @@ async function fakeMess(job: AgentJob) {
 
 /**
  * Tests only (FAKE_METER=1, env.ts): a prompt with "METER:<n>" makes one Haiku call through the key proxy at once, whose
- * mock answer reports <n> output tokens, so the e2e can check what the live server meters (a Stop included).
+ * mock answer reports <n> output tokens, so the e2e can check what the live server meters (a Stop included). With "HANG"
+ * the call asks for a stream, which the mock begins and never ends: only `cut` (the kill) ends it, as a killed agent's.
  */
-function fakeModelCall(job: AgentJob): Promise<void> {
+function fakeModelCall(job: AgentJob, cut: AbortSignal): Promise<void> {
   const tokens = Number(/METER:(\d+)/.exec(job.prompt)?.[1] ?? 0);
   if (!job.auth || !tokens) return Promise.resolve();
   return fetch(`${job.auth.baseUrl}/v1/messages`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": job.auth.token, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: tokens, messages: [{ role: "user", content: "fake" }] }),
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: tokens, messages: [{ role: "user", content: "fake" }], ...(job.prompt.includes("HANG") ? { stream: true } : {}) }),
+    signal: cut,
   })
     .then((r) => r.text())
     .then(
@@ -326,7 +328,8 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
   let resolveDone: (r: AgentResult) => void = () => {};
   const done = new Promise<AgentResult>((resolve) => (resolveDone = resolve));
   // The run ends only once its model call is answered, as a real agent's last call is before it stops.
-  const called = fakeModelCall(job);
+  const cut = new AbortController();
+  const called = fakeModelCall(job, cut.signal);
   const finish = (r: AgentResult) => void called.then(() => resolveDone(r));
   // "LONG": ~45 s instead of ~5, like a short real build, so screens shown while a build runs can be tried out.
   const stretch = job.prompt.includes("LONG") ? 8 : 1;
@@ -380,6 +383,8 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
           await fakeMess(job).catch(() => {});
           return finish({ ok: false, costUsd: 0.02, messageCostUsd: 0, chargeUsd: 0, ...side });
         }
+        // "REFUSED": the model says no to the request.
+        if (job.prompt.includes("REFUSED")) return finish({ ok: false, refused: true, costUsd: 0.02, messageCostUsd: 0, chargeUsd: 0, ...side });
         // Our server killing the run (2026-12-04, runs.service `retry`): the kernel's OOM kill, half-written files left.
         // INFRAKILL1: only the first attempt (the retry builds); INFRAKILL2: every attempt (the "too busy" end).
         if (job.prompt.includes("INFRAKILL2") || (job.prompt.includes("INFRAKILL1") && (job.attempt ?? 1) === 1)) {
@@ -415,6 +420,7 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
     kill: () => {
       killed = true;
       timers.forEach(clearTimeout);
+      cut.abort();
       if (!started) finish({ ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0, error: "cancelled" });
     },
   };

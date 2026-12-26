@@ -39,6 +39,8 @@ export function People({ project, me, onLeft, changed = 0, on = "paper" }: { pro
   const everyone = access ? [access.owner, ...access.members] : [];
   const others = everyone.filter((p) => p.id !== me?.id);
   const ownerName = access?.owner.name ?? "";
+  // The build going, when ending it charges the credits it used so far (a paid plan's): said when its sender goes.
+  const going = project.status === "running" ? project.messages.findLast((m) => m.role === "agent" && m.stopPays) : undefined;
   // The page holds two of these (the chat header's, the phone tab bar's): every id inside is this one's own.
   const uid = useId();
   const pop = useRef<PopoverHandle>(null);
@@ -321,7 +323,7 @@ export function People({ project, me, onLeft, changed = 0, on = "paper" }: { pro
             {owner && asking === m.id && (
               <Ask
                 className="people__ask"
-                text={words.removeAsk(m.name)}
+                text={words.removeAsk(m.name, going?.by?.id === m.id)}
                 actions={
                   <>
                     <Button look="ink" size="small" busy={busy === `remove-${m.id}`} busyLabel={words.removing} onClick={() => void remove(m.id)}>
@@ -367,7 +369,7 @@ export function People({ project, me, onLeft, changed = 0, on = "paper" }: { pro
       {!owner &&
         (asking === "leave" ? (
           <Ask
-            text={words.leaveAsk(ownerName)}
+            text={words.leaveAsk(ownerName, !!me && going?.by?.id === me.id)}
             actions={
               <>
                 <Button look="ink" size="small" busy={busy === "leave"} busyLabel={words.leaving} onClick={() => void leave()}>
