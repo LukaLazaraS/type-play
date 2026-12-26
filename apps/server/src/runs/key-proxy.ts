@@ -15,7 +15,8 @@
 // run's hold × RUN_LIMIT_HOLDS, or what the user has left, the smaller); a call once the metered cost has reached it is
 // refused with a 400 Claude Code won't retry (CREDIT_LIMIT_FOR_AGENT), is never forwarded and costs nothing, and the run
 // is told (`onLimit`) so it stops. An answer cut before its end (a Stop, a lost connection, or a caller doing it on purpose)
-// is metered by the figures and text that came; the limit counts its whole reserve (launch check 12-25). Calls in flight can each pass the limit after its check; see `reserveUsd` for the bound.
+// is metered by the figures and text that came. The limit counts its whole reserve when the run cut it (launch check 12-25),
+// and what is known of it when Anthropic or the network did (12-26; `cutByRun`). Calls in flight can each pass the limit after its check; see `reserveUsd` for the bound.
 import { randomBytes } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -83,6 +84,18 @@ export function reserveUsd(family: ModelFamily, bodyBytes: number, maxTokens: un
   const out = typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : DEFAULT_MAX_TOKENS;
   return usageCostUsd(family, { input: 0, output: out, cacheWrite: Math.ceil(bodyBytes / 3), cacheRead: 0 });
 }
+
+/** An answer held up this long in all, because the run didn't read it, may have been cut for that. */
+const HELD_MS = 10_000;
+/** An answer in one piece (no stream) that takes this long may be cut for that: nothing is sent while it is made. */
+const SILENT_MS = 5 * 60_000;
+
+/**
+ * Whether a run may have caused a cut on the way to Anthropic (its own closing of the connection always is its cut): it
+ * read so slowly that the answer had to wait, or it asked for a long answer in one piece. Everything else (Anthropic
+ * overloaded, the network) a run can't cause: an answer that streams keeps sending, a ping when there is nothing else.
+ */
+export const cutByRun = (stream: boolean, tookMs: number, heldMs: number) => heldMs > HELD_MS || (!stream && tookMs >= SILENT_MS);
 
 /** What a run's model calls added up to (KeyProxy.usageOf). */
 export interface RunUsage {
@@ -192,10 +205,10 @@ export function tooManyValues(body: Buffer, max = MAX_VALUES): boolean {
 }
 
 /** What the proxy needs of a body; null when it is not JSON. The parsed body itself (as big again) is not kept. */
-function readFields(body: Buffer): { model: unknown; maxTokens: unknown; refused: string | null } | null {
+function readFields(body: Buffer): { model: unknown; maxTokens: unknown; stream: boolean; refused: string | null } | null {
   try {
-    const p = JSON.parse(body.toString("utf8")) as { model?: unknown; max_tokens?: unknown } | null;
-    return { model: p?.model, maxTokens: p?.max_tokens, refused: refusedFeature(p) };
+    const p = JSON.parse(body.toString("utf8")) as { model?: unknown; max_tokens?: unknown; stream?: unknown } | null;
+    return { model: p?.model, maxTokens: p?.max_tokens, stream: p?.stream === true, refused: refusedFeature(p) };
   } catch {
     return null;
   }
@@ -216,6 +229,8 @@ class ResponseMeter {
   private bytes = 0;
   /** Letters of the answer that came (its text, code and thinking). */
   private letters = 0;
+  /** The same in bytes, with the signature that stands for thinking not shown. */
+  private written = 0;
   /** The answer's last figures came: a JSON answer's usage, a stream's message_delta. */
   complete = false;
   private usage: ApiUsage | null = null;
@@ -238,6 +253,11 @@ class ResponseMeter {
     if (!u) return null;
     const output = Math.max(u.output_tokens ?? 0, this.complete ? 0 : Math.ceil(this.letters / 4));
     return { input: u.input_tokens ?? 0, output, cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0 };
+  }
+
+  /** The most tokens the answer that came can be: one per 2 bytes (real text has 3 to 4 to a token). */
+  most(): number {
+    return Math.ceil((this.stream ? this.written : this.bytes) / 2);
   }
 
   /** Server-sent events: `data: {...}` blocks separated by a blank line. */
@@ -263,7 +283,7 @@ class ResponseMeter {
   }
 
   private takeJson(text: string) {
-    let e: { type?: string; usage?: ApiUsage; message?: { usage?: ApiUsage }; delta?: { text?: string; partial_json?: string; thinking?: string } };
+    let e: { type?: string; usage?: ApiUsage; message?: { usage?: ApiUsage }; delta?: { text?: string; partial_json?: string; thinking?: string; signature?: string } };
     try {
       e = JSON.parse(text);
     } catch {
@@ -272,7 +292,11 @@ class ResponseMeter {
     // message_start carries the input side (and the first output tokens); each message_delta the
     // output total so far (newer API versions repeat the input fields there too). A plain JSON
     // answer carries everything at once. Later figures replace earlier ones, field by field.
-    if (e.type === "content_block_delta") this.letters += (e.delta?.text ?? e.delta?.partial_json ?? e.delta?.thinking ?? "").length;
+    if (e.type === "content_block_delta") {
+      const came = e.delta?.text ?? e.delta?.partial_json ?? e.delta?.thinking ?? "";
+      this.letters += came.length;
+      this.written += Buffer.byteLength(came) + (e.delta?.signature?.length ?? 0);
+    }
     const u = e.type === "message_start" ? e.message?.usage : e.usage;
     if (!u || typeof u !== "object") return;
     if (e.type !== "message_start" && typeof u.output_tokens === "number") this.complete = true;
@@ -459,23 +483,33 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     }
     reserved = reserve;
     grant.reservedUsd += reserve;
-    this.forward(url, req.headers, body, res, letGo, release, (u, complete) => {
+    const size = body.length;
+    this.forward(url, req.headers, body, fields.stream, res, letGo, release, (u, cut) => {
       const usd = u ? usageCostUsd(family, u) : 0;
       if (u) grant.usage = addUsage(grant.usage, u);
       grant.costUsd += usd;
-      if (!complete) grant.cutUsd += Math.max(0, reserve - usd);
+      if (!cut) return;
+      // Cut on Anthropic's side: its input as metered (or what its body can be), and the most that the text that came can be.
+      const input = u ?? { input: 0, cacheWrite: Math.ceil(size / 3), cacheRead: 0 };
+      const known = usageCostUsd(family, { ...input, output: Math.max(u?.output ?? 0, cut.most) });
+      grant.cutUsd += Math.max(0, (cut.byRun ? reserve : Math.min(reserve, known)) - usd);
     });
   }
 
-  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, res: ServerResponse, sent: () => void, release: () => void, metered: (u: TokenUsage | null, complete: boolean) => void) {
+  private forward(url: string, inHeaders: IncomingHttpHeaders, body: Buffer, stream: boolean, res: ServerResponse, sent: () => void, release: () => void, metered: (u: TokenUsage | null, cut: { byRun: boolean; most: number } | null) => void) {
+    const began = Date.now();
+    // How long the answer has waited for the run to read it.
+    let heldMs = 0;
+    let heldSince = 0;
+    const byRun = () => cutByRun(stream, Date.now() - began, heldMs + (heldSince ? Date.now() - heldSince : 0));
     // Counted once per answer, a stream's too (its usage is the last figures its events carry, never a sum of them).
     let meter: ResponseMeter | null = null;
     let counted = false;
-    const count = () => {
+    const count = (byRun: boolean) => {
       if (counted) return;
       counted = true;
       const u = meter?.end() ?? null;
-      metered(u, meter?.complete ?? false);
+      metered(u, meter?.complete ? null : { byRun, most: meter?.most() ?? 0 });
     };
     const headers: Record<string, string | string[]> = {};
     for (const [k, v] of Object.entries(inHeaders)) {
@@ -523,10 +557,15 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
         const m = (meter = new ResponseMeter(/text\/event-stream/i.test(String(upRes.headers["content-type"] ?? ""))));
         upRes.on("data", (c: Buffer) => m.feed(c));
       }
+      upRes.on("pause", () => (heldSince ||= Date.now()));
+      res.on("drain", () => {
+        if (heldSince) heldMs += Date.now() - heldSince;
+        heldSince = 0;
+      });
       upRes.pipe(res);
-      upRes.on("end", count);
+      upRes.on("end", () => count(byRun()));
       upRes.on("close", () => {
-        count();
+        count(byRun());
         release();
         // Cut on Anthropic's side: the agent must see it, or it waits for the rest for ever.
         if (!upRes.complete) res.destroy();
@@ -535,7 +574,9 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     up.on("finish", sent);
     up.setTimeout(15 * 60_000, () => up.destroy(new Error("upstream timeout")));
     up.on("error", (e) => {
-      if (!meter) counted = true; // no answer came (once one has begun, `close` above counts it)
+      // No answer came: nothing is known of it (once one has begun, `close` above counts it).
+      if (!meter && byRun()) count(true);
+      if (!meter) counted = true;
       release();
       this.log.warn(`upstream: ${e.message}`);
       error(res, 502, "api_error", "Could not reach the model API.");
@@ -544,7 +585,7 @@ export class KeyProxy implements OnModuleInit, OnModuleDestroy {
     res.on("close", () => {
       if (!res.writableFinished) {
         // Sent and not answered yet: its input may be billed all the same.
-        if (up.writableFinished) count();
+        if (up.writableFinished) count(true);
         up.destroy();
       }
       release();

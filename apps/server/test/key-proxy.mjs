@@ -67,6 +67,15 @@ const upstream = createServer((req, res) => {
       // An answer the test cuts: 400 letters, then it goes on for ever (or, "upstream cuts", its connection ends).
       event("content_block_delta", { index: 0, delta: { type: "text_delta", text: "x".repeat(400) } });
       if (body.includes("upstream cuts")) setTimeout(() => res.destroy(), 50);
+      if (body.includes("upstream is busy")) {
+        event("error", { error: { type: "overloaded_error", message: "Overloaded" } });
+        res.end();
+      }
+      if (body.includes("nobody reads")) {
+        // More than the connections on the way hold, then an upstream that gives up on a caller who doesn't read.
+        for (let i = 0; i < 40; i++) event("ping", { pad: "x".repeat(1 << 20) });
+        setTimeout(() => res.destroy(), 12_000);
+      }
       return;
     }
     // Split across writes: the meter must handle an event arriving in pieces.
@@ -152,7 +161,7 @@ ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 // retry, never forwarded; the charge is capped the same way and never passes what the user has.
 console.log("the run's dollar limit");
 const { runLimitCredits, runLimitUsd, cappedCharge, CREDIT_USD, RUN_LIMIT_HOLDS } = await import("../dist/credits/credits.js");
-const { reserveUsd, CREDIT_LIMIT_FOR_AGENT } = await import("../dist/runs/key-proxy.js");
+const { reserveUsd, CREDIT_LIMIT_FOR_AGENT, cutByRun } = await import("../dist/runs/key-proxy.js");
 ok(RUN_LIMIT_HOLDS === 3 && CREDIT_USD === 0.06, "the limit is 3 holds, priced at 1 credit = $0.06 (credits.ts, the one rate)");
 ok(runLimitCredits(8, 100, 0) === 24, "hold 8, 100 credits: limit 24 (3 holds)");
 ok(runLimitCredits(8, 5, 0) === 5, "hold 8, 5 credits: limit 5 (what the user has)");
@@ -228,7 +237,7 @@ console.log("a streamed answer cut before its end");
     let text = "";
     if (r.status === 200) for await (const c of r.body) if (/xxxx/.test((text += Buffer.from(c)))) break;
     stop.abort();
-    await new Promise((d) => setTimeout(d, 50));
+    await new Promise((d) => setTimeout(d, 500));
     return r.status;
   };
   const ctoken = proxy.issue("cut run", "sonnet", 5, { maxUsd: 0.5 });
@@ -245,6 +254,36 @@ console.log("a streamed answer cut before its end");
   ok(ended === "cut", `Anthropic cuts the answer: the agent's connection is cut too, so it tries again (${ended})`);
   ok(Math.abs(proxy.usageOf(utok).costUsd - soFar) < 1e-12, "and that answer is metered");
   proxy.revoke(utok);
+  // Broken on Anthropic's side or by the network: the limit counts what is known of it, or a few of them would end a
+  // healthy run as "reached its credit limit" (12-26). $0.50 holds one whole reserve of $0.32, not two.
+  for (const why of ["upstream cuts", "upstream is busy"]) {
+    const t = proxy.issue("healthy run", "sonnet", 5, { maxUsd: 0.5 });
+    for (let i = 0; i < 6; i++) await call(cutBody(why), t).then((r) => r.text()).catch(() => {});
+    const s = (await call({ model: "claude-sonnet-5-5", max_tokens: 1000, stream: true, messages: [] }, t)).status;
+    ok(s === 200, `6 answers that broke by themselves (${why}), then the next call goes (${s}; metered $${proxy.usageOf(t).costUsd.toFixed(4)} of $0.50)`);
+    proxy.revoke(t);
+  }
+  // A run can make the other side cut too: it stops reading, and the answer has nowhere to go. That one is its own.
+  const slow = proxy.issue("run that doesn't read", "sonnet", 5, { maxUsd: 0.5 });
+  const unread = () =>
+    new Promise((resolve) => {
+      const q = request({ host: "127.0.0.1", port, path: "/v1/messages", method: "POST", headers: { "x-api-key": slow } }, (res) => {
+        res.on("error", () => {});
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve(res.statusCode);
+        }
+        res.on("close", () => resolve(200));
+        setTimeout(() => res.resume(), 13_000); // reads on once it is cut
+      });
+      q.on("error", () => resolve("error"));
+      q.end(JSON.stringify(cutBody("nobody reads")));
+    });
+  const unreads = [await unread(), await unread(), await unread()];
+  ok(unreads.join() === "200,200,400", `an answer cut because the run didn't read it counts its whole reserve (${unreads.join()})`);
+  proxy.revoke(slow);
+  ok(cutByRun(true, 60_000, 10_001) && !cutByRun(true, 14 * 60_000, 200), "a stream is the run's own cut when it held it up for over 10 s, however long it took");
+  ok(cutByRun(false, 5 * 60_000, 0) && !cutByRun(false, 60_000, 0), "an answer in one piece is the run's own cut when it took minutes: nothing is sent meanwhile, so a line on the way may close");
 }
 
 console.log("bodies that would take the API down (a process with a 512 MB heap)");
