@@ -67,10 +67,14 @@ Faults first, then friction.
    model picker is shared with the paid plans' view; three friction fixes is this job's limit.
 5. Friction, left: **the status bar's Sign in (order B) lands on the page it was pressed on**, so a stranger who signs
    in first from home is back on home and must press Make my game again. Correct by design (`next`), one press more.
-6. Proposal (bigger, not built): **a shorter first wait.** 10 to 25 min is the slowest first playable of the set above.
+6. Proposal (built 2026-12-26, see the end of this item): **a shorter first wait.** 10 to 25 min is the slowest first playable of the set above.
    The first build already comes in two steps (a playable core, then the rest; "core playable at ~5-7" min on Haiku,
    `CLAUDE.md`'s table). Showing the core as soon as it plays, while the rest builds, would put a stranger's first game
    in front of them in about the time Tesana and Jabali claim. A change to the runner and the stage, not small.
+   **Built:** a new game on Fast can be played as soon as its core passes its check ("Ready to try. Still getting better."),
+   and the finished game is offered beside the one in play ("The finished game is ready." with Play it and Later), or simply
+   takes its place when nobody has played yet. One charge, at the end (`apps/server/README.md` "A first build's playable
+   core"). The wait now says "usually ready to try in 10 to 20 minutes" (`content/app.ts` `firstPlayMinutes`).
 
 ## What changed
 

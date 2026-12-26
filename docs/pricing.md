@@ -56,6 +56,9 @@ number (Rork, a0.dev, Base44, Emergent all sell exactly that).
   charged the AI it used until the Stop, at the normal rate, never more than the run's own cap or what the payer has, and
   Stop asks first. Free still: any Stop on the Free plan (it counts for the account's $1 a day of unfinished builds), a
   build still waiting in line, one that failed by itself before the Stop, one the model refused and one our server broke.
+  A first build on Fast that the player can already play (2026-12-26) is charged on every plan when it stops there: the game
+  is theirs. Free pays for the part they have, a paid plan for what the AI used until the Stop. When a later part of it fails by
+  itself, only the part they have is charged, on every plan.
   Deleting the game, leaving it or being removed from it while the build runs is the same Stop. In a game with several
   people the owner pays, as for a finished change, whoever stops it.
 - **The size check** (10-29): before a change on Fast or Smart is built, one cheap Haiku call (~$0.0003-0.001)
