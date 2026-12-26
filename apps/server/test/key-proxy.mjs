@@ -6,10 +6,30 @@
 // The spend stop (src/runs/spend-guard.ts, 2026-11-30): a fake 429 enforced_spend_limit_reached and a fake 400 "credit
 // balance is too low" trip it (builds paused, HQ told once, the agent gets a 400 it won't retry); other errors pass
 // through unchanged; the pause clears by itself; the $300 month warning goes out once per UTC month.
-import { createServer } from "node:http";
+// Launch check 12-25: a body of many tiny JSON values (32 MB of `{},`), which used to run the API out of heap, is refused
+// before it is parsed and the process (512 MB heap, as the 1 GB api container gives itself) lives; the biggest real request
+// (10 pictures and a long session) passes; one run holds at most 32 MB of bodies at once, all runs together at most 192 MB.
+import { spawn } from "node:child_process";
+import { createServer, request } from "node:http";
+import { connect } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// The proxy alone in a process of its own (`node key-proxy.mjs proxy-child`), started below with a small heap.
+if (process.argv[2] === "proxy-child") {
+  const { KeyProxy } = await import("../dist/runs/key-proxy.js");
+  const p = new KeyProxy();
+  const port = await p.listen(0, "127.0.0.1");
+  console.log(`READY ${port} ${Array.from({ length: 8 }, (_, i) => p.issue(`run ${i}`, "haiku", 5)).join(" ")}`);
+  let t = Date.now();
+  setInterval(() => {
+    if (Date.now() - t > 100) console.log(`BLOCKED ${Date.now() - t - 50}`);
+    t = Date.now();
+  }, 50);
+  await new Promise(() => {});
+}
 
 let failures = 0;
 const ok = (cond, what) => {
@@ -43,6 +63,21 @@ const upstream = createServer((req, res) => {
     const event = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
     event("message_start", { message: { id: "msg_2", usage: { input_tokens: 1000, output_tokens: 1, cache_creation_input_tokens: 200, cache_read_input_tokens: 300 } } });
     event("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+    if (max_tokens === 32000) {
+      // An answer the test cuts: 400 letters, then it goes on for ever (or, "upstream cuts", its connection ends).
+      event("content_block_delta", { index: 0, delta: { type: "text_delta", text: "x".repeat(400) } });
+      if (body.includes("upstream cuts")) setTimeout(() => res.destroy(), 50);
+      if (body.includes("upstream is busy")) {
+        event("error", { error: { type: "overloaded_error", message: "Overloaded" } });
+        res.end();
+      }
+      if (body.includes("nobody reads")) {
+        // More than the connections on the way hold, then an upstream that gives up on a caller who doesn't read.
+        for (let i = 0; i < 40; i++) event("ping", { pad: "x".repeat(1 << 20) });
+        setTimeout(() => res.destroy(), 12_000);
+      }
+      return;
+    }
     // Split across writes: the meter must handle an event arriving in pieces.
     res.write("event: content_block_delta\ndata: {\"type\":\"content_block_delta\",");
     setTimeout(() => {
@@ -80,8 +115,8 @@ const { usageCostUsd } = await import("../dist/credits/prices.js");
 const proxy = new KeyProxy();
 const port = await proxy.listen(0, "127.0.0.1");
 const token = proxy.issue("test run", "sonnet", 5);
-const call = (body, key = token) =>
-  fetch(`http://127.0.0.1:${port}/v1/messages`, {
+const call = (body, key = token, path = "/v1/messages") =>
+  fetch(`http://127.0.0.1:${port}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": key, "accept-encoding": "gzip" },
     body: JSON.stringify(body),
@@ -118,6 +153,46 @@ for (const [extra, what] of [
 ok(seenKeys.length === before, "none of them reached upstream");
 const custom = await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content: "hi" }], tools: [{ name: "Bash", description: "x", input_schema: { type: "object" } }] });
 ok(custom.status === 200 && seenKeys.length === before + 1, "custom tools only (Claude Code's own): passed through");
+// Launch check 12-26: a picture or document named by an address or a file id is ~130 bytes for up to a million tokens (nothing
+// is reserved for it), and Anthropic would fetch the address for a runner that has no internet. Refused wherever it can sit.
+const url = { type: "url", url: "https://example.invalid/a.pdf" };
+const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "aGk=" } };
+const inResult = (...content) => ({ type: "tool_result", tool_use_id: "t", content });
+const inDocument = (...content) => ({ type: "document", source: { type: "content", content } });
+const asked = (content, path) => call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [{ role: "user", content }] }, token, path).then((r) => r.status);
+const beforeSources = seenKeys.length;
+for (const [content, what] of [
+  [[{ type: "text", text: "read it" }, { type: "document", source: url }], "a document by its address"],
+  [[{ type: "image", source: url }], "an image by its address"],
+  [[{ type: "document", source: { type: "file", file_id: "file_x" } }], "a document by its file id"],
+  [[inResult(image, { type: "image", source: url })], "an address in a tool's result"],
+  [[inDocument({ type: "image", source: url })], "an address in a document's own content"],
+  [[inResult(inDocument({ type: "image", source: { type: "file", file_id: "file_x" } }))], "a file id in a document in a tool's result"],
+]) {
+  const got = [await asked(content), await asked(content, "/v1/messages/count_tokens")];
+  ok(got.join() === "403,403", `${what}: 403, count_tokens too (${got})`);
+}
+const system = (await call({ model: "claude-haiku-5-5", max_tokens: 10, messages: [], system: [{ type: "document", source: url }] })).status;
+ok(system === 403, `an address in the system prompt: 403 (${system})`);
+ok(seenKeys.length === beforeSources, `none of them reached upstream (${seenKeys.length - beforeSources})`);
+for (const [content, what] of [
+  [[image, { type: "document", source: { type: "text", media_type: "text/plain", data: "hi" } }, inDocument({ type: "text", text: "hi" }, image)], "a picture and documents sent whole"],
+  [[inResult({ type: "text", text: "hi" }, image), { type: "tool_result", tool_use_id: "u", content: "hi" }], "ordinary tool results"],
+  [[{ type: "tool_use", id: "t", name: "Write", input: { content: [{ source: url }], source: url } }], "a tool call whose own input has a source"],
+]) {
+  const got = await asked(content);
+  ok(got === 200, `${what}: passed through (${got})`);
+}
+const deep = (end) => JSON.parse(`${'{"type":"tool_result","content":['.repeat(3)}${JSON.stringify(end)}${"]}".repeat(3)}`);
+ok((await asked([deep({ type: "image", source: url })])) === 403, "an address three results deep: 403");
+// Looked through without a call per level, so a deep body can't run the API out of stack.
+const { refusedFeature } = await import("../dist/runs/key-proxy.js");
+const well = (end) => {
+  let block = end;
+  for (let i = 0; i < 30_000; i++) block = inResult(block);
+  return { messages: [{ role: "user", content: [block] }] };
+};
+ok(refusedFeature(well(image)) === null && refusedFeature(well({ type: "image", source: url })) !== null, "nested 30,000 deep: still found, and nothing breaks");
 proxy.revoke(token);
 ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 
@@ -126,7 +201,7 @@ ok(proxy.usageOf(token) === null, "revoked: no usage to read");
 // retry, never forwarded; the charge is capped the same way and never passes what the user has.
 console.log("the run's dollar limit");
 const { runLimitCredits, runLimitUsd, cappedCharge, CREDIT_USD, RUN_LIMIT_HOLDS } = await import("../dist/credits/credits.js");
-const { reserveUsd, CREDIT_LIMIT_FOR_AGENT } = await import("../dist/runs/key-proxy.js");
+const { reserveUsd, CREDIT_LIMIT_FOR_AGENT, cutByRun } = await import("../dist/runs/key-proxy.js");
 ok(RUN_LIMIT_HOLDS === 3 && CREDIT_USD === 0.06, "the limit is 3 holds, priced at 1 credit = $0.06 (credits.ts, the one rate)");
 ok(runLimitCredits(8, 100, 0) === 24, "hold 8, 100 credits: limit 24 (3 holds)");
 ok(runLimitCredits(8, 5, 0) === 5, "hold 8, 5 credits: limit 5 (what the user has)");
@@ -189,6 +264,163 @@ proxy.revoke(ftoken);
 const utoken = proxy.issue("unlimited run", "sonnet", 5);
 ok((await lcall(sonnetStream, utoken)).status === 200 && (await lcall(sonnetStream, utoken)).status === 200, "no limit given (TypePlay's own change): no dollar limit");
 proxy.revoke(utoken);
+
+// Launch check 12-25: an answer cut before its end was not metered at all, so a run could make any number of Opus answers and
+// close each one after its content. The run's charge counts the figures so far; its limit counts the call's whole reserve.
+console.log("a streamed answer cut before its end");
+{
+  const cutBody = (text = "hi") => ({ model: "claude-sonnet-5-5", max_tokens: 32000, stream: true, messages: [{ role: "user", content: text }] });
+  /** Reads until the answer's text has come, then closes the connection as a Stop or the agent's shell does. */
+  const cut = async (key) => {
+    const stop = new AbortController();
+    const r = await fetch(`http://127.0.0.1:${port}/v1/messages`, { method: "POST", headers: { "x-api-key": key }, body: JSON.stringify(cutBody()), signal: stop.signal });
+    let text = "";
+    if (r.status === 200) for await (const c of r.body) if (/xxxx/.test((text += Buffer.from(c)))) break;
+    stop.abort();
+    await new Promise((d) => setTimeout(d, 500));
+    return r.status;
+  };
+  const ctoken = proxy.issue("cut run", "sonnet", 5, { maxUsd: 0.5 });
+  ok((await cut(ctoken)) === 200, "an answer cut after its first text");
+  const cu = proxy.usageOf(ctoken);
+  const soFar = usageCostUsd("sonnet", { input: 1000, output: 100, cacheWrite: 200, cacheRead: 300 });
+  ok(Math.abs(cu.costUsd - soFar) < 1e-12 && cu.usage.input === 1000 && cu.usage.output === 100, `metered: $${cu.costUsd} (message_start's input, and the 400 letters that came as 100 tokens)`);
+  const statuses = [];
+  for (let i = 0; i < 4; i++) statuses.push(await cut(ctoken));
+  ok(statuses.join() === "200,400,400,400", `a $0.50 limit holds two cut answers of up to $0.32 each, then refuses (${statuses.join()})`);
+  proxy.revoke(ctoken);
+  const utok = proxy.issue("upstream cut run", "sonnet", 5);
+  const ended = await Promise.race([call(cutBody("upstream cuts"), utok).then((r) => r.text()).then(() => "ended", () => "cut"), new Promise((d) => setTimeout(() => d("still waiting"), 3000))]);
+  ok(ended === "cut", `Anthropic cuts the answer: the agent's connection is cut too, so it tries again (${ended})`);
+  ok(Math.abs(proxy.usageOf(utok).costUsd - soFar) < 1e-12, "and that answer is metered");
+  proxy.revoke(utok);
+  // Broken on Anthropic's side or by the network: the limit counts what is known of it, or a few of them would end a
+  // healthy run as "reached its credit limit" (12-26). $0.50 holds one whole reserve of $0.32, not two.
+  for (const why of ["upstream cuts", "upstream is busy"]) {
+    const t = proxy.issue("healthy run", "sonnet", 5, { maxUsd: 0.5 });
+    for (let i = 0; i < 6; i++) await call(cutBody(why), t).then((r) => r.text()).catch(() => {});
+    const s = (await call({ model: "claude-sonnet-5-5", max_tokens: 1000, stream: true, messages: [] }, t)).status;
+    ok(s === 200, `6 answers that broke by themselves (${why}), then the next call goes (${s}; metered $${proxy.usageOf(t).costUsd.toFixed(4)} of $0.50)`);
+    proxy.revoke(t);
+  }
+  // A run can make the other side cut too: it stops reading, and the answer has nowhere to go. That one is its own.
+  const slow = proxy.issue("run that doesn't read", "sonnet", 5, { maxUsd: 0.5 });
+  const unread = () =>
+    new Promise((resolve) => {
+      const q = request({ host: "127.0.0.1", port, path: "/v1/messages", method: "POST", headers: { "x-api-key": slow } }, (res) => {
+        res.on("error", () => {});
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve(res.statusCode);
+        }
+        res.on("close", () => resolve(200));
+        setTimeout(() => res.resume(), 13_000); // reads on once it is cut
+      });
+      q.on("error", () => resolve("error"));
+      q.end(JSON.stringify(cutBody("nobody reads")));
+    });
+  const unreads = [await unread(), await unread(), await unread()];
+  ok(unreads.join() === "200,200,400", `an answer cut because the run didn't read it counts its whole reserve (${unreads.join()})`);
+  proxy.revoke(slow);
+  ok(cutByRun(true, 60_000, 10_001) && !cutByRun(true, 14 * 60_000, 200), "a stream is the run's own cut when it held it up for over 10 s, however long it took");
+  ok(cutByRun(false, 5 * 60_000, 0) && !cutByRun(false, 60_000, 0), "an answer in one piece is the run's own cut when it took minutes: nothing is sent meanwhile, so a line on the way may close");
+}
+
+console.log("bodies that would take the API down (a process with a 512 MB heap)");
+{
+  // Its own upstream, which only counts what reaches it: nothing is parsed here either.
+  let reached = 0;
+  const sink = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      reached++;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ content: [], usage: JSON_USAGE }));
+    });
+  });
+  await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+  const child = spawn(process.execPath, ["--max-old-space-size=512", fileURLToPath(import.meta.url), "proxy-child"], {
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...process.env, ANTHROPIC_UPSTREAM: `http://127.0.0.1:${sink.address().port}` },
+  });
+  let exit = null;
+  child.on("exit", (code, signal) => (exit = code ?? signal));
+  let said = "";
+  child.stdout.on("data", (d) => (said += d));
+  for (let i = 0; i < 300 && !/READY.*\n/.test(said); i++) await new Promise((r) => setTimeout(r, 100));
+  const [, cport, ...tokens] = /READY (.*)/.exec(said)[1].split(" ").reduce((a, x) => (a.push(x), a), [""]);
+  /** Sends `body` (a Buffer) with a run's token; `stall`: all but its last byte, then waits. The answer's status, or the
+   * connection's error; `end()` sends the rest. */
+  const post = (body, key, stall = false) => {
+    let req;
+    const status = new Promise((resolve) => {
+      req = request({ host: "127.0.0.1", port: cport, path: "/v1/messages", method: "POST", headers: { "x-api-key": key, "content-type": "application/json", "content-length": body.length } }, (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+        res.on("error", () => resolve("cut"));
+      });
+      req.on("error", (e) => resolve(e.code));
+      if (stall) req.write(body.subarray(0, body.length - 1));
+      else req.end(body);
+    });
+    return { status, end: () => req.end(body.subarray(body.length - 1)) };
+  };
+  const head = '{"model":"claude-haiku-5-5","max_tokens":10,"messages":[';
+  const MB32 = 32 * 1024 * 1024;
+  const fill = (unit) => Buffer.from(head + unit.repeat(Math.floor((MB32 - 200) / unit.length)) + "0]}");
+  for (const [unit, what] of [["{},", "empty objects"], ["[],", "empty lists"], ['"",', "empty texts"], ["1,", "numbers"], ['{"a":{"b":1}},', "nested objects"]]) {
+    const s = await post(fill(unit), tokens[0]).status;
+    ok(s === 413, `32 MB of ${what}: 413 (${s})`);
+    await new Promise((r) => setTimeout(r, 100));
+    if (exit !== null) break;
+  }
+  ok(exit === null, `the process is alive (${exit === null ? "yes" : `it exited with ${exit}`})`);
+  if (exit === null) {
+    ok(reached === 0, "none of them reached upstream");
+    // The biggest real request: 10 pictures of 2 MB each (a view of 1.15 megapixels is at most ~1 MB) in base64, and a
+    // session of 600 turns, each a tool call and its answer with 4 KB of game code (its braces are text, not JSON).
+    const code = 'func _process(delta): var a = {"x": [1, 2], "y": {"z": 3}}\n'.repeat(70);
+    const turns = Array.from({ length: 600 }, (_, i) => [
+      { role: "assistant", content: [{ type: "text", text: "Next step." }, { type: "tool_use", id: `t${i}`, name: "Edit", input: { file_path: "/data/a.gd", old_string: "x", new_string: "y", replace_all: false } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: `t${i}`, content: [{ type: "text", text: code }] }] },
+    ]).flat();
+    const pictures = Array.from({ length: 10 }, () => ({ type: "image", source: { type: "base64", media_type: "image/webp", data: "Ab3/".repeat(700_000) } }));
+    const real = Buffer.from(JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 32000, system: "s".repeat(20_000), messages: [{ role: "user", content: pictures }, ...turns] }));
+    const s = await post(real, tokens[0]).status;
+    ok(s === 200 && reached === 1, `the biggest real request passes: ${(real.length / 1048576).toFixed(1)} MB, 10 pictures and 600 turns (${s})`);
+    ok((await post(Buffer.alloc(33 * 1024 * 1024, 32), tokens[0]).status) === 413, "33 MB: 413, an answer and not a cut connection");
+    // Bodies held at once. One run: a second big one waits its turn (429, which Claude Code tries again); a small one goes.
+    const big = Buffer.from(head + '"' + "A".repeat(30 * 1024 * 1024) + '"]}');
+    const small = Buffer.from(head + '"hi"]}');
+    const held = [post(big, tokens[0], true)];
+    await new Promise((r) => setTimeout(r, 500));
+    ok((await post(big, tokens[0]).status) === 429, "a second 30 MB body of the same run while the first still arrives: 429");
+    ok((await post(small, tokens[0]).status) === 200, "a small one of the same run goes");
+    for (let i = 1; i < 6; i++) held.push(post(big, tokens[i], true));
+    await new Promise((r) => setTimeout(r, 1500));
+    ok((await post(big, tokens[6]).status) === 429, "six runs hold 180 MB: a seventh run's 30 MB waits (429)");
+    ok((await post(small, tokens[7]).status) === 200, "another run's ordinary request still goes");
+    for (const h of held) h.end();
+    const done = await Promise.all(held.map((h) => h.status));
+    ok(done.every((x) => x === 200), `the six held ones all pass once they are whole (${done.join()})`);
+    ok((await post(big, tokens[6]).status) === 200, "then the seventh goes too");
+    // Bodies that are announced and never come hold nothing (12-26: six of 32 MB stopped every run's calls for over a minute).
+    const idle = tokens.slice(0, 6).map((key) => {
+      const s = connect(Number(cport), "127.0.0.1", () => s.write(`POST /v1/messages HTTP/1.1\r\nHost: x\r\nx-api-key: ${key}\r\ncontent-length: ${MB32}\r\n\r\n{`));
+      s.on("error", () => {});
+      return s;
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    const others = [await post(small, tokens[7]).status, await post(real, tokens[6]).status];
+    ok(others.join() === "200,200", `six runs announce 32 MB and send one byte: the others' calls go, a big one too (${others.join()})`);
+    for (const s of idle) s.destroy();
+    const blocked = Math.max(0, ...[...said.matchAll(/BLOCKED (\d+)/g)].map((m) => Number(m[1])));
+    ok(exit === null && blocked < 2000, `the process is alive, its longest pause ${blocked} ms`);
+  }
+  child.kill();
+  sink.close();
+}
 
 proxy.onModuleDestroy();
 

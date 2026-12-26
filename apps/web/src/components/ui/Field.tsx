@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 import { cx } from "./cx";
 import { ErrorLine } from "./ErrorLine";
 
@@ -141,7 +141,8 @@ function fitHeight(el: HTMLTextAreaElement, grow: number) {
 /**
  * Words over more than one line (the idea, a change, a note): the Field box with a textarea that grows with its words up
  * to `grow` pixels, then scrolls. `count` shows the letters left near the limit; `action` sits in the box after the
- * words (the home page's Make my game, Add pictures); `before` in the box before them (the pictures to send).
+ * words (the home page's Make my game, Add pictures); `before` in the box before them (the pictures to send). `cut`:
+ * said in the hint's place after a paste that `maxLength` cut, until the next change.
  */
 export function TextArea({
   id,
@@ -160,10 +161,13 @@ export function TextArea({
   count,
   action,
   before,
+  cut,
   value,
   ref,
+  onPaste,
+  onChange,
   ...area
-}: FieldProps & Omit<ComponentPropsWithRef<"textarea">, "id" | "value"> & { value: string; grow?: number; count?: Count; action?: ReactNode; before?: ReactNode }) {
+}: FieldProps & Omit<ComponentPropsWithRef<"textarea">, "id" | "value"> & { value: string; grow?: number; count?: Count; action?: ReactNode; before?: ReactNode; cut?: string }) {
   const own = useRef<HTMLTextAreaElement | null>(null);
   useLayoutEffect(() => {
     const el = own.current;
@@ -204,6 +208,10 @@ export function TextArea({
   }, [grow]);
   const left = lettersLeft(count, value);
   const countId = left !== null ? `${id}-count` : undefined;
+  // The browser cuts a paste at maxLength without a word. The change it makes comes right after the paste event (none at
+  // all in a full box), so the change that belongs to it keeps the line and the next one takes it away.
+  const [wasCut, setWasCut] = useState(false);
+  const pasting = useRef(false);
   return (
     <>
       {label !== undefined && (
@@ -222,13 +230,26 @@ export function TextArea({
           }}
           id={id}
           value={value}
-          aria-describedby={describe(id, { hint, error, describedBy }, countId)}
+          onPaste={(e) => {
+            onPaste?.(e);
+            if (!cut || !area.maxLength || e.defaultPrevented) return;
+            const { selectionStart, selectionEnd } = e.currentTarget;
+            const pasted = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+            setWasCut(value.length - (selectionEnd - selectionStart) + pasted.length > area.maxLength);
+            pasting.current = true;
+            setTimeout(() => (pasting.current = false));
+          }}
+          onChange={(e) => {
+            if (!pasting.current) setWasCut(false);
+            onChange?.(e);
+          }}
+          aria-describedby={describe(id, { hint: hint || wasCut, error, describedBy }, countId)}
           aria-invalid={error ? true : area["aria-invalid"]}
         />
         {action}
       </div>
       {left !== null && <CountLine id={countId!} left={left} full={count!.full} unit={count!.unit} />}
-      <Below id={id} hint={hint} error={error} />
+      {wasCut && !error ? <ErrorLine id={`${id}-hint`}>{cut}</ErrorLine> : <Below id={id} hint={hint} error={error} />}
     </>
   );
 }

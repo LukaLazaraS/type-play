@@ -5,6 +5,7 @@
 //   npm run build -w @typeplay/server && npm run test:billing -w @typeplay/server
 // Makes its own users (dev:bill-<time>-*@test.local), events (evt_bill<time>_*) and payments, and removes them.
 import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import pg from "pg";
 import { freePort } from "../../../scripts/test-run.mjs";
@@ -20,6 +21,14 @@ const API = `http://127.0.0.1:${PORT}`;
 const SECRET = "pdl_ntfset_test_secret_current_0000000000000000";
 const PREVIOUS = "pdl_ntfset_test_secret_previous_000000000000000";
 const stub = await startStub();
+// HQ's alert address (notify/hq-alert.ts): what it was sent.
+const hqTexts = [];
+const hqServer = createServer((req, res) => {
+  let text = "";
+  req.on("data", (d) => (text += d));
+  req.on("end", () => (hqTexts.push(text), res.end("ok")));
+});
+await new Promise((r) => hqServer.listen(0, "127.0.0.1", r));
 // The in-process services (checkout, plan change, refund lookups) read the same settings as the API we spawn.
 const paddleEnv = {
   PADDLE_ENV: "sandbox",
@@ -33,8 +42,11 @@ const paddleEnv = {
   PADDLE_PRICE_ULTRAPLUS: PRICE_IDS.ultraplus,
   PADDLE_PRICE_PACK: PRICE_IDS.pack,
   BILLING_JOBS: "0",
+  BILLING_CALLS_PER_MIN: "1000", // one user here sends more in a minute than anyone may; the limit has its own section
   DEV_AUTH: "1",
   AGENT_FAKE: "1",
+  HQ_ALERT_URL: `http://127.0.0.1:${hqServer.address().port}`,
+  HEALTH_REPORT: "0",
 };
 Object.assign(process.env, paddleEnv);
 const { signBody } = await import("../dist/billing/paddle.signature.js");
@@ -236,7 +248,9 @@ async function main() {
   ok(txnA?.body.items[0].price_id === PRICE_IDS.medium && txnA.body.custom_data.userId === devId(A) && txnA.body.custom_data.item === "plan:medium" && txnA.body.custom_data.consentVersion === "v1" && txnA.body.collection_mode === "automatic", "the transaction names the price, the user, the item and the consent");
   ok(/^ctm_/.test((await userRow(A)).paddleCustomerId ?? ""), "User.paddleCustomerId stored");
   ok((await billing.checkoutStatus(userA, coA.transactionId)).status === "open", "checkout status: open");
-  ok((await caught(async () => billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent()))) === null && (await db.query(`SELECT count(*)::int AS n FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'abandoned'`, [devId(A)])).rows[0].n === 1, "a second checkout abandons the first session");
+  ok((await billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent())).transactionId === coA.transactionId, "the same item again: the open checkout");
+  ok((await caught(async () => billing.createCheckout(await fresh(A), parseItem("plan:high"), consent()))) === null && (await db.query(`SELECT count(*)::int AS n FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'abandoned'`, [devId(A)])).rows[0].n === 1, "a checkout for another item abandons the first session");
+  await billing.createCheckout(await fresh(A), parseItem("plan:medium"), consent());
   const coA2 = (await db.query(`SELECT id FROM "CheckoutSession" WHERE "userId" = $1 AND status = 'open'`, [devId(A)])).rows[0].id;
   // Paddle's side: the buyer pays. The simulator's order: subscription.created, subscription.activated, transaction.completed (plus noise).
   const tA = stub.complete(coA2);
@@ -964,6 +978,149 @@ async function main() {
   stub.state.clockAheadMs = 0;
   ok(cancelN.status === 200 && cancelN.body.cancelsAt === subN.current_billing_period.ends_at, `a cancel right after a webhook stamped 30 s ahead: applied from Paddle's answer at once, not skipped as older (${JSON.stringify(cancelN.body)})`);
 
+  // ---- Money that needs a person (2026-12-25) -----------------------------------------------------------------
+  console.log("a second paid checkout: HQ is told, and the buyer reads that the payment arrived");
+  const T = token("t");
+  const buy = (tok, item) => api(tok, "POST", "/billing/checkout", { item, consentVersion: "v1", acceptedTerms: true });
+  /** A paying customer: the checkout, paid, its webhook. */
+  const onPlan = async (tok, plan = "medium") => {
+    const t = stub.complete((await buy(tok, `plan:${plan}`)).body.transactionId);
+    await deliver(ev("transaction.completed", t));
+    return { t, sub: stub.state.subscriptions.get(t.subscription_id) };
+  };
+  const coT1 = await buy(T, "plan:medium"); // two tabs, both paid
+  const coT2 = await buy(T, "plan:high");
+  await deliver(ev("transaction.completed", stub.complete(coT1.body.transactionId)));
+  const secondT = ev("transaction.completed", stub.complete(coT2.body.transactionId));
+  ok((await deliver(secondT)).status === "parked" && (await credits(T)) === 120, "the second payment is parked, nothing granted twice");
+  const seenT = await api(T, "GET", `/billing/checkout/${coT2.body.transactionId}`);
+  ok(seenT.body.status === "review" && /payment arrived/i.test(seenT.body.message ?? "") && !/refund/i.test(seenT.body.message), `its checkout says so (${JSON.stringify(seenT.body)})`);
+  const pulledT = await api(T, "POST", `/billing/checkout/${coT2.body.transactionId}/verify`);
+  ok(pulledT.body.status === "review", `and so does the pull (${JSON.stringify(pulledT.body)})`);
+  await sleep(500);
+  ok(hqTexts.filter((x) => x.includes(secondT.event_id)).length === 1 && /parked/.test(hqTexts.find((x) => x.includes(secondT.event_id)) ?? ""), "HQ got one message naming the parked event");
+  ok(hqTexts.some((x) => x.includes(brokenEv.event_id) && /gave up/.test(x)), "and one for the event given up after 20 tries");
+  const { collectHealth } = await import("../dist/notify/health-report.js");
+  const needsLook = (await collectHealth(prisma)).payments;
+  ok(needsLook?.parked >= 5, `the daily report counts them (${JSON.stringify(needsLook)})`);
+
+  // ---- A failed renewal is not a dead end (2026-12-25) ----------------------------------------------------------
+  console.log("past due: cancel works, and after the lapse a new plan can be bought");
+  const pastDue = async (tok, sub) => {
+    sub.status = "past_due";
+    await deliver(ev("subscription.past_due", sub, { at: Date.now() + 1000 }));
+    sub.updated_at = new Date(Date.now() + 2000).toISOString();
+    stub.state.clockAheadMs = 5000;
+  };
+  const lapse = async (tok) => {
+    await db.query(`UPDATE "User" SET "periodEndsAt" = now() - interval '25 hours', "nextSettleAt" = now() - interval '1 hour' WHERE id = $1`, [devId(tok)]);
+    return (await api(tok, "GET", "/me")).body;
+  };
+  const U = token("u");
+  const { sub: subU } = await onPlan(U);
+  await pastDue(U, subU);
+  const cancelU = await api(U, "POST", "/billing/cancel");
+  const meU = (await api(U, "GET", "/me")).body;
+  ok(cancelU.status === 200 && subU.status === "canceled" && stub.callsTo("POST", /\/cancel$/).at(-1).body.effective_from === "immediately", `past due: POST /billing/cancel ends it at Paddle now (${cancelU.status} ${JSON.stringify(cancelU.body)})`);
+  ok(meU.plan === "free" && meU.billing.status === "free" && (await buy(U, "plan:medium")).status === 201, "they are on Free, and can buy again");
+  const V = token("v");
+  const { sub: subV } = await onPlan(V);
+  await pastDue(V, subV);
+  ok((await buy(V, "plan:high")).status === 409 && subV.status === "past_due", "past due and still on the plan: a second plan is still a 409");
+  ok((await lapse(V)).plan === "free", "a day after the period they are on Free");
+  stub.state.fail.lock30 = true;
+  const refusedV = await buy(V, "plan:high");
+  stub.state.fail.lock30 = false;
+  ok(refusedV.status === 409 && subV.status === "past_due", `Paddle won't end the old plan: no new checkout, or both would bill (${refusedV.status})`);
+  const coV = await buy(V, "plan:high");
+  ok(coV.status === 201 && subV.status === "canceled", `after the lapse a new plan's checkout opens, the old subscription ended first (${coV.status} ${JSON.stringify(coV.body)})`);
+  if (coV.status === 201) await deliver(ev("transaction.completed", stub.complete(coV.body.transactionId)));
+  ok((await userRow(V)).plan === "high" && (await credits(V)) === 295, "paid: High, 275 credits and the free 20");
+  const W = token("w");
+  const { sub: subW } = await onPlan(W);
+  await pastDue(W, subW);
+  await lapse(W);
+  stub.state.subscriptions.get(subW.id).status = "canceled"; // Paddle gave up on the card meanwhile
+  const cancelW = await api(W, "POST", "/billing/cancel");
+  ok(cancelW.status === 200 && (await userRow(W)).subscriptionStatus === "canceled", `cancel after the lapse, ended at Paddle already: 200, and ours says so (${cancelW.status})`);
+  stub.state.clockAheadMs = 0;
+
+  // ---- One account can't use up our calls to Paddle (2026-12-25) --------------------------------------------------
+  console.log("Paddle's 240 calls a minute are for everyone: a limit per user, one open checkout per item");
+  const limited = await spawnApi(await freePort(), { BILLING_CALLS_PER_MIN: "" });
+  const at = async (tok, method, path, body) => {
+    const r = await fetch(limited.url + path, { method, headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json() };
+  };
+  const medium = { item: "plan:medium", consentVersion: "v1", acceptedTerms: true };
+  const X = token("x");
+  const txnsBefore = stub.callsTo("POST", /^\/transactions$/).length;
+  const many = [];
+  for (let i = 0; i < 30; i++) many.push(await at(X, "POST", "/billing/checkout", medium));
+  const refusedX = many.filter((r) => r.status === 429);
+  ok(refusedX.length >= 5 && refusedX[0].body.error === "too_many" && /in a minute/.test(refusedX[0].body.message), `30 checkouts in a row: ${many.length - refusedX.length} answered, then 429 (${JSON.stringify(refusedX[0]?.body)})`);
+  ok(new Set(many.filter((r) => r.status === 201).map((r) => r.body.transactionId)).size === 1 && stub.callsTo("POST", /^\/transactions$/).length === txnsBefore + 1, "the open checkout for the same item is used again: one transaction at Paddle");
+  ok((await at(X, "POST", "/billing/portal")).status === 429 && (await at(X, "GET", "/billing")).status === 200, "the limit covers the other Paddle routes, not the page's own read");
+  ok((await at(token("x2"), "POST", "/billing/checkout", medium)).status === 201, "another user's checkout still opens");
+  stub.state.fail.rate = true;
+  const busyPaddle = await at(token("x3"), "POST", "/billing/checkout", medium);
+  stub.state.fail.rate = false;
+  ok(busyPaddle.status === 429 && /in a minute/.test(busyPaddle.body.message), `Paddle's own 429: "in a minute", not "in an hour" (${JSON.stringify(busyPaddle.body)})`);
+  limited.kill();
+
+  // ---- A plan change waits for the one before it (2026-12-25) -----------------------------------------------------
+  console.log("two plan changes before Paddle's webhook");
+  const Z = token("z");
+  const { t: tZ, sub: subZ } = await onPlan(Z);
+  const changes = () => stub.callsTo("PATCH", /^\/subscriptions\/sub_[^/]+$/).length;
+  const changesBefore = changes();
+  const race = await Promise.all([api(Z, "POST", "/billing/plan-change", { plan: "ultraplus" }), api(Z, "POST", "/billing/plan-change", { plan: "ultraplus" })]);
+  ok(race.map((r) => r.status).sort().join() === "200,409" && changes() === changesBefore + 1, `two at once: one goes through (${race.map((r) => r.status)})`);
+  const thenHigh = await api(Z, "POST", "/billing/plan-change", { plan: "high" });
+  ok(thenHigh.status === 409 && /being confirmed/.test(thenHigh.body.message) && changes() === changesBefore + 1 && subZ.items[0].price.id === PRICE_IDS.ultraplus, `another before the webhook: a plain 409, nothing changed at Paddle (${thenHigh.status} ${JSON.stringify(thenHigh.body)})`);
+  await deliver(ev("transaction.completed", stub.makeTransaction({ origin: "subscription_update", customerId: tZ.customer_id, subscriptionId: subZ.id, customData: tZ.custom_data, lines: [{ price_id: PRICE_IDS.ultraplus, rate: 0.5 }, { price_id: PRICE_IDS.medium, rate: 0.5, negative: true }] })));
+  ok((await userRow(Z)).plan === "ultraplus" && (await api(Z, "GET", "/billing/plan-change?plan=high")).status === 200, "once it is confirmed the next change can be asked for");
+  const Z2 = token("z2");
+  await onPlan(Z2);
+  stub.state.prorationRate = 0;
+  const free = await api(Z2, "POST", "/billing/plan-change", { plan: "high" });
+  stub.state.prorationRate = undefined;
+  ok(free.status === 409 && changes() === changesBefore + 1, `an "up" that costs nothing now is refused (${free.status} ${JSON.stringify(free.body)})`);
+
+  // ---- Events out of order after an outage (2026-12-25) -----------------------------------------------------------
+  console.log("a refund before its payment; a renewal after the cancel");
+  const Y = token("y");
+  const tY = stub.complete((await buy(Y, "plan:medium")).body.transactionId);
+  const adjY = { id: `adj_early_${stamp}`, action: "refund", type: "full", status: "approved", transaction_id: tY.id, subscription_id: tY.subscription_id, customer_id: tY.customer_id, currency_code: "USD", reason: "test", items: [], totals: { subtotal: "2000", tax: "200", total: "2200", currency_code: "USD" } };
+  const early = ev("adjustment.updated", adjY);
+  await hook(early);
+  await sleep(1500);
+  const earlyRow = await eventRow(early.event_id);
+  ok(earlyRow.status === "received" && earlyRow.attempts === 1 && earlyRow.nextTryAt > new Date(), `the refund waits for its payment (${earlyRow.status}, ${earlyRow.error})`);
+  await deliver(ev("transaction.completed", tY));
+  await db.query(`UPDATE "PaddleEvent" SET "nextTryAt" = now() - interval '1 second' WHERE id = $1 AND status = 'received'`, [early.event_id]);
+  await deliver(ev("transaction.payment_failed", { id: "txn_kick2", custom_data: { userId: "dev-nobody" } }));
+  await sleep(1000);
+  ok((await eventRow(early.event_id)).status === "processed" && (await credits(Y)) === 20 && (await userRow(Y)).plan === "free", `then it is applied: 20 credits, Free (${await credits(Y)}, ${(await userRow(Y)).plan})`);
+  const orphan = ev("adjustment.updated", { ...adjY, id: `adj_orphan_${stamp}`, transaction_id: "txn_nobodys" });
+  await hook(orphan);
+  await sleep(1000);
+  await db.query(`UPDATE "PaddleEvent" SET attempts = 19, "nextTryAt" = now() - interval '1 second' WHERE id = $1 AND status = 'received'`, [orphan.event_id]);
+  await deliver(ev("transaction.payment_failed", { id: "txn_kick3", custom_data: { userId: "dev-nobody" } }));
+  await sleep(1000);
+  const orphanRow = await eventRow(orphan.event_id);
+  ok(orphanRow.status === "parked" && orphanRow.attempts === 20, `a payment that never comes: parked after the last try (${orphanRow.status}, ${orphanRow.attempts})`);
+
+  const BB = token("bb");
+  const { t: tBB, sub: subBB } = await onPlan(BB);
+  Object.assign(subBB, { status: "canceled", scheduled_change: null, current_billing_period: null, next_billed_at: null });
+  await deliver(ev("subscription.canceled", subBB, { at: Date.now() + 5000 }));
+  const lateRow = await deliver(ev("transaction.completed", stub.makeTransaction({ origin: "subscription_recurring", customerId: tBB.customer_id, subscriptionId: subBB.id, customData: tBB.custom_data, lines: [{ price_id: PRICE_IDS.medium }], billingPeriod: { starts_at: new Date().toISOString(), ends_at: monthLater(new Date()).toISOString() } })));
+  const uBB = await userRow(BB);
+  ok(lateRow.status === "processed" && uBB.plan === "free" && uBB.subscriptionStatus === "canceled" && (await credits(BB)) === 120, `a renewal's payment after the cancel: its 100 credits, still Free and canceled (${uBB.plan}, ${uBB.subscriptionStatus}, ${await credits(BB)})`);
+  const againBB = await buy(BB, "plan:medium");
+  ok(againBB.status === 201, `and they can buy again (${againBB.status})`);
+
   // ---- The start-up guards -----------------------------------------------------------------------------------
   console.log("start-up: a catalog mismatch refuses to start; Paddle down means 503 until it answers");
   stub.state.fail.priceMismatch = { [PRICE_IDS.high]: { unit_price: { amount: "4500", currency_code: "USD" } } };
@@ -1024,6 +1181,7 @@ async function cleanup() {
   await db.end();
   await prisma.$disconnect();
   await stub.close();
+  hqServer.close();
   const { rmSync, existsSync, readdirSync } = await import("node:fs");
   const DATA = resolve(process.env.DATA_DIR || join(root, "data"));
   const BUILDS = resolve(process.env.GAMES_BUILDS_DIR || join(root, "apps/games/builds"));

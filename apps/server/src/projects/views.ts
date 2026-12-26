@@ -22,6 +22,7 @@ import { picksOf } from "../games/picks.js";
 import type { Attachment, Message, Project, User, Version } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
 import { RunRegistry } from "../runs/registry.js";
+import { isStopped } from "../runs/stopped.js";
 import { questionsOf } from "./questions.js";
 
 /** A message row as views read it: with its pictures (in their order) and its author when they were read with it. */
@@ -33,6 +34,10 @@ type MessageRow = Message & {
 /** What to read with a message so `toMessage` can say who sent it (pair developing). */
 export const WITH_AUTHOR = { author: { select: PERSON } } as const;
 
+/** A game's newest message, as far as its summary needs it (`asking`). */
+type LastMessage = Pick<Message, "role" | "status" | "questions">;
+const LAST_MESSAGE = { orderBy: { createdAt: "desc" }, take: 1, select: { role: true, status: true, questions: true } } as const;
+
 export function toMessage(m: MessageRow): MessageView {
   const view: MessageView = { id: m.id, role: m.role, text: m.text, createdAt: m.createdAt.toISOString() };
   if (m.author) view.by = personOf(m.author);
@@ -42,6 +47,7 @@ export function toMessage(m: MessageRow): MessageView {
     if (m.effort) view.effort = m.effort as Effort;
     if (m.status) view.status = m.status;
     if (m.status && m.status !== "running" && m.status !== "queued") view.credits = Number(m.credits ?? 0);
+    if (m.status === "failed" && isStopped(m.text)) view.stopped = true;
     if (m.versionN != null) view.versionN = m.versionN;
     if (m.startedAt) view.startedAt = m.startedAt.toISOString();
     if (m.startedAt && m.finishedAt) view.finishedAt = m.finishedAt.toISOString();
@@ -66,8 +72,9 @@ export class ProjectViews {
     private readonly gallery: GalleryService,
   ) {}
 
-  /** `current`: the newest version (the one playing), or null before the first build; `plays`: all time. */
-  summaryOf(p: Project, current: Pick<Version, "buildId" | "poster" | "icon"> | null, plays: number): ProjectSummary {
+  /** `current`: the newest version (the one playing), or null before the first build; `plays`: all time; `last`: the
+   * newest message. */
+  summaryOf(p: Project, current: Pick<Version, "buildId" | "poster" | "icon"> | null, plays: number, last: LastMessage | undefined): ProjectSummary {
     const status = this.runs.status(p.id);
     const queue = status === "queued" ? this.runs.placeOf(p.id) : null;
     const picks = picksOf({ genre: p.pickedGenre, tags: p.tags });
@@ -81,6 +88,7 @@ export class ProjectViews {
       buildId: current?.buildId ?? null,
       status,
       ...(queue ? { queue } : {}),
+      asking: status === "idle" && last?.role === "agent" && last.status === "done" && !!questionsOf(last.questions),
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
       shared: p.shared,
@@ -103,9 +111,9 @@ export class ProjectViews {
   async summary(projectId: string): Promise<ProjectSummary> {
     const p = await this.prisma.project.findUniqueOrThrow({
       where: { id: projectId },
-      include: { versions: { orderBy: { n: "desc" }, take: 1 } },
+      include: { versions: { orderBy: { n: "desc" }, take: 1 }, messages: LAST_MESSAGE },
     });
-    return this.summaryOf(p, p.versions[0] ?? null, await this.playsOf(projectId));
+    return this.summaryOf(p, p.versions[0] ?? null, await this.playsOf(projectId), p.messages[0]);
   }
 
   /** A shared game with a build, for anyone (the share page); 404 otherwise, the same for "private" and "missing".
@@ -142,22 +150,22 @@ export class ProjectViews {
     const rows = await this.prisma.project.findMany({
       where: { ownerId: userId },
       orderBy: { updatedAt: "desc" },
-      include: { versions: { orderBy: { n: "desc" }, take: 1 } },
+      include: { versions: { orderBy: { n: "desc" }, take: 1 }, messages: LAST_MESSAGE },
     });
     const plays = await this.gallery.totals(rows.map((p) => p.id));
-    return rows.map((p) => this.summaryOf(p, p.versions[0] ?? null, plays.get(p.id) ?? 0));
+    return rows.map((p) => this.summaryOf(p, p.versions[0] ?? null, plays.get(p.id) ?? 0, p.messages[0]));
   }
 
   /** GET /shared: the games this account builds with their owners (pair developing), the newest change first. */
   async shared(userId: string): Promise<SharedGame[]> {
     const rows = await this.prisma.projectMember.findMany({
       where: { userId },
-      include: { project: { include: { versions: { orderBy: { n: "desc" }, take: 1 }, owner: { select: PERSON } } } },
+      include: { project: { include: { versions: { orderBy: { n: "desc" }, take: 1 }, messages: LAST_MESSAGE, owner: { select: PERSON } } } },
     });
     rows.sort((a, b) => b.project.updatedAt.getTime() - a.project.updatedAt.getTime());
     const plays = await this.gallery.totals(rows.map((r) => r.projectId));
     return rows.map((r) => ({
-      ...this.summaryOf(r.project, r.project.versions[0] ?? null, plays.get(r.projectId) ?? 0),
+      ...this.summaryOf(r.project, r.project.versions[0] ?? null, plays.get(r.projectId) ?? 0, r.project.messages[0]),
       owner: personOf(r.project.owner),
       role: r.role,
       since: r.createdAt.toISOString(),
@@ -181,7 +189,7 @@ export class ProjectViews {
     const current = p.versions.at(-1) ?? null;
     const plan = p.owner.plan as PlanId;
     return {
-      ...this.summaryOf(p, current, await this.playsOf(projectId)),
+      ...this.summaryOf(p, current, await this.playsOf(projectId), p.messages.at(-1)),
       messages: p.messages.map(toMessage),
       versions: p.versions.map(toVersion),
       currentVersion: p.currentVersion,

@@ -211,6 +211,73 @@
     setTimeout(rest, 4400);
   };
 
+  // Each game keeps its saves in a database of its own (launch check 2026-12-25). Godot's web build keeps user:// in one
+  // IndexedDB, "/userfs", in a folder named after the game's title: two games of the same title shared a save.
+  const SHARED = "/userfs";
+  // The day this loader is surely live: a first version built after it has no saves in the shared database.
+  const SHARED_UNTIL = "2027-01-10";
+  // The game an id belongs to: <game>-v<n>. The showcase builds have names of their own; once a player's account owns
+  // one, its next versions are <id in apps/server/src/gallery/showcase-list.ts>-v<n>.
+  const game = ((name) => ({ "robot-runner": "showrobot", "fruit-match": "showfruit", "town-driver": "showtown", "night-runner": "shownight",
+    "fruit-match-night": "showfruitnight", "desert-dash": "showdash", "box-push": "showbox", "little-car": "showcar", "black-hole-galaxy": "showblackhole" })[name]
+    || name.replace(/^show-/, "show"))(id.replace(/-v\d+$/, "").replace(/-polished$/, ""));
+  /** A database, or null when it isn't there; with `create` it is made (version 21 is the engine's own, IDBFS.DB_VERSION). */
+  const openDb = (name, create) => new Promise((ok, no) => {
+    const req = create ? indexedDB.open(name, 21) : indexedDB.open(name);
+    let missing = false;
+    req.onupgradeneeded = () => { if (create) create(req.result); else { missing = true; req.transaction.abort(); } };
+    req.onsuccess = () => ok(req.result);
+    req.onerror = (e) => { e.preventDefault(); if (missing) ok(null); else no(req.error); };
+  });
+  /** The folder a pack's game saves in, by its project settings as Godot reads them (OS::get_user_data_dir); null: not found. */
+  const saveFolder = (pack) => {
+    const text = new TextDecoder("latin1").decode(pack), view = new DataView(pack);
+    // A setting is its name, the value's length and the value: its type (1 a bool, 4 a text), then the bool or the text.
+    const setting = (name) => {
+      for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
+        const at = i + name.length;
+        if (at + 12 > pack.byteLength) return null;
+        const type = view.getUint32(at + 4, true), n = view.getUint32(at + 8, true);
+        if (type === 1 && view.getUint32(at, true) === 8) return n;
+        if (type === 4 && n < 1000 && view.getUint32(at, true) === 8 + Math.ceil(n / 4) * 4) return new TextDecoder().decode(new Uint8Array(pack, at + 12, n));
+      }
+      return null;
+    };
+    const safe = (s, paths) => s.replace(paths ? /[:*?"<>|]/g : /[:*?"<>|\\/]/g, "-").replace(/\.+$/, "");
+    const own = setting("application/config/use_custom_user_dir") && setting("application/config/custom_user_dir_name");
+    if (own) return SHARED + "/" + safe(own, true);
+    const title = setting("application/config/name");
+    return title ? SHARED + "/godot/app_userdata/" + safe(title) : null;
+  };
+  /** The game's own database, made at its first start here with what the player saved in the shared one, which stays as it
+   * is. Anything that fails leaves the game in the shared one, as before, and the next start tries again. */
+  const ownSaves = async (meta, pack) => {
+    try {
+      const name = SHARED + "/" + game;
+      const there = await openDb(name);
+      if (there) { there.close(); return name; }
+      const later = /-v1$/.test(id) && String(meta.built || "") > SHARED_UNTIL;
+      const old = later ? null : await openDb(SHARED);
+      let saved = [];
+      if (old && old.objectStoreNames.contains("FILE_DATA")) {
+        const store = old.transaction("FILE_DATA").objectStore("FILE_DATA");
+        const all = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
+        const [keys, files] = await Promise.all([all(store.getAllKeys()), all(store.getAll())]);
+        const folder = keys.length ? saveFolder(await (await fetch(pack)).arrayBuffer()) : null;
+        // Its folder, what is in it, and the folders above it; all of it when the folder isn't known.
+        saved = keys.map((k, i) => [k, files[i]]).filter(([k]) => !folder || k === folder || k.startsWith(folder + "/") || folder.startsWith(k + "/"));
+      }
+      if (old) old.close();
+      const db = await openDb(name, (made) => {
+        const store = made.createObjectStore("FILE_DATA");
+        store.createIndex("timestamp", "timestamp", { unique: false });
+        for (const [k, file] of saved) store.put(file, k);
+      });
+      db.close();
+      return name;
+    } catch (e) { console.warn("saves: this game stays in the shared place", e); return SHARED; }
+  };
+
   (async () => {
     if (!id) return fail("No game chosen.");
     const res = await fetch(`builds/${id}/game.json`, { cache: "no-cache" });
@@ -227,6 +294,9 @@
     }, 700);
     await loadScript(`engine/${version}/index.js`);
     const exe = `engine/${version}/index`, pack = `builds/${id}/${meta.pack || "index.pck"}`;
+    // The engine opens its saves by one name (indexedDB.open("/userfs")): it gets this game's.
+    const saves = await ownSaves(meta, pack), open = indexedDB.open;
+    indexedDB.open = (name, version) => open.call(indexedDB, name === SHARED ? saves : name, version);
     let downloaded = false;
     const engine = new Engine({
       executable: exe,

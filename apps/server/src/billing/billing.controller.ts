@@ -5,7 +5,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
 import type { BillingInfo, CheckoutStatus, PlanChangePreview, PortalLinks } from "@typeplay/shared";
 import { CurrentUser } from "../auth/auth.guard.js";
+import { ApiException } from "../common/api-error.js";
 import { CreditsService } from "../credits/credits.service.js";
+import { config } from "../env.js";
 import type { User } from "../generated/prisma/client.js";
 import { BillingService, parseCheckout, parsePlan } from "./billing.service.js";
 
@@ -15,6 +17,18 @@ export class BillingController {
     private readonly billing: BillingService,
     private readonly credits: CreditsService,
   ) {}
+
+  /** When each user last used a route that calls Paddle, the last minute's. */
+  private readonly calls = new Map<string, number[]>();
+
+  /** One account can't use up the calls Paddle takes from us (config.billingCallsPerMin), which stopped every sale and cancel. */
+  private callsPaddle(user: User) {
+    const since = Date.now() - 60_000;
+    for (const [id, at] of this.calls) if (at[at.length - 1] <= since) this.calls.delete(id);
+    const recent = (this.calls.get(user.id) ?? []).filter((t) => t > since);
+    if (recent.length >= config.billingCallsPerMin) throw new ApiException(429, "too_many", "That's a lot of tries at once. Try again in a minute.");
+    this.calls.set(user.id, [...recent, Date.now()]);
+  }
 
   /** The plan, the subscription, the credits by part, the payments and the consent record. */
   @Get()
@@ -26,9 +40,11 @@ export class BillingController {
   /** A Paddle transaction for the overlay, with the tick box's version and time recorded. */
   @Post("checkout")
   @HttpCode(201)
-  checkout(@CurrentUser() user: User, @Body() body: unknown): Promise<{ transactionId: string }> {
+  async checkout(@CurrentUser() signedIn: User, @Body() body: unknown): Promise<{ transactionId: string }> {
     const { item, consent } = parseCheckout(body);
-    return this.billing.createCheckout(user, item, consent);
+    this.callsPaddle(signedIn);
+    // Settled first: a plan whose renewal failed may have lapsed since the last read, and then a new one can be bought.
+    return this.billing.createCheckout(await this.credits.settled(signedIn), item, consent);
   }
 
   @Get("checkout/:id")
@@ -39,33 +55,40 @@ export class BillingController {
   /** No webhook yet: ask Paddle for the transaction and apply it here. */
   @Post("checkout/:id/verify")
   @HttpCode(200)
-  verify(@CurrentUser() user: User, @Param("id") id: string): Promise<CheckoutStatus> {
+  async verify(@CurrentUser() user: User, @Param("id") id: string): Promise<CheckoutStatus> {
+    this.callsPaddle(user);
     return this.billing.verifyCheckout(user, id);
   }
 
   @Get("plan-change")
   async preview(@CurrentUser() user: User, @Query("plan") plan?: string): Promise<PlanChangePreview> {
-    const p = await this.billing.previewPlanChange(user, parsePlan(plan));
+    const to = parsePlan(plan);
+    this.callsPaddle(user);
+    const p = await this.billing.previewPlanChange(user, to);
     return { direction: p.direction, chargeNowUsd: p.chargeNowUsd, taxNowUsd: p.taxNowUsd, creditsNow: p.creditsNow, nextRenewalUsd: p.nextRenewalUsd, effectiveAt: p.effectiveAt };
   }
 
   @Post("plan-change")
   @HttpCode(200)
-  change(@CurrentUser() user: User, @Body() body: unknown): Promise<PlanChangePreview> {
+  async change(@CurrentUser() user: User, @Body() body: unknown): Promise<PlanChangePreview> {
     const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-    return this.billing.applyPlanChange(user, parsePlan(b.plan));
+    const to = parsePlan(b.plan);
+    this.callsPaddle(user);
+    return this.billing.applyPlanChange(user, to);
   }
 
   @Delete("plan-change")
   @HttpCode(200)
   async undo(@CurrentUser() user: User): Promise<{ ok: true }> {
+    this.callsPaddle(user);
     await this.billing.undoPlanChange(user);
     return { ok: true };
   }
 
   @Post("cancel")
   @HttpCode(200)
-  cancel(@CurrentUser() user: User): Promise<{ cancelsAt: string | null }> {
+  async cancel(@CurrentUser() user: User): Promise<{ cancelsAt: string | null }> {
+    this.callsPaddle(user);
     return this.billing.cancel(user);
   }
 
@@ -73,13 +96,15 @@ export class BillingController {
   @Delete("cancel")
   @HttpCode(200)
   async keep(@CurrentUser() user: User): Promise<{ ok: true }> {
+    this.callsPaddle(user);
     await this.billing.keep(user);
     return { ok: true };
   }
 
   @Post("portal")
   @HttpCode(200)
-  portal(@CurrentUser() user: User): Promise<PortalLinks> {
+  async portal(@CurrentUser() user: User): Promise<PortalLinks> {
+    this.callsPaddle(user);
     return this.billing.portal(user);
   }
 }

@@ -4,7 +4,7 @@
 // and the cancel before an account closes. Every change to our rows goes through billing/handlers.ts
 // with Paddle's own answer as the payload, so a webhook for the same thing is a no-op afterwards.
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
-import type { AccountExport, BillingInfo, BillingPayment, BillingSubscription, MeBilling, PlanId } from "@typeplay/shared";
+import type { AccountExport, BillingInfo, BillingPayment, BillingSubscription, CheckoutStatus, MeBilling, PlanId } from "@typeplay/shared";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
 import { PLAN_NAME, PLAN_PRICE_CENTS, PLANS } from "../credits/credits.js";
 import { creditsForLines, refundQuoteCents } from "../credits/ledger-math.js";
@@ -67,7 +67,12 @@ export interface PortalLinks {
 /** No change within this long before the renewal: Paddle refuses it (docs/research/paddle-2026.md R-S2). */
 const RENEWAL_LOCK_MS = 30 * 60_000;
 const LOOKUP_MS = 5 * 60_000;
+/** An open checkout this young is opened again for the same item, instead of a second one that could be paid too. */
+const CHECKOUT_REUSE_MS = 60 * 60_000;
 const HOLD_MESSAGE = "A payment was disputed with your bank. Buying is paused; write to hello@typeplay.app.";
+/** A payment we took and could not apply (its event is parked or failed; HQ is told by the inbox). */
+const REVIEW: CheckoutStatus = { status: "review", message: "Your payment arrived, but we couldn't add it to your account by itself. We're looking at it; write to hello@typeplay.app with any question." };
+const UNCONFIRMED = "Your last change is still being confirmed. Try again in a minute, or write to hello@typeplay.app.";
 const UNREACHABLE = "Paddle didn't answer. Try again in a few minutes.";
 
 /** "plan:medium" | "pack" → what it is, or 400. */
@@ -90,6 +95,8 @@ const changedAt = (s: PaddleSubscription) => (s.updated_at ? new Date(s.updated_
 export class BillingService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger("billing");
   private timer: NodeJS.Timeout | null = null;
+  /** Users with a plan change on its way to Paddle: two requests at once would both be judged by the old plan. */
+  private readonly changing = new Set<string>();
 
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaClient,
@@ -224,6 +231,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     if (e instanceof PaddleUnreachable) throw new ApiException(503, "billing_off", UNREACHABLE);
     if (e instanceof PaddleError) {
       this.log.warn(`${what}: ${e.message}`);
+      if (e.status === 429) throw new ApiException(429, "too_many", "Paddle is busy right now. Try again in a minute.");
       if (/declin|payment_fail|insufficient|card/i.test(e.code)) throw new ApiException(409, "billing_busy", "Your card was declined. Update it in Manage billing, then try again.");
       throw new ApiException(409, "billing_busy", "Paddle couldn't do that right now. Try again in an hour, or write to hello@typeplay.app.");
     }
@@ -250,14 +258,25 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * POST /billing/checkout: a server-created transaction the overlay opens by id. A pack needs a paid
-   * plan (403 plan_required); a plan while subscribed is a change, not a second subscription (409).
+   * plan (403 plan_required); a plan while subscribed is a change, not a second subscription (409); after a failed
+   * renewal's lapse the old subscription is ended first.
    */
   async createCheckout(user: User, item: CheckoutItem, consent: Consent): Promise<{ transactionId: string }> {
     this.assertAllowed(user);
     if (item.kind === "pack" && user.plan === "free") throw new ApiException(403, "plan_required", "Credit packs are for paid plans. Get Medium first: 100 credits a month, Smart and Best.");
-    if (item.kind === "plan" && hasSubscription(user)) throw new ApiException(409, "billing_busy", "You already have a plan. Change it on the billing page instead of buying a second one.");
+    if (item.kind === "plan" && hasSubscription(user)) {
+      if (user.plan !== "free" || user.subscriptionStatus === "active") throw new ApiException(409, "billing_busy", "You already have a plan. Change it on the billing page instead of buying a second one.");
+      // The plan lapsed because its renewal failed (or it is paused), but the subscription lives on at Paddle, which may
+      // still charge it for up to 30 days: ended there first, so only the new plan bills. Not ended: no new checkout.
+      await this.cancelNow(user, "cancel_for_new_plan");
+    }
     const client = await this.paddle.require();
     const itemText = item.kind === "pack" ? "pack" : `plan:${item.plan}`;
+    const open = await this.prisma.checkoutSession.findFirst({ where: { userId: user.id, status: "open", item: itemText, consentVersion: consent.version, createdAt: { gt: new Date(Date.now() - CHECKOUT_REUSE_MS) } }, orderBy: { createdAt: "desc" } });
+    if (open) {
+      await this.prisma.checkoutSession.update({ where: { id: open.id }, data: { consentAt: consent.at, termsAcceptedAt: consent.termsAcceptedAt } }); // the box was ticked again
+      return { transactionId: open.id };
+    }
     let txn: PaddleTransaction;
     try {
       const customerId = await this.ensureCustomer(user, client);
@@ -276,11 +295,12 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     return { transactionId: txn.id };
   }
 
-  /** GET /billing/checkout/:id: what our rows say (completed once the Payment is written). */
-  async checkoutStatus(user: User, transactionId: string): Promise<{ status: "open" | "completed" | "abandoned" }> {
+  /** GET /billing/checkout/:id: what our rows say (completed once the Payment is written; review when its event is parked or failed). */
+  async checkoutStatus(user: User, transactionId: string): Promise<CheckoutStatus> {
     const session = await this.prisma.checkoutSession.findFirst({ where: { id: transactionId, userId: user.id } });
     if (!session) throw notFound("We couldn't find that checkout.");
     if (session.status === "completed" || (await this.prisma.payment.findUnique({ where: { id: transactionId }, select: { id: true } }))) return { status: "completed" };
+    if (await this.prisma.paddleEvent.findFirst({ where: { type: "transaction.completed", status: { in: ["parked", "failed"] }, payload: { path: ["data", "id"], equals: transactionId } }, select: { id: true } })) return REVIEW;
     return { status: session.status === "abandoned" ? "abandoned" : "open" };
   }
 
@@ -288,9 +308,9 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
    * POST /billing/checkout/:id/verify: no webhook in 20 s, so fetch the transaction and apply it
    * through the same handler (the webhook, when it lands, is then a no-op).
    */
-  async verifyCheckout(user: User, transactionId: string): Promise<{ status: "open" | "completed" | "abandoned" }> {
+  async verifyCheckout(user: User, transactionId: string): Promise<CheckoutStatus> {
     const current = await this.checkoutStatus(user, transactionId);
-    if (current.status === "completed") return current;
+    if (current.status === "completed" || current.status === "review") return current;
     const client = await this.paddle.require();
     let t: PaddleTransaction;
     try {
@@ -302,7 +322,7 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
       const result = await this.handlers.transactionCompleted(t, new Date(t.updated_at ?? Date.now()), { eventId: `txn:${t.id}`, actor: `pull:${user.id}` });
       if (result.status === "processed") return { status: "completed" };
       this.log.warn(`verify ${t.id}: ${result.status}: ${result.note}`);
-      return { status: "open" };
+      return result.status === "parked" ? REVIEW : { status: "open" }; // HQ hears it when the webhook lands and is parked too
     }
     if (t.status === "canceled") {
       await this.prisma.checkoutSession.update({ where: { id: transactionId }, data: { status: "abandoned" } });
@@ -341,6 +361,11 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
     const client = await this.paddle.require();
     let preview: PaddleSubscriptionPreview;
     try {
+      // Our plan follows the money's webhook; until it lands Paddle is on the new plan and we on the old one, and a change
+      // worked out from ours would leave the bigger plan's credits at the smaller one's price.
+      const now = await client.get<PaddleSubscription>(`/subscriptions/${encodeURIComponent(subscriptionId)}`);
+      const atPaddle = now.items?.[0]?.price?.id ? this.planOf(now.items[0].price.id) : null;
+      if (atPaddle && atPaddle !== user.plan) throw new ApiException(409, "billing_busy", UNCONFIRMED);
       preview = await client.patch<PaddleSubscriptionPreview>(`/subscriptions/${encodeURIComponent(subscriptionId)}/preview`, this.changeBody(plan, direction === "up" ? "prorated_immediately" : "do_not_bill"));
     } catch (e) {
       this.paddleFailed(e, "plan change preview");
@@ -351,6 +376,10 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
       if (!now?.details) throw new ApiException(409, "billing_busy", "Paddle gave no price for the change. Try again in a minute.");
       const total = cents(now.details.totals?.total ?? "0");
       const tax = cents(now.details.totals?.tax ?? "0");
+      if (total - tax <= 0) {
+        this.log.warn(`upgrade preview for ${user.id} refused: ${total - tax} cents now`);
+        throw new ApiException(409, "billing_busy", "Paddle would bill this change differently than expected, so it's not done. Write to hello@typeplay.app.");
+      }
       const credits = creditsForLines(linesOf({ details: now.details } as PaddleTransaction), this.paddle.tenthsOfPrice);
       return { direction, chargeNowUsd: total / 100, taxNowUsd: tax / 100, creditsNow: Math.max(0, credits.tenths) / 10, nextRenewalUsd, effectiveAt: new Date().toISOString(), subscriptionId };
     }
@@ -365,6 +394,16 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   /** POST /billing/plan-change: the PATCH; an upgrade's credits arrive with its transaction.completed, a downgrade waits as pendingPlan. */
   async applyPlanChange(user: User, plan: PaidPlan): Promise<PlanChangePreview> {
+    if (this.changing.has(user.id)) throw new ApiException(409, "billing_busy", UNCONFIRMED);
+    this.changing.add(user.id);
+    try {
+      return await this.applyPlanChangeOnce(user, plan);
+    } finally {
+      this.changing.delete(user.id);
+    }
+  }
+
+  private async applyPlanChangeOnce(user: User, plan: PaidPlan): Promise<PlanChangePreview> {
     const preview = await this.previewPlanChange(user, plan);
     const client = await this.paddle.require();
     let sub: PaddleSubscription;
@@ -398,9 +437,30 @@ export class BillingService implements OnModuleInit, OnApplicationShutdown {
 
   // ---- Cancel, keep, portal ------------------------------------------------------------------
 
-  /** POST /billing/cancel: at the period's end; the plan and its credits stay until then. */
+  /** The subscription ended at Paddle at once. Ended there already (Paddle gave up on the card): its state is read and applied. */
+  private async cancelNow(user: User, action: string): Promise<void> {
+    const client = await this.paddle.require();
+    const path = `/subscriptions/${encodeURIComponent(user.paddleSubscriptionId!)}`;
+    let sub: PaddleSubscription;
+    try {
+      sub = await client.post<PaddleSubscription>(`${path}/cancel`, { effective_from: "immediately" }).catch((e) => {
+        if (e instanceof PaddleError && e.code === "subscription_already_canceled") return client.get<PaddleSubscription>(path);
+        throw e;
+      });
+    } catch (e) {
+      this.paddleFailed(e, "cancel now");
+    }
+    await this.handlers.subscription(sub, changedAt(sub), { eventId: `sub:${sub.id}`, actor: `user:${user.id}` });
+    await this.ledger.audit(this.prisma, { actor: `user:${user.id}`, userId: user.id, action, details: { subscription: sub.id, status: sub.status } });
+  }
+
+  /** POST /billing/cancel: at the period's end; the plan and its credits stay until then. Past due: now (nothing paid for is left, and Paddle stops trying the card). */
   async cancel(user: User): Promise<{ cancelsAt: string | null }> {
     this.assertAllowed(user);
+    if (user.subscriptionStatus === "past_due" && user.paddleSubscriptionId) {
+      await this.cancelNow(user, "cancel_past_due");
+      return { cancelsAt: null };
+    }
     if (user.cancelsAt) return { cancelsAt: user.cancelsAt.toISOString() };
     const subscriptionId = this.subscriptionFor(user);
     const client = await this.paddle.require();

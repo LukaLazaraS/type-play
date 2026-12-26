@@ -284,6 +284,9 @@ TinyLaunch's pledge himself):
 
 ## Section 3. The 30-creator list (step 6)
 
+**Newer list, 2026-12-26:** for YouTube use [youtube-plan.md](youtube-plan.md) section 4 (30 channels with median views, 7 of them from
+here). The X and TikTok rows below stay.
+
 **For Luka: OK the list (5 min), or strike rows.** Nobody was contacted. The mail is A8 from Luka's Gmail on Mon 12-28, as
 the plan says: a free Ultra month (600 credits, `admin grant`), no script, no duty to post, and "if you post, say the
 access was gifted". Each mail's link is `https://typeplay.app/?ref=creator-<handle>`.

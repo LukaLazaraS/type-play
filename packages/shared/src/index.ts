@@ -158,7 +158,10 @@ export interface PlanChangePreview {
 }
 
 export interface CheckoutStatus {
-  status: "open" | "completed" | "abandoned";
+  /** review: Paddle took the payment and we couldn't apply it; a person looks (2026-12-25). */
+  status: "open" | "completed" | "abandoned" | "review";
+  /** review: what to tell the buyer. */
+  message?: string;
 }
 
 /** POST /billing/portal: Paddle's customer portal, fresh links per click (they expire; never stored). */
@@ -206,6 +209,8 @@ export interface ProjectSummary {
   status: RunStatus;
   /** While status is "queued": its place in the line and the rough wait. */
   queue?: QueuePlace;
+  /** The AI's questions before a build wait for their answers (the newest message). Added 2026-12-26. */
+  asking?: boolean;
   createdAt: string; // ISO
   updatedAt: string;
   /** Anyone with the link can play it at typeplay.app/play/<id> (PATCH /projects/:id { shared }). Private by default. */
@@ -247,6 +252,8 @@ export interface Message {
   status?: MessageStatus;
   /** Credits charged for this message (0 when it failed or was refused: failures are free). */
   credits?: number;
+  /** The player stopped it (status failed, nothing charged): the site never says that it didn't work. Added 2026-12-26. */
+  stopped?: boolean;
   /** The version this message produced, when it produced one. */
   versionN?: number;
   /** Agent messages: when the build started (later than createdAt when it waited in line). Added 2026-10-26. */
@@ -615,6 +622,9 @@ export interface AccountExport {
   /** The games others own that you build with them (added 2026-11-04, pair developing): each with its owner's name, when
    * you joined, and the messages you sent there. */
   shared?: { gameId: string; name: string; owner: string; role: GameRole; since: string; messages: { at: string; text: string }[] }[];
+  /** What builds on the Free plan that charged nothing (stopped, timed out, failed) cost us, per UTC day, newest first
+   * (added 2026-12-26): what the Free plan's daily limit for them counts. */
+  unfinishedBuilds?: { day: string; usd: number }[];
   /** Plain words on what is not in this file and where it is. */
   notes: string[];
 }
@@ -1632,6 +1642,8 @@ export interface CreateProjectBody {
   /** "Ask me first" (2026-11-04): the AI may ask up to 3 short questions before it builds, only when the idea leaves a
    * real gap (what you play, the goal, the controls, the look). Left out: false, it builds at once. */
   ask?: boolean;
+  /** A random key of this create (2026-12-26): the same key again answers with the game it made, not a second one. */
+  key?: string;
 }
 
 /** POST /projects/:id/messages: ask for a change. 409 while a run is active or waiting in line on this project. */
@@ -1822,6 +1834,7 @@ export interface FeedbackBody {
 //
 // Added 2026-10-20 (payments part 3, the billing endpoints; docs/payments-design.md §7-9):
 // GET    /billing                       -> BillingInfo          (the plan, the subscription, credits by part, payments, consent)
+//   Every route here that calls Paddle: 429 too_many past 20 a minute per user.
 // POST   /billing/checkout              -> { transactionId }    (CheckoutBody; the browser opens Paddle's overlay with it)
 // GET    /billing/checkout/:id          -> CheckoutStatus       (completed once the payment is on the account)
 // POST   /billing/checkout/:id/verify   -> CheckoutStatus       (no webhook in 20 s: the API asks Paddle and applies the payment itself)
@@ -2105,6 +2118,7 @@ export type ApiErrorCode =
   | "busy" // a run is already active or waiting in line on this project, or the plan's builds at once are used (409)
   | "no_credits" // not enough credits (402)
   | "daily_limit" // Free plan: 5 credits a day used (402)
+  | "free_failed_limit" // too many of this Free account's builds today were stopped or didn't work; until 00:00 UTC (402)
   | "free_paused" // Free builds are paused until 00:00 UTC: the day's free allowance is used up across TypePlay (402)
   | "model_not_in_plan" // e.g. Smart on Free (403)
   | "needs_confirm" // estimate passes the ask-first limit and confirm wasn't sent (409)
@@ -2140,7 +2154,8 @@ export interface ApiError {
 }
 
 // ---- Live run events -----------------------------------------------------------------------
-// GET /projects/:id/events streams Server-Sent Events, `data: <RunEvent JSON>` per event.
+// GET /projects/:id/events streams Server-Sent Events, `data: <RunEvent JSON>` per event. A user has at most 10 streams
+// open (these and GET /me/events together): one more ends the oldest with `event: replaced` and no data.
 // The browser reads it with fetch() (so it can send the Authorization header), not EventSource.
 // On connect the server first sends a "snapshot" so a page opened mid-run catches up; when no run
 // is active it sends the snapshot and keeps the stream open for the next run (heartbeat comments

@@ -50,6 +50,12 @@ an older Free version brings its mark back. Android builds never carry it (paid 
 - Nothing is fetched for it: the wordmark is Gabarito Black cut to the letters of "TypePlay" (about 1.7 KB, SIL OFL 1.1),
   inline in play.html. Its design: `DESIGN.md`, "Game frame".
 
+**Saves** (2026-12-25): each game has its own database on this origin, `/userfs/<game>` (`ownSaves` in play.html), shared by
+its versions. Godot's web build puts every game in one, `/userfs`, in a folder named after the title, so two games of the
+same title shared a save. At a game's first start in a browser the loader copies the player's save of it from there, once
+(not for a first version built after 2027-01-10, which has none). This stops accidents: a game's own JavaScript can still
+read the origin's databases, which only an origin per game would stop. Test: `npm run test:saves -w typeplay-games`.
+
 **The loader's two waits** (2026-11-04, `docs/research/game-performance-2026-11-01.md` fix 1c): the bar fills while the
 engine and the pack download ("Loading the game…"); then the browser compiles the engine's shaders before the first
 frame, 2-14 s the first time a browser runs a TypePlay game and well under a second after that, and the page can't draw

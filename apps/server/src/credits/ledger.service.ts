@@ -371,6 +371,18 @@ export class LedgerService implements OnModuleInit, OnApplicationShutdown {
     return Number(row?.usd ?? 0);
   }
 
+  /** What this account's Free builds that charged nothing have cost in AI today (FREE_DAILY_FAILED_USD). */
+  async freeFailedUsdToday(userId: string, now = new Date()): Promise<number> {
+    const row = await this.prisma.freeFailedSpend.findUnique({ where: { userId_day: { userId, day: startOfUtcDay(now) } } });
+    return Number(row?.usd ?? 0);
+  }
+
+  async addFreeFailed(userId: string, usd: number, now = new Date()): Promise<void> {
+    if (!(usd > 0)) return;
+    const day = startOfUtcDay(now);
+    await this.prisma.freeFailedSpend.upsert({ where: { userId_day: { userId, day } }, create: { userId, day, usd }, update: { usd: { increment: usd } } });
+  }
+
   /** A Free run ended (done or failed): its AI cost joins the day's total (runs.service, with its transaction). */
   async addFreeSpend(db: Tx | PrismaClient, usd: number, now = new Date()): Promise<void> {
     if (!(usd > 0)) return;

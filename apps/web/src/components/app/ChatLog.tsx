@@ -251,7 +251,7 @@ function AgentMessage({
   const cost = failed && (m.credits ?? 0) > 0
     ? ["Stopped at your limit", creditsWord(m.credits ?? 0)]
     : failed
-    ? [m.status === "refused" ? "Not made, not charged" : m.startedAt ? "Didn't work, not charged" : "Didn't start, not charged"]
+    ? [m.status === "refused" ? "Not made, not charged" : !m.startedAt ? "Didn't start, not charged" : m.stopped ? "Stopped, not charged" : "Didn't work, not charged"]
     : [creditsWord(m.credits ?? 0), m.versionN ? `version ${m.versionN}` : null];
   // The build time (HQ 11-04, a trial; to take it out, drop `ran` here and from the line): from the run's start to its
   // end, not its time in line, on every answer that ran ("Best, high effort · 20 min · 61.4 credits · version 1").

@@ -501,7 +501,7 @@ panel. Numbers tried and not kept wait in this browser, per player and game, for
 reload or a visit elsewhere brings them back into the panel and the frame (the game starts with them at Play); Keep
 and Undo leave none. Off controls are #8a80a3 (the ghost icon
 button and the sky text button got their disabled look in app.css). No animation on the panel
-(opening resizes the game, a frequent toggle); no new colours (#8a80a3, the locked text colour, for a disabled thumb).
+(opening resizes the game, a frequent toggle); no new colours (#8a80a3, the off controls' colour, for a disabled thumb; a locked choice's words are #6f648b since 2026-12-26, to read).
 
 Added 2026-11-22 (the Google Play wizard; `app/games/[id]/android/play/`, `components/app/play/`, `components/ui/StepList.tsx`,
 `CheckLines.tsx`, `CopyButton.tsx`, `Picture.tsx`, `PickTile.tsx`, `Field.tsx` `count` on TextField; words in `content/play.ts`;

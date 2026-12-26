@@ -10,8 +10,9 @@ import { startOfUtcDay } from "../credits/ledger-math.js";
 import type { LedgerService } from "../credits/ledger.service.js";
 import type { Message, PrismaClient, User } from "../generated/prisma/client.js";
 import { SHOWCASE, SHOWCASE_OWNER } from "../gallery/showcase.js";
-import { EXPIRED_TEXT, NOT_STARTED, TAKEN_TEXT } from "../runs/queue.service.js";
+import { EXPIRED_NEW_TEXT, EXPIRED_TEXT, NOT_STARTED, TAKEN_TEXT } from "../runs/queue.service.js";
 import { FAILED_TEXT } from "../runs/runs.service.js";
+import { isStopped } from "../runs/stopped.js";
 
 export const STATS_USAGE = "admin stats [--since YYYY-MM-DD]";
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -39,13 +40,13 @@ export function endOf(m: { status: string | null; versionN: number | null; quest
   if (m.status === "queued" || m.status === "running") return "busy";
   if (m.status === "refused") return "refused";
   if (m.status === "done") return m.versionN != null ? "built" : m.questions != null ? "asked" : m.biggerModel != null ? "too_big" : "answer";
-  if (m.text === FAILED_TEXT.cancelled) return "stopped";
-  if (m.text === FAILED_TEXT.timedOut) return "timeout";
+  if (isStopped(m.text)) return "stopped";
+  if (m.text === FAILED_TEXT.timedOut || m.text === FAILED_TEXT.timedOutNew) return "timeout";
   if (m.text === FAILED_TEXT.interrupted || m.text === TAKEN_TEXT) return "interrupted";
   if (m.text === FAILED_TEXT.dirty) return "dirty";
   // Our server killed every attempt, or killed it with retries off (runs.service `retry`): "too busy", nothing charged.
   if (m.text === FAILED_TEXT.busy) return "server_busy";
-  if (m.text === EXPIRED_TEXT) return "waited";
+  if (m.text === EXPIRED_TEXT || m.text === EXPIRED_NEW_TEXT) return "waited";
   // The queue's "didn't start" texts, and its fallback for a refusal it has no text for (`<reason> Nothing was charged.`).
   if (Object.values(NOT_STARTED).includes(m.text) || (m.text.endsWith("Nothing was charged.") && !m.text.startsWith("I couldn't"))) return "not_started";
   return "failed";

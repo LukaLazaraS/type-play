@@ -55,6 +55,12 @@ export function parseRunBody(body: unknown, textKey: "prompt" | "text", textOpti
   return { text, model: b.model as ModelChoice, effort: (b.effort as Effort) ?? "medium", confirm: b.confirm === true };
 }
 
+/** The page's random key of a create, or null (an older page, or not one). */
+function parseKey(body: unknown): string | null {
+  const key = (body as { key?: unknown } | null)?.key;
+  return typeof key === "string" && /^[\w-]{16,64}$/.test(key) ? key : null;
+}
+
 /** "Ask me first" (2026-11-04): the AI may ask before it builds. true or false; left out, false (an older site never asks). */
 export function parseAsk(body: unknown): boolean {
   const a = body && typeof body === "object" ? (body as Record<string, unknown>).ask : undefined;
@@ -90,6 +96,8 @@ export function nameFromPrompt(prompt: string): string {
     name = (name + " " + word).trim();
   }
   name = (name || prompt.trim().slice(0, 40)).replace(/[\s,.;:!?-]+$/, "");
+  // Georgian has no capital at a word's start: toUpperCase would give a letter of its all-capitals alphabet (Mtavruli).
+  if (/^[\u10D0-\u10FF]/.test(name)) return name;
   return name.charAt(0).toUpperCase() + name.slice(1) || "My game";
 }
 
@@ -105,6 +113,8 @@ export function cleanName(raw: unknown): string {
 @Injectable()
 export class ProjectsService {
   private readonly log = new Logger("projects");
+  /** The keyed creates being answered now, by user and key. */
+  private readonly creating = new Map<string, Promise<ProjectView>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -147,11 +157,27 @@ export class ProjectsService {
     }
   }
 
-  async create(user: User, body: unknown): Promise<ProjectView> {
+  /** A new game. The same create sent again while the first is still being answered gets that answer: on its own it would
+   * count as a second build and meet the plan's builds at once. */
+  create(user: User, body: unknown): Promise<ProjectView> {
+    const key = parseKey(body);
+    if (!key) return this.createGame(user, body, null);
+    const id = `${user.id} ${key}`;
+    let going = this.creating.get(id);
+    if (!going) {
+      going = this.createGame(user, body, key).finally(() => this.creating.delete(id));
+      this.creating.set(id, going);
+    }
+    return going;
+  }
+
+  private async createGame(user: User, body: unknown, createKey: string | null): Promise<ProjectView> {
     const req = parseRunBody(body, "prompt");
     const ask = parseAsk(body); // "Ask me first": the run may ask before it builds (questions.ts)
     const platform = parsePlatform(body);
     const { genre, tags } = parsePicks(body);
+    const made = createKey && (await this.madeWith(user, createKey));
+    if (made) return made; // sent before (a retry after a lost answer): that game, not a second one
     // The pictures the player attached (uploaded already, POST /attachments): checked before anything is written.
     const picked = await this.attachments.pick(user, (body as { images?: unknown } | null)?.images, null);
     const id = newProjectId();
@@ -178,6 +204,7 @@ export class ProjectsService {
             platform,
             pickedGenre: genre,
             tags,
+            createKey,
             messages: {
               create: [
                 { id: asked, role: "user", text: req.text, authorId: user.id, createdAt: new Date(now) },
@@ -194,12 +221,23 @@ export class ProjectsService {
       if (queued) this.queue.added({ ...queued, messageId }, req.model, req.effort, hold, user.id);
       else this.runs.start({ projectId: id, userId: user.id, messageId, kind: "new", prompt: req.text, model: req.model, effort: req.effort, platform, genre, tags, images, ask, hold, startedAt: sent });
       hold = null;
+    } catch (e) {
+      // The same create twice at the same moment: the database lets one in.
+      const twin = createKey && (e as { code?: string }).code === "P2002" ? await this.madeWith(user, createKey) : null;
+      if (twin) return twin;
+      throw e;
     } finally {
       undo?.();
       hold?.release();
       claim.release();
     }
     return this.views.full(id, user.id);
+  }
+
+  /** The game this user made with this create key, if any. */
+  private async madeWith(user: User, createKey: string): Promise<ProjectView | null> {
+    const p = await this.prisma.project.findUnique({ where: { ownerId_createKey: { ownerId: user.id, createKey } }, select: { id: true } });
+    return p && this.views.full(p.id, user.id);
   }
 
   /**
@@ -249,13 +287,17 @@ export class ProjectsService {
     const confirm = req.confirm || (!!open && open.model === req.model && open.effort === req.effort);
     // The pictures it carries: uploaded for it, or sent before with this game (copied for this message).
     const picked = await this.attachments.pick(user, b.images, project.id);
-    const kind = project.currentVersion == null ? "new" : "edit"; // the first build failed (or asked first): build now
-    // Taps alone change nothing the size check judged; words typed with them may, so those are checked again.
-    const sized = !!answers && !req.text && kind === "edit" && open?.model === req.model;
-    const claim = await this.claim(project.id, payer, user, { kind, model: req.model, effort: req.effort });
+    const kindOf = (currentVersion: number | null) => (currentVersion == null ? "new" : "edit"); // the first build failed (or asked first): build now
+    const claim = await this.claim(project.id, payer, user, { kind: kindOf(project.currentVersion), model: req.model, effort: req.effort });
     let hold: CreditHold | null = null;
     let undo: (() => void) | null = null;
     try {
+      // Read again now the game is held: its first build may have ended since it was read above, and a "new" run starts by
+      // deleting the game's folder (launch check 12-25).
+      const { currentVersion } = await this.prisma.project.findUniqueOrThrow({ where: { id }, select: { currentVersion: true } });
+      const kind = kindOf(currentVersion);
+      // Taps alone change nothing the size check judged; words typed with them may, so those are checked again.
+      const sized = !!answers && !req.text && kind === "edit" && open?.model === req.model;
       hold = await this.credits.assertCanRun(payer, kind, req.model, confirm, req.effort, paidBy);
       const now = Date.now();
       const sent = new Date(now + 1);

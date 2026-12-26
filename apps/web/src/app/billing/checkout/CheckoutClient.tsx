@@ -21,7 +21,7 @@ import { safeNext } from "@/lib/supabase";
 import { Address, withAddresses } from "@/components/ui/Address";
 
 type Item = { kind: "plan"; plan: PaidPlan } | { kind: "pack" };
-type Stage = { step: "form"; note?: string } | { step: "opening" } | { step: "paid"; transactionId: string; since: number } | { step: "done" };
+type Stage = { step: "form"; note?: string } | { step: "opening" } | { step: "paid"; transactionId: string; since: number } | { step: "done" } | { step: "review"; message: string };
 
 /** ?item=plan:<id> or pack. */
 function parseItem(raw: string | null): Item | null {
@@ -86,6 +86,10 @@ export function CheckoutClient() {
           void refreshMe();
           return;
         }
+        if (r.status === "review") {
+          setStage({ step: "review", message: r.message ?? `Your payment arrived. We're looking at it; write to ${support.email} with any question.` });
+          return;
+        }
       } catch {
         /* a dropped request: the next tick asks again */
       }
@@ -105,6 +109,7 @@ export function CheckoutClient() {
     setError(null);
     setStage({ step: "opening" });
     try {
+      if (paddle.problem) await paddle.retry(); // Paddle's script first: no checkout is made that can't open
       const { transactionId } = await api.checkout({ item: item.kind === "pack" ? "pack" : `plan:${item.plan}`, consentVersion: consent.version, acceptedTerms: true });
       opened.current = transactionId;
       await openCheckout(transactionId);
@@ -199,6 +204,13 @@ export function CheckoutClient() {
       </Shell>
     );
   }
+  if (stage.step === "review") {
+    return (
+      <Shell title={title} lead={withAddresses(stage.message)} leadRole="alert">
+        <BackButtons back={back} />
+      </Shell>
+    );
+  }
   if (me.billing?.hold) {
     return (
       <Shell title={title} lead={withAddresses(HOLD_LINE)} leadRole="alert">
@@ -219,7 +231,9 @@ export function CheckoutClient() {
       </Shell>
     );
   }
-  if (item.kind === "plan" && me.billing && me.billing.status !== "free") {
+  // A plan that ended because its renewal failed is no plan any more: a new one can be bought, and the API ends the old one first.
+  const lapsed = me.plan === "free" && me.billing?.status === "past_due";
+  if (item.kind === "plan" && me.billing && me.billing.status !== "free" && !lapsed) {
     return (
       <Shell title={title} lead="You already have a plan. Change it on the billing page instead of buying a second one.">
         <div className="acct__buttons">
@@ -240,6 +254,7 @@ export function CheckoutClient() {
           ? `${usd(facts!.price)} a month, plus tax where it applies. Renews every month until you cancel. ${facts!.credits.toLocaleString("en-US")} credits a month; unused ones carry over once, up to ${facts!.credits.toLocaleString("en-US")}.`
           : `Add ${pack.credits} credits. ${usd(pack.price)} plus tax. Good for ${pack.months} months; used after your plan credits.`}
       </p>
+      {lapsed && item.kind === "plan" && <p className="acct__note">Continuing ends your old plan, whose payment didn&apos;t go through, so Paddle stops trying your card for it.</p>}
       <Checkbox checked={ticked} disabled={busy} required onChange={setTicked}>
         {consent.text}
       </Checkbox>
@@ -247,7 +262,7 @@ export function CheckoutClient() {
         By continuing you accept the <TextLink href="/terms">Terms of service</TextLink> and the <TextLink href="/refunds">Refund policy</TextLink>.
       </p>
       <div className="checkout__go">
-        <Button disabled={!ticked || !!paddle.problem} busy={busy} busyLabel="Opening Paddle…" onClick={() => void go()}>
+        <Button disabled={!ticked} busy={busy} busyLabel="Opening Paddle…" onClick={() => void go()}>
           Continue to payment
         </Button>
         {!ticked ? (

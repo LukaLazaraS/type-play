@@ -285,17 +285,17 @@ async function securityChecks() {
   const agentRow = async (id) =>
     (await dbMain.query(`SELECT status, credits::float AS credits, "costUsd"::float AS cost, "meteredUsd"::float AS metered FROM "Message" WHERE "projectId" = $1 AND role = 'agent' ORDER BY "createdAt" DESC LIMIT 1`, [id])).rows[0];
   try {
-    // A Stop 1.5 s in: the fake agent is cut before its record ($0 reported), after one model call the proxy metered.
+    // A Stop 1.5 s in: the fake agent is cut before its record ($0 reported), after one model call the proxy metered (below FREE_DAILY_FAILED_USD, or the build after it is refused).
     const before = await freeToday();
-    const stopped = (await call("POST", "/projects", { prompt: "METER:6000000 A runner I stop", model: "fast" })).body;
+    const stopped = (await call("POST", "/projects", { prompt: "METER:1600000 A runner I stop", model: "fast" })).body;
     if (stopped?.id) projects.push(stopped.id);
     await sleep(1500);
     await call("POST", `/projects/${stopped?.id}/cancel`);
     await idle(stopped?.id);
     const s = await agentRow(stopped?.id);
-    ok(s?.status === "failed" && s.credits === 0 && s.cost === 0 && Math.abs(s.metered - usd(6_000_000)) < 1e-6, `a Stop: nothing charged, $0 reported, $${usd(6_000_000).toFixed(2)} metered (one model call through the proxy)`);
+    ok(s?.status === "failed" && s.credits === 0 && s.cost === 0 && Math.abs(s.metered - usd(1_600_000)) < 1e-6, `a Stop: nothing charged, $0 reported, $${usd(1_600_000).toFixed(2)} metered (one model call through the proxy)`);
     const afterStop = await freeToday();
-    ok(afterStop - before >= usd(6_000_000) - 1e-4, `... and the Free kill switch counts it: +$${(afterStop - before).toFixed(2)} today (before 10-20: +$0.00)`);
+    ok(afterStop - before >= usd(1_600_000) - 1e-4, `... and the Free kill switch counts it: +$${(afterStop - before).toFixed(2)} today (before 10-20: +$0.00)`);
     ok(keys.length === 1 && keys[0] === "sk-ant-api-e2e-only", "only our key reached the model API, never the run's token");
     // A build with $0.30 metered: charged the larger of the agent's $0.10 and the meter; the kill switch counts the larger of $0.14 and $0.30.
     const built = (await call("POST", "/projects", { prompt: "METER:600000 A runner I keep", model: "fast" })).body;
@@ -2616,6 +2616,8 @@ async function questionChecks(db) {
     ok(m.questions?.items.length === 2 && m.questions.decide === "You decide" && m.questions.items[0].options.length === 3 && /Two quick questions/.test(m.text), "the answer: the AI's line, two questions with tap answers");
     ok(m.credits === 0.1 && v.end.credits.available === 19.9 && v.end.credits.todayLeft === 4.9, "charged at once like the size check's stop: 0.1 credits");
     ok(v.end.project.status === "idle" && v.end.project.buildId === null, "the game waits, idle, nothing built");
+    const listed = async () => (await api(FREE, "GET", "/projects")).body.find((p) => p.id === v.id)?.asking;
+    ok(v.end.project.asking === true && (await listed()) === true, "the games list says that it waits for answers");
     ok(!existsSync(join(DATA, "projects", v.id, "project.godot")), "no game files on disk");
     const r = await row(m.id);
     ok(r.status === "done" && r.credits === 0.1 && Math.abs(r.cost - 0.003) < 1e-9 && r.versionN === null && r.questions?.items?.length === 2 && r.plan === "free", "database: done, 0.1 credits, $0.003 (the call), the questions kept, no version");
@@ -2629,6 +2631,7 @@ async function questionChecks(db) {
     const said = b.sent.body?.messages?.at(-2);
     ok(said?.role === "user" && said.text === "You play: A cat\nGoal: You decide", `the player's message reads their answers: "${said?.text}"`);
     ok(b.end?.type === "done" && b.end.version?.n === 1 && !b.end.message.questions, "the build: version 1, no second questions");
+    ok(b.end?.project.asking === false && (await listed()) === false, "… and the list no longer waits for answers");
     const f = fake(v.id);
     ok(f.includes("[The player's answers to your questions before this build]\n- Who do you play as? -> A cat\n- What is the goal? -> You decide") && f.includes("- answered\n") && !f.includes("sized"), "the answers reached the build (You decide said as such), marked answered");
     ok(b.end?.message.credits === 1.7, "its charge is the build's alone: 1.7 credits (the questions were paid already)");
@@ -2731,7 +2734,8 @@ async function questionChecks(db) {
     ok((await db.query(`SELECT ask FROM "QueuedRun" WHERE "projectId" = $1`, [w.body?.id])).rows[0]?.ask === true, "its line row keeps Ask me first");
     const ws = await openEvents(LINE, w.body.id, lineApi.url);
     try {
-      await api(PAID, "POST", `/projects/${hold.body.id}/cancel`, undefined, lineApi.url);
+      const stoppedFirst = (await api(PAID, "POST", `/projects/${hold.body.id}/cancel`, undefined, lineApi.url)).body.messages.at(-1);
+      ok(stoppedFirst.stopped === true && stoppedFirst.text === "Stopped. Nothing was charged.", `a stopped first build: stopped, and no word of an unchanged game (${JSON.stringify([stoppedFirst.stopped, stoppedFirst.text])})`);
       const asked = await ws.until(finished);
       ok(asked.message.questions?.items.length === 2, "at its turn it asked");
       const hold2 = await api(PAID, "POST", "/projects", { prompt: "HOLD again", model: "fast" }, lineApi.url);
@@ -2874,6 +2878,7 @@ async function main() {
   const cancelled = await api(A, "POST", `/projects/${p.id}/cancel`);
   ok(cancelled.status === 200 && cancelled.body.status === "idle" && cancelled.body.currentVersion === 3, "cancel: idle, still version 3");
   ok(cancelled.body.messages.at(-1).status === "failed" && cancelled.body.messages.at(-1).credits === 0, "cancelled message: failed, 0 credits");
+  ok(cancelled.body.messages.at(-1).stopped === true && failed.message.stopped === undefined && /Your game is unchanged/.test(cancelled.body.messages.at(-1).text), "it says that it was stopped; a failed one doesn't");
   ok(Date.parse(cancelled.body.messages.at(-1).finishedAt) >= Date.parse(cancelled.body.messages.at(-1).startedAt), "a stopped run: its start and end too");
   ok(gitIn(p.id, "rev-parse", "HEAD") === commitBefore && gitIn(p.id, "status", "--porcelain") === "", "folder clean after cancel");
 
@@ -3329,7 +3334,7 @@ async function main() {
       if (r.body?.status === "idle") full = r.body;
     }
     const last = full?.messages.at(-1);
-    const timedOut = full && last?.status === "failed" && last.credits === 0 && /took too long/.test(last.text);
+    const timedOut = full && last?.status === "failed" && last.credits === 0 && /took too long/.test(last.text) && !/unchanged/.test(last.text); // no game yet that could be unchanged
     ok(timedOut, `a build past RUN_TIMEOUT_MIN: failed, 'took too long', 0 credits${timedOut ? "" : ` (got: ${full ? `${last?.status}, ${last?.credits}, "${last?.text?.slice(0, 80)}"` : "not idle within 20 s"})`}`);
     ok(!existsSync(join(DATA, "projects", tGame.id)), "timed out before a first version: the folder is gone");
     ok((await send("GET", "/me")).body.credits.available === 20, "nothing charged for the timed-out build");

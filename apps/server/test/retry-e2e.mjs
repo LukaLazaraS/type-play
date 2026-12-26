@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import pg from "pg";
+import sharp from "sharp";
 
 import { freePort } from "../../../scripts/test-run.mjs";
 import { useTestDatabase } from "./test-db.mjs";
@@ -190,14 +191,44 @@ try {
   const putBack = api.output().split(`run ${g1.id}: killed by our server (oom), back at the front`).length - 1;
   ok(putBack === 3, `the API put back only killed runs below the cap with retries on (${putBack} lines: 2 + 1), never the failed one`);
 
+  console.log("a change sent while the first build ends is a change to that game, never a second first build");
+  {
+    // The send reads the game (still without a version), then waits for its picture's row, which this test's lock holds until
+    // the first build is over: the order of a send that lands within a few hundredths of a second of the end.
+    const g3 = (await call(P2, "POST", "/projects", { prompt: "A bubble game", model: "fast" })).body;
+    owners.set(g3.id, P2);
+    const png = await sharp({ create: { width: 64, height: 64, channels: 3, background: "red" } }).png().toBuffer();
+    const up = await fetch(`${api.url}/attachments`, { method: "POST", headers: { Authorization: `Bearer ${P2}`, "Content-Type": "image/png" }, body: png }).then((r) => r.json());
+    await db.query("BEGIN");
+    await db.query('LOCK TABLE "Attachment" IN ACCESS EXCLUSIVE MODE');
+    const sent = call(P2, "POST", `/projects/${g3.id}/messages`, { text: "Make the sky red", model: "fast", images: [up.id] });
+    await sleep(300);
+    const early = (await db.query('SELECT "currentVersion" AS v FROM "Project" WHERE id = $1', [g3.id])).rows[0].v;
+    for (let i = 0; i < 400 && !api.output().includes(`run ${g3.id} done: v1`); i++) await sleep(300);
+    await db.query("COMMIT");
+    const r = await sent;
+    ok(early === null && r.status < 300, `sent before version 1, taken after it (${r.status})`);
+    await ended(r.body.messages.at(-1).id);
+    const kinds = (await db.query(`SELECT "runSpec"->>'kind' AS kind FROM "Message" WHERE "projectId" = $1 AND role = 'agent' ORDER BY "createdAt"`, [g3.id])).rows.map((x) => x.kind).join();
+    ok(kinds === "new,edit", `the first build, then a change (${kinds})`);
+    await call(P2, "DELETE", `/projects/${g3.id}`);
+  }
+
   console.log("the line grows: one Telegram line to HQ, at most once an hour; a build that waits too long is counted");
   const hold = await send(P, g1.id, "Hold the builder HOLD");
   await sleep(500);
   const waiting = await send(P2, g2.id, "Add fog");
   await sleep(9_000); // past QUEUE_ALERT_MIN (3 s here), two looks of the queue
   ok(lineAlerts().length === 1 && /^TypePlay build line: 1 build waiting, the longest for \d+ min \(1 builders, MAX_RUNS\)/.test(lineAlerts()[0]), `one alert, with the line's length and the longest wait: "${lineAlerts()[0]?.slice(0, 110)}"`);
+  const P3 = `dev:e2e-${stamp}-rc@test.local`; // a first build in the same line: no game yet that could be unchanged
+  await call(P3, "GET", "/me");
+  ok(admin("plan", P3.slice(4), "medium").status === 0 && admin("grant", P3.slice(4), "40").status === 0, "its player is on Medium too: a Free build's turn comes 10 min later");
+  const firstWaiting = (await call(P3, "POST", "/projects", { prompt: "A kite game", model: "fast" })).body;
+  owners.set(firstWaiting.id, P3);
   const w = await ended(waiting, 120_000); // QUEUE_WAIT_MIN 24 s after its turn + a dispatch tick (<= 30 s), on a busy PC
   ok(w.status === "failed" && w.text === EXPIRED_TEXT, `the waiting build left the line after QUEUE_WAIT_MIN (24 s here; ${w.status})`);
+  const fw = await ended(firstWaiting.messages.at(-1).id, 120_000);
+  ok(fw.status === "failed" && /waited too long/.test(fw.text) && !/unchanged/.test(fw.text), `a first build that waited too long: "${fw.text}"`);
   ok(lineAlerts().length === 1, `still one alert after ${Math.round(9 + 24)} s of a long line (at most once an hour)`);
   await call(P, "POST", `/projects/${g1.id}/cancel`);
   ok((await ended(hold)).status === "failed", "the held build is stopped");
@@ -205,8 +236,82 @@ try {
   console.log("admin stats: the queue's numbers");
   const stats = admin("stats");
   const q = stats.stdout.split("== The build queue ==")[1] ?? "";
-  ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 1\b/.test(q), "waited too long: 1");
+  ok(/waited too long \(left the line after QUEUE_WAIT_MIN, nothing charged\): 2\b/.test(q), "waited too long: 2");
   ok(/retried at the front of the line: 2 \(built 1, "too busy" 2\)/.test(q), `killed by our server and retried: 2 (built 1, "too busy" 2: the cap and the one with retries off)${/retried/.test(q) ? "" : ` (got: ${q.slice(0, 400)})`}`);
+
+  console.log("Free: builds that charged nothing count against their own account, so one can't close Free for everyone");
+  const F1 = `dev:e2e-${stamp}-fa@test.local`, F2 = `dev:e2e-${stamp}-fb@test.local`;
+  const tries = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await call(F1, "POST", "/projects", { prompt: `A maze game FAIL ASKUSD:0.5 ${i}`, model: "fast", ask: true });
+    tries.push(r);
+    if (r.status !== 201) break;
+    owners.set(r.body.id, F1);
+    await ended(r.body.messages.at(-1).id);
+    await call(F1, "DELETE", `/projects/${r.body.id}`); // the game gone: its cost still counts
+  }
+  const last = tries.at(-1);
+  ok(tries.length === 3 && last.status === 402 && last.body.error === "free_failed_limit" && /after 00:00 UTC/.test(last.body.message), `two failed builds of $0.52, then refused until midnight (${tries.map((r) => r.status)}: ${last.body?.message})`);
+  const spendRows = async () => (await db.query(`SELECT count(*)::int AS n FROM "FreeFailedSpend" f JOIN "User" u ON u.id = f."userId" WHERE u.email = $1`, [F1.slice(4)])).rows[0].n;
+  const f1 = (await call(F1, "GET", "/me")).body.id;
+  const mine = (await call(F1, "GET", "/me/export")).body;
+  const today = new Date().toISOString().slice(0, 10);
+  ok(mine.unfinishedBuilds?.length >= 1 && mine.unfinishedBuilds.every((d) => d.day <= today) && Math.abs(mine.unfinishedBuilds.reduce((n, d) => n + d.usd, 0) - 1.04) < 0.05, `the account's file has it (${JSON.stringify(mine.unfinishedBuilds)}; ${await spendRows()} row(s))`);
+  ok((await call(F1, "DELETE", "/me", { confirm: "DELETE" })).status === 200 && (await db.query(`SELECT count(*)::int AS n FROM "FreeFailedSpend" WHERE "userId" = $1`, [f1])).rows[0].n === 0, "and it goes when the account is closed");
+  const other = await call(F2, "POST", "/projects", { prompt: "A racing game", model: "fast" });
+  ok(other.status === 201, `another Free account still builds (${other.status})`);
+  if (other.body?.id) {
+    owners.set(other.body.id, F2);
+    await ended(other.body.messages.at(-1).id);
+    await call(F2, "DELETE", `/projects/${other.body.id}`);
+  }
+
+  console.log("streams: at most 10 a user, and none of a closed account's");
+  const S = `dev:e2e-${stamp}-sa@test.local`;
+  await call(S, "GET", "/me");
+  /** The account's stream, with whether it has ended and what came last. */
+  const listen = async () => {
+    const s = { ended: false, text: "", ctrl: new AbortController() };
+    const res = await fetch(`${api.url}/me/events`, { headers: { Authorization: `Bearer ${S}` }, signal: s.ctrl.signal });
+    (async () => {
+      const dec = new TextDecoder();
+      for await (const c of res.body) s.text += dec.decode(c, { stream: true });
+      s.ended = true;
+    })().catch(() => {});
+    return s;
+  };
+  const streams = [];
+  for (let i = 0; i < 20; i++) streams.push(await listen());
+  await sleep(1000);
+  const gone = streams.map((s, i) => (s.ended ? i : -1)).filter((i) => i >= 0);
+  ok(gone.join() === "0,1,2,3,4,5,6,7,8,9", `20 opened: the oldest 10 ended (${gone.join() || "none"})`);
+  ok(streams.slice(0, 10).every((s) => /event: replaced\n\n$/.test(s.text)), "each told it was replaced");
+  ok((await call(S, "DELETE", "/me", { confirm: "DELETE" })).status === 200, "the account closed");
+  await sleep(1000);
+  ok(streams.every((s) => s.ended), `its other streams end (${streams.filter((s) => !s.ended).length} still open)`);
+  for (const s of streams) s.ctrl.abort();
+
+  console.log("the same create sent twice makes one game");
+  const H = `dev:e2e-${stamp}-ha@test.local`;
+  await call(H, "GET", "/me");
+  admin("plan", H.slice(4), "high");
+  const twice = { prompt: "A tower game", model: "fast", key: "3f0c9a52-7a0e-4a55-9d0e-0a4c5b7f1e11" };
+  const both = await Promise.all([call(H, "POST", "/projects", twice), call(H, "POST", "/projects", twice)]);
+  const again = await call(H, "POST", "/projects", twice);
+  const made = new Set([...both, again].map((r) => r.body?.id));
+  ok([...both, again].every((r) => r.status === 201) && made.size === 1, `two at once and one after: one game (${[...both, again].map((r) => r.status)}, ${made.size} game(s))`);
+  for (const r of [...both, again]) if (r.body?.id) owners.set(r.body.id, H);
+  for (const r of [...both, again]) if (r.body?.messages) await ended(r.body.messages.at(-1).id);
+  for (const gid of made) if (gid) await call(H, "DELETE", `/projects/${gid}`);
+  // On a plan that builds one game at a time, the same create is not a second build either.
+  const L = `dev:e2e-${stamp}-la@test.local`;
+  await call(L, "GET", "/me");
+  const five = await Promise.all(Array.from({ length: 5 }, () => call(L, "POST", "/projects", twice)));
+  const one = new Set(five.map((r) => r.body?.id));
+  ok(five.every((r) => r.status === 201) && one.size === 1, `five at once on the Free plan: the same game for each (${five.map((r) => r.status)}, ${one.size} game(s))`);
+  for (const gid of one) if (gid) owners.set(gid, L);
+  for (const r of five) if (r.body?.messages) await ended(r.body.messages.at(-1).id);
+  for (const gid of one) if (gid) await call(L, "DELETE", `/projects/${gid}`);
 
   console.log("a restart in the middle of a build: back at the front twice, then interrupted");
   const held = await send(P, g1.id, "Add stars HOLD");

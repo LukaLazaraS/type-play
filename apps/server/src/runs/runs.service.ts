@@ -31,6 +31,7 @@ import { runFakeAgent } from "./fake-agent.js";
 import { KeyProxy, type RunLimit } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
 import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
+import { STOPPED_TEXT } from "./stopped.js";
 
 export const projectDir = (projectId: string) => join(config.dataDir, "projects", projectId);
 
@@ -77,8 +78,10 @@ export const FAILED_TEXT = {
   new: "I couldn't build that game this time. Nothing was charged. Try again, maybe in other words.",
   edit: "I couldn't get that change working, so your game is unchanged. Nothing was charged. Try again, maybe in other words.",
   refused: "I can't make that one. Try a different idea. Nothing was charged.",
-  cancelled: "Stopped. Your game is unchanged, and nothing was charged.",
+  cancelled: STOPPED_TEXT.edit,
   timedOut: "This took too long, so I stopped it. Your game is unchanged, and nothing was charged.",
+  /** The same for a first build (as `limitNew`): there is no game yet that could be unchanged. */
+  timedOutNew: "This took too long, so I stopped it. Nothing was charged.",
   interrupted: "Something went wrong on our side, so this stopped. Please try again.",
   dirty: "Something went wrong on our side, so nothing was built. Please try again in a minute.",
   /** The Anthropic account is out of money (spend-guard.ts): every running build stops. */
@@ -89,6 +92,7 @@ export const FAILED_TEXT = {
   busy: "Something went wrong on our side. Please try again in a few minutes.",
   /** The run reached its credit limit (key-proxy.ts `maxUsd`): stopped, the game unchanged, the work it did charged. */
   limit: "This run reached its credit limit, so I stopped it. Your game is unchanged; the work it did was charged. Try a smaller step, or add credits.",
+  limitNew: "This run reached its credit limit, so I stopped it. The work it did was charged. Try a smaller game, or add credits.",
 };
 
 /**
@@ -457,6 +461,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       this.log.error(`run ${run.projectId}: folder still dirty: ${e}`);
       return this.fail(run, NO_RESULT, null, "dirty");
     }
+    // The last stop before a folder is deleted, here and in the runner (which can't tell a published game from a failed first
+    // build's leftovers: both have commits): a game with a version only ever gets a change.
+    if (run.kind === "new" && (await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId }, select: { currentVersion: true } })).currentVersion !== null) {
+      this.log.error(`run ${run.projectId}: a first build in a game that has a version; built as a change`);
+      run.kind = "edit";
+    }
     // What it was started with: a restart that interrupts it puts it back in the line from this (recoverInterrupted).
     await this.prisma.message.update({ where: { id: run.messageId }, data: { runSpec: { ...this.specOf(run), ...(run.retryWhy ? { retryWhy: run.retryWhy } : {}) } } });
     // A first build always starts clean (on the live server the runner clears the folder itself).
@@ -489,6 +499,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       answered: !!run.answered,
       sized: !!run.sized,
       maintenance: !!run.maintenance,
+      deadline: Date.now() + timeoutMin * 60_000, // the timer below
       logFile: join(config.dataDir, "logs", `${run.projectId}-${run.messageId}.log`),
       onProgress: (text: string) => {
         const e = { type: "progress" as const, messageId: run.messageId, text, at: new Date().toISOString() };
@@ -806,11 +817,11 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       : run.paused
         ? FAILED_TEXT.paused
         : run.cancelled
-        ? FAILED_TEXT.cancelled
+        ? STOPPED_TEXT[project.currentVersion == null ? "new" : "edit"]
         : run.timedOut
-          ? FAILED_TEXT.timedOut
+          ? FAILED_TEXT[project.currentVersion == null ? "timedOutNew" : "timedOut"]
           : limited
-            ? FAILED_TEXT.limit
+            ? FAILED_TEXT[project.currentVersion == null ? "limitNew" : "limit"]
           : refused
             ? FAILED_TEXT.refused
             : project.currentVersion == null
@@ -842,6 +853,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       : await write(this.prisma);
     // Failed runs count towards the Free kill switch too (the AI was paid for): a Stop's or a timeout's metered calls included.
     if (message.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, aiSpentUsd(result, metered)).catch((e) => this.log.error(`free spend ${run.projectId}: ${e}`));
+    // Nothing charged, and not by our fault (paused, killed by our server, its folder left dirty): the account's own day.
+    if (message.plan === "free" && !run.maintenance && !Number(message.credits) && !why && !run.paused && !result.infra)
+      await this.ledger.addFreeFailed(run.userId, aiSpentUsd(result, metered)).catch((e) => this.log.error(`free failed spend ${run.projectId}: ${e}`));
     this.registry.active.delete(run.projectId);
     run.hold?.release();
     this.registry.free();

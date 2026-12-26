@@ -21,7 +21,8 @@ import { PrismaService } from "../prisma.js";
 import { ProjectViews, toMessage, WITH_AUTHOR } from "../projects/views.js";
 import { turnAtOf, type RunKind } from "./queue-math.js";
 import { RunRegistry, type QueuedEntry } from "./registry.js";
-import { FAILED_TEXT, RunsService, type RetryWhy } from "./runs.service.js";
+import { RunsService, type RetryWhy } from "./runs.service.js";
+import { STOPPED_TEXT } from "./stopped.js";
 
 /** Why a waiting build didn't start at its turn, by the check that stopped it (credits.service `assertCanStart`). */
 export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
@@ -34,6 +35,8 @@ export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
   billing_hold: "A payment was disputed with your bank, so building is paused and this didn't start. Nothing was charged. Write to hello@typeplay.app.",
 };
 export const EXPIRED_TEXT = "This waited too long for its turn, so it left the queue. Your game is unchanged, and nothing was charged. Send it again in a few minutes.";
+/** The same for a first build: there is no game yet that could be unchanged. */
+export const EXPIRED_NEW_TEXT = "This waited too long for its turn, so it left the queue. Nothing was charged. Send it again in a few minutes.";
 export const TAKEN_TEXT = "Something went wrong on our side just as this started. Please try again.";
 
 /** How often the API looks for TypePlay's own changes the admin CLI put in the line. */
@@ -224,7 +227,7 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
     await startDone();
     if (!removed.count) return false;
     if (this.registry.queued.get(projectId) === q) this.registry.queued.delete(projectId);
-    await this.leave(q, FAILED_TEXT.cancelled, "stopped", "stopped");
+    await this.leave(q, STOPPED_TEXT[q.kind], "stopped", "stopped");
     this.tick(); // the ones behind it move up
     return true;
   }
@@ -371,7 +374,7 @@ export class BuildQueue implements OnModuleInit, OnApplicationBootstrap, OnAppli
       if (now - q.turnAt <= config.queue.waitMin * 60_000) continue;
       const removed = await this.prisma.queuedRun.deleteMany({ where: { messageId: q.messageId } });
       if (this.registry.queued.get(q.projectId) === q) this.registry.queued.delete(q.projectId);
-      if (removed.count) await this.leave(q, EXPIRED_TEXT, "waited too long", "expired");
+      if (removed.count) await this.leave(q, q.kind === "new" ? EXPIRED_NEW_TEXT : EXPIRED_TEXT, "waited too long", "expired");
     }
   }
 

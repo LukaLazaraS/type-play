@@ -56,9 +56,15 @@ export class NotifyController {
     if (Number.isFinite(after) && after > 0) for (const k of this.events.noticesAfter(user.id, after)) once(k.notice, k.id);
     tick("hello");
     const heartbeat = setInterval(() => tick("heartbeat"), 20_000);
-    req.on("close", () => {
+    const close = () => {
       clearInterval(heartbeat);
       unsubscribe();
+      left();
+    };
+    const left = this.events.opened(user.id, (replaced) => {
+      close();
+      res.end(replaced ? "event: replaced\n\n" : undefined);
     });
+    req.on("close", close);
   }
 }

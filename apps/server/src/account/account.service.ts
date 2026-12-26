@@ -11,6 +11,7 @@ import { AuthService } from "../auth/auth.service.js";
 import { BillingService } from "../billing/billing.service.js";
 import { badRequest } from "../common/api-error.js";
 import { CreditsService } from "../credits/credits.service.js";
+import { EventBus } from "../events/event-bus.js";
 import type { User } from "../generated/prisma/client.js";
 import { MembersService } from "../members/members.service.js";
 import { PushService } from "../notify/push.service.js";
@@ -38,6 +39,7 @@ export class AccountService {
     private readonly push: PushService,
     private readonly attachments: AttachmentsService,
     private readonly members: MembersService,
+    private readonly events: EventBus,
   ) {}
 
   /** Everything we keep about the account, for the "Download my data" file. */
@@ -74,6 +76,7 @@ export class AccountService {
       messages: m.project.messages.map((x) => ({ at: x.createdAt.toISOString(), text: x.text })),
     }));
     const feedback = await this.prisma.feedback.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+    const unfinished = await this.prisma.freeFailedSpend.findMany({ where: { userId: user.id }, orderBy: { day: "desc" } });
     const ios = await this.ios.accountExport(user.id);
     return {
       exportedAt: new Date().toISOString(),
@@ -105,6 +108,7 @@ export class AccountService {
       })),
       notifications: await this.push.exportFor(user.id),
       shared,
+      unfinishedBuilds: unfinished.map((d) => ({ day: d.day.toISOString().slice(0, 10), usd: Number(d.usd) })),
       notes: [
         "Your games' files (code, scenes and art) are not in this file. Their Android apps (APK and AAB) download from each game's Android page on typeplay.app.",
         "Your name, email and picture come from your Google sign-in.",
@@ -113,6 +117,7 @@ export class AccountService {
         "Your Android signing keys are not in this file: download each one from its game's Android page. We keep an encrypted copy to build your app; Google holds the app signing key.",
         "notifications: the devices you turned notifications on for, and their browser's push service. Their push addresses are not in this file: each works like a password for its device.",
         "Pictures you attached to messages are listed with each message (their size), not included in this file: open them in the game's chat on typeplay.app.",
+        "unfinishedBuilds: what the AI cost us, in US dollars a day (UTC), for your Free plan builds that were stopped or didn't work. You were not charged for them; they count toward the Free plan's limit for that day.",
         "shared: the games other people own that you build with them, and the messages you sent there. The rest of those games is their owners' (their chat, versions and files).",
       ],
     };
@@ -161,6 +166,7 @@ export class AccountService {
         this.log.error(`account ${user.id} closed, but its Supabase sign-in record is left (delete it in Supabase > Authentication): ${e}`),
       );
     }
+    this.events.endAll(user.id);
     this.log.log(`account ${user.id} closed`);
     return { ok: true };
   }

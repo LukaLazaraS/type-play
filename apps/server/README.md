@@ -32,7 +32,7 @@ it starts inherit that.
   on this PC `.env.development` / `.env.autotest` set them to `typeplay_dev` / this PC's Postgres first (`src/env-files.ts`; each test run then sets its own database)
 - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (sign-in check; `docs/auth.md`)
 - Optional: `PORT` (3002), `HOST` (127.0.0.1), `DATA_DIR` (`<repo>/data`), `GAMES_BUILDS_DIR`
-  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `QUEUE_ALERT_MIN` (10) and `QUEUE_ALERT_EVERY_MIN` (60) (the line alert, "The build queue"), `RUN_TIMEOUT_MIN` (40),
+  (`apps/games/builds`), `GODOT_VERSION` (4.7.2), `GODOT_EXE`, `MAX_RUNS` (3), `QUEUE_ALERT_MIN` (10) and `QUEUE_ALERT_EVERY_MIN` (60) (the line alert, "The build queue"), `RUN_TIMEOUT_MIN` (40; a new game whose core step is done by then is delivered without the later steps: `run.mjs --deadline`, `packages/agent/tools/time-left.mjs`),
   `QUEUE_WAIT_MIN` (30) and `QUEUE_FREE_DELAY_MIN` (10) ("The build queue"),
   `R2_GAMES_BUCKET` (typeplay-games), `BROWSER_EXE` (the check's hidden browser), `ASSET_LIBRARY`
   (the 3D model library's root; `/assets` in the runner)
@@ -114,7 +114,7 @@ npm run test:e2e -w @typeplay/server          # 473 checks (2026-10-27); starts 
 npm run test:ledger -w @typeplay/server       # the ledger's arithmetic (53 checks, no database; after a build)
 npm run test:queue -w @typeplay/server        # the build queue's order and rough waits (21 checks, no database; after a build)
 npm run test:pictures -w @typeplay/server     # attached pictures: what is taken and refused, what is kept (no database; after a build)
-npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (11 checks, no key, no network)
+npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (no key, no network); bodies too big or of too many JSON values, in a process with the live server's heap
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
@@ -611,7 +611,9 @@ numbers and the two decided constants: `UPGRADE_CREDITS = "prorated"`, `PACK_CRE
   `FreeSpend` (one row per UTC day,
   added to by `runs.service` when a Free run ends, never lowered; migration `20261022000000_free_spend`,
   2026-10-22): `Message` rows go with their game when it is deleted, so a sum over them would forget
-  what a deleted game cost. The tests take their own Free builds out of it again when they clean up.
+  what a deleted game cost. One account's part that charged nothing (stopped, timed out, failed; not what our server
+  broke) is held in `FreeFailedSpend`: past `FREE_DAILY_FAILED_USD` ($1.00) its next build answers 402
+  `free_failed_limit` until midnight, so one account can't close Free for everyone. The tests take their own Free builds out of it again when they clean up.
 - **Holds** are unchanged: a run holds its estimate's high in memory until its charge or failure is
   written; `assertCanRun` subtracts a user's holds for its own check only.
 - **`GET /me`** adds `credits.expiring` ("12 credits end on 3 Nov": the spendable buckets ending on
@@ -691,7 +693,9 @@ grant real credits. `GET /health` adds `billing: { mode, ready, problem, receive
 `received` rows that are due, oldest `occurred_at` first, with `FOR UPDATE SKIP LOCKED LIMIT 50`, runs each handler
 under the user's lock and writes the outcome: `processed`, `ignored`, `parked` (unknown user, price or currency: a
 person looks, `admin events --status parked`), or a retry (`attempts++`, `nextTryAt = now + min(60 s × 2^attempts,
-1 h)`, `failed` after 20). The handler's note is kept on the row (`error`) for every outcome.
+1 h)`, `failed` after 20; a refund whose payment isn't here yet waits the same way, then is `parked`). The handler's note is kept on the row (`error`) for every outcome. Events that end
+`parked` or `failed` are told to HQ, one message a pass (`HqAlert`), and counted in the daily report: it can be
+money we took and gave nothing for (2026-12-25). Their checkout's status is `review`, with the words for the buyer.
 
 **Handlers** (`handlers.ts`; pure functions of the payload and `occurred_at`, so the verify pull, `admin sync` and
 `admin retry` reuse them with synthetic ids `txn:<id>` / `adj:<id>`; every write is idempotent by its natural key):
@@ -699,6 +703,7 @@ person looks, `admin events --status parked`), or a retry (`attempts++`, `nextTr
 | Event | What happens |
 |---|---|
 | `transaction.completed` | USD only (else parked); credits from the line items (`creditsForLines`, proration rates, negative lines subtract; an unknown price or a net ≤ 0 → parked). **A checkout (origin `web`/`api`) counts only when it is one we opened**: the user is the `CheckoutSession` for that `txn_` (none → parked "a checkout we did not open", nothing granted: anyone can open a Paddle checkout from a browser console with another user's email or id in it, the client token being public; `custom_data.userId` naming someone else → parked too). Paddle's own transactions (`subscription_*` origins) resolve the user by `custom_data.userId`, then the Paddle customer, then the subscription (a closed account's id → ignored; nobody → parked). One `Payment` per `txn_` (seen before → done). **Money on a subscription that is not the user's is never applied**: a `subscription_*` transaction on another subscription, or a new checkout's subscription while the user's own is active, past due or paused, is parked (`two_subscriptions` flag and audit when the user's own is live; a person decides, nothing is auto-cancelled). Then by origin: `web`/`api` + plan price → `plan` bucket, the plan set, `subscriptionStatus active`, the subscription id; `subscription_recurring` → `capCarryOverIn` at the new plan's month, the previous period's buckets end a month after that period, then the `plan` bucket ("Renewal: Medium"), the plan from the price paid (a pending downgrade lands here), `pendingPlan` cleared, `active` again after a past-due; `subscription_update` → `upgrade` bucket ending with the period's plan bucket ("Upgrade to High"), the plan from the positive line; `web` + pack price or `subscription_charge` → `pack` bucket for 12 months ("Credit pack"); `subscription_payment_method_change` → nothing. Consent copied from the `CheckoutSession` (else from `custom_data`), `paymentMethod` from `payments[].method_details`, a pack on Free (the plan lapsed between checkout and payment) granted with an anomaly note |
+| the same, on a subscription canceled here meanwhile | the credits only: the plan and status stay ended |
 | `transaction.payment_failed` | `User.lastPaymentFailedAt = max(occurred_at)` (the banner); Paddle retries, the plan lapses a day after the paid period (`settle`) |
 | `subscription.created/updated/activated/past_due/paused/resumed/canceled` | one `applySubscription`: skipped when `occurred_at ≤ subscriptionUpdatedAt`, or when it is not the user's subscription (a second active one → flag `two_subscriptions`; the user's own is never replaced); a subscription the user has none against yet is attached only when it comes from a checkout we opened (`subscription.created` names its first transaction, which has our `CheckoutSession`) or a payment recorded on it, else ignored (a stranger's subscription with this user's email in it changes nothing; the money's events attach the real one); sets the ids, status, `nextBilledAt`, `periodEndsAt` (on `past_due` the paid period's end is kept, so the lapse comes a day after it: to confirm in the sandbox whether `current_billing_period` advances), `cancelsAt` from `scheduled_change`; corrects the current period's plan buckets to end a month after the period (the first transaction carries no `billing_period`); `canceled`/`paused` → plan Free, plan and upgrade buckets end (`canceled`), packs stay spendable (§14(f)), the Free cycle starts. Never sets the plan from `items` |
 | `adjustment.created/updated` | upsert by the newest `occurred_at`, the effect once per status: `refund` `approved` → `reverseIn` (ours: all of the frozen bucket; Paddle's own: the refunded share, the bucket stays open if something is left; nothing left → no "Refunded 0" row, the bucket just closes), `Payment.refundedCents` and status, our `Refund` resolved, or flag `refund_review` when Paddle refunded more than the unused share (measured against what was left *before* the reversal: a refund of exactly the unused share, a full refund of an untouched payment included, is the normal case and gets no flag). **A plan or renewal payment refunded in full ends the plan now** (2026-10-22; docs/pricing.md: the plan runs to the end of the paid period, and that period is paid for no longer): when the fully refunded payment is the user's newest plan/renewal one, plan → Free, the remaining plan and upgrade buckets end (`canceled`), packs stay, the Free cycle starts, `BillingAudit` `plan_ended` why `refunded`. **An approved refund of a payment on the user's subscription cancels it at Paddle** (Luka, 2026-10-25: a refund means they don't want it any more; ours or Paddle's alike): right away for the current period's plan or renewal payment (whole or partial), at the period's end for an upgrade's (the month paid for stays); a pack's refund takes its credits only. The handler marks `Adjustment.cancelSubscription` under the lock (handlers never call Paddle); `BillingService.adjustmentCancels` posts `/subscriptions/{id}/cancel` after it: right after our own refund's answer, after `admin sync`, and every 5 minutes until Paddle takes it (already cancelled counts as done). `rejected` → the bucket unfrozen; `pending_approval` → linked; `chargeback`/`chargeback_warning` → the payment's remaining credits removed ("Removed after a chargeback"; none left → no row), `charged_back`, flag `chargeback` (403 `billing_hold` on builds and checkouts until `admin flag <email> clear`), and the subscription cancelled at Paddle the same way, whatever the payment (Luka, 2026-10-26: no second charge, no second dispute); `chargeback_reverse` → logged, restored by hand |
@@ -706,9 +711,11 @@ person looks, `admin events --status parked`), or a retry (`attempts++`, `nextTr
 **Services for part 3** (`billing.service.ts`, each tested through the stub): `modeFor(user)` and `meBilling(user)`
 (`Me.billing`); `createCheckout` (the customer on the first checkout, `POST /customers` or on 409 `GET
 /customers?email=`; `POST /transactions` with `custom_data { userId, item, consentVersion, consentAt }`; a
-`CheckoutSession`; 403 `plan_required` for a pack on Free, 409 `billing_busy` for a plan while subscribed);
+`CheckoutSession`; 403 `plan_required` for a pack on Free, 409 `billing_busy` for a plan while subscribed; once a
+failed renewal's plan has lapsed, the old subscription is ended at Paddle first, then the new checkout opens);
 `checkoutStatus` and `verifyCheckout` (the pull: `GET /transactions/{id}` applied through the handler);
-`previewPlanChange` / `applyPlanChange` / `undoPlanChange` (up: `prorated_immediately` preview and PATCH with
+`previewPlanChange` / `applyPlanChange` / `undoPlanChange` (409 while Paddle's subscription is on another plan than
+ours, an unconfirmed change, and for an "up" whose net now is <= 0; up: `prorated_immediately` preview and PATCH with
 `prevent_change`, `chargeNowUsd` tax included and `taxNowUsd` its tax part so a page can say "$15.00 plus $1.50 tax"
 (the shared contract has it optional until part 3's controller passes it on); the credits arrive with the
 `subscription_update` transaction; down: `do_not_bill`, refused unless
@@ -790,7 +797,10 @@ part 3") 1:1 onto `billing.service.ts`, checking bodies and query strings with p
   can't record the old one), `acceptedTerms: true`; 201 `{ transactionId }`. `GET /billing/checkout/:id` and
   `POST /billing/checkout/:id/verify` → `{ status }`. `GET /billing/plan-change?plan=` and `POST /billing/plan-change`
   (`parsePlan`: a paid plan, else 400) → the preview without the subscription id; `DELETE /billing/plan-change`,
-  `POST /billing/cancel` → `{ cancelsAt }`, `DELETE /billing/cancel`, `POST /billing/portal` → the links.
+  `POST /billing/cancel` → `{ cancelsAt }` (past due: ended at once, `cancelsAt` null), `DELETE /billing/cancel`, `POST /billing/portal` → the links.
+- Every route here that calls Paddle: at most `BILLING_CALLS_PER_MIN` (20) a minute per user, else 429 `too_many` "in a
+  minute" (Paddle takes 240 calls a minute from our address, for everyone together). The user's open checkout for the
+  same item is opened again for an hour, so a second tab can't be paid as well.
 - `Me.billing.freeRefillAt` (added here): on Free, when the next 20 credits arrive ("20 more on 1 Nov").
 - Billing off, or sandbox billing on the live site for someone not in `ADMIN_EMAILS`: every route is 503
   `billing_off`, and the site shows "opens here soon" from `Me.billing.mode` without calling them.
@@ -1123,6 +1133,8 @@ which every end goes through (a run's: `succeed`, `stopTooBig`, `fail`; a build 
 (`GET /projects/:id/events`: the game page, the build pill), then, **unless the player stopped it** (Stop, or the game or the
 account deleted meanwhile), the account's notice (`RunNotice`, its words written once in `src/notify/notices.ts`):
 
+- **At most 10 streams a user** (games' and the account's together, `events/event-bus.ts`): one more ends the oldest with
+  `event: replaced`, and its page connects again only when it is looked at. Closing the account ends them all.
 - **The account's stream**, `GET /me/events` (Server-Sent Events, like the game's): every open page of the site hears the
   account's build ends, any game (the site shows a notice on every page but the game's own, and the tab's title while it is
   in the background: `apps/web/README.md` "Notifications"). Each event and a comment at the start and every 20 s carry an
@@ -1223,6 +1235,9 @@ When every builder is busy (`MAX_RUNS` agent runs going; an Android build counts
   a Free build **the kill switch** (`FREE_DAILY_AI_USD`). A build that no longer passes leaves the line without starting,
   its reason in its message ("Free builds were paused while this waited: …", 0 credits). The message's `plan` is the plan
   it started on. A build that started is charged at its end, as every run.
+- **The same create twice** (2026-12-26: a lost answer and Build pressed again, a request a proxy repeats): `POST /projects`
+  takes `key`, a random value the page keeps for the same request; one key makes one game per account (a unique index),
+  and sent again it answers with that game.
 - **Stop** (`POST /projects/:id/cancel`) takes a waiting build out of the line ("Stopped. Your game is unchanged, and
   nothing was charged."); deleting the game or the account does too. A Stop and the build's turn can come at once:
   whoever deletes the row has the build (one conditional delete, as the Android queue's claim); when the turn won, the
@@ -1302,7 +1317,7 @@ attempt of a retried build) and what of it we paid (the killed attempts, a "too 
 `<DATA_DIR>/host-health.json` (kernel OOM kills from `journalctl -k`, the runner's `memory.events` `oom_kill`, container
 restarts and (re)starts, Caddy's 5xx answers, disk and memory, Docker's build cache in GB, named beside the disk when it passes 80%), written every 15 minutes by
 `deploy/api/health/host-health.sh` (root, `typeplay-host-health.timer`); the month's Anthropic spend against
-`API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports. A quiet day is "all OK." and four lines of numbers; otherwise the
+`API_SPEND_ALERT_USD` and the org's cap (`API_SPEND_CAP_USD`, 500): "$X of the $300 warning line ($500 cap)"; sign-ups; new gallery reports; Paddle events not applied. A quiet day is "all OK." and four lines of numbers; otherwise the
 first line names what is off, the worst first (an old or missing host file is named too). `admin health [--days N]` prints
 it now (read only); `admin:live health` on a PC has no starts or host lines (those files are on the server only: its Server
 line says so instead of reading this PC's `data/`, which said "the API started 89 times" on 2026-12-10). Tested from fixture numbers by `npm run test:health` (the text, the first-attempt waits, the send on boot; no send; the real one starts with the Part 2
@@ -1339,7 +1354,8 @@ restart that keeps the line.
 On the server (`deploy/api/compose.yaml`, how to go live: `deploy/README.md` "The API") one image runs as
 two containers:
 
-- **api**: this NestJS app and the key proxy (`src/runs/key-proxy.ts`). Holds every secret. Never runs
+- **api**: this NestJS app and the key proxy (`src/runs/key-proxy.ts`; a request body is refused past 32 MB or
+  200,000 JSON values, and all runs together hold at most 192 MB of them). Holds every secret. Never runs
   anything inside a game folder: run.mjs, Godot (it runs a game's `@tool` scripts on import) and git (a
   repo's hooks and config are the agent's to write) all go to the runner. It reads only regular files
   inside a game folder (`src/games/files.ts`: a planted symlink to `/proc/self/environ` is refused).
@@ -1350,7 +1366,10 @@ two containers:
   kills free) and killed, its `/tmp` files removed, the home wiped and the folder handed back to the
   API's user, and only then does the API hear "done". A slot whose user still has a process that won't
   die is **retired** (logged at error level, `/health` counts it) and tried again every 30 s; it is
-  never handed to the next player while that is so. A job's output lines are cut at 64 KB and the
+  never handed to the next player while that is so. Each clean-up step runs on its own (a failed one is logged) and the
+  slot, the export turn and the game's turn are given back whatever happened; trees a job made are deleted with `rm -rf`,
+  never `rmSync`, which throws on folders nested deeper than a path may be long (12-25: one such build kept its slot for
+  ever; in the API `src/common/remove-tree.ts`). A job's output lines are cut at 64 KB and the
   stream read up to 50 MB. The prompt reaches run.mjs as `--prompt-file <home>/prompt.txt` (mode
   0600), never in argv: `/proc/<pid>/cmdline` is readable by the other jobs' users. The pictures a message carries go
   the same way: copied from `/data/attachments` (0700, the API's) into `<home>/refs/` (2026-11-04). It holds no
@@ -1373,7 +1392,8 @@ live `/health` says `agent: "api"`.
 The proxy swaps in our key. A token works only while its run lasts (≤ 45 min), only for
 `POST /v1/messages` (+ `count_tokens`), only for the run's model family plus Haiku, at most 4 calls at
 once and 1,000 in all; a body that asks for Anthropic's server tools (web search, web fetch, code execution, an MCP
-server), a container or fast mode is a 403 (review 11-30: the runner's way to the internet, or past the meter). Tested with the real Claude Code binary against a mock Anthropic: it needs only
+server), a container or fast mode is a 403 (review 11-30: the runner's way to the internet, or past the meter), and so is a
+picture or document given by an address or a file id instead of sent whole (12-26: a few bytes for up to a million tokens). Tested with the real Claude Code binary against a mock Anthropic: it needs only
 `POST /v1/messages`, and only our key reached upstream.
 
 **Metering.** The proxy reads the `usage` of every answer it relays (a JSON answer's `usage`; a
@@ -1951,7 +1971,9 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
 - Floods without sign-in reach the 1-vCPU API and the site box: a token whose header says HS256 makes us ask Supabase's
   `/auth/v1/user` (no time limit on that call), and `/play/<id>/preview.png?v=<anything>` draws a picture each time. One
   Cloudflare rate-limiting rule (free plan) would cover them.
-- The key proxy doesn't meter a streamed call cut by a Stop (Anthropic bills its input): cents per Stop.
+- ~~The key proxy doesn't meter a streamed call cut by a Stop.~~ Since 12-25 it counts the figures and text that came
+  (`Message.meteredUsd`), and the run's dollar limit counts the call's whole reserve. An answer that Anthropic or the
+  network broke off counts what is known of it instead (12-26: 2 to 7 of them ended a healthy build at its limit).
 - No cap on live-update streams per user (invited users only). `/health` shows the run count and, with billing on, the
   webhook inbox's counts (no secrets). Unsharing a game stops its share page, but its builds stay at
   `typeplay.dev/builds/<id>-v<n>/` for whoever kept the address.
@@ -1963,7 +1985,7 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
   nothing but the key proxy.
 - **A test for the runner**: built 11-30 as `npm run test:runner` (`test/runner-isolation.mjs`, root on Linux: `wsl -u
   root -e <linux node> apps/server/test/runner-isolation.mjs`) and `npm run test:hardening` (the compose file and the
-  runner's limits, read as text, anywhere). The history: it was tried by hand in WSL on
+  runner's limits, read as text, anywhere; part of the server's `npm run check`). The history: it was tried by hand in WSL on
   10-17, planned as `apps/server/test/runner.mjs`, run as root in WSL with a temporary `DATA_DIR`,
   `RUNNER_SOCKET` and `RUNNER_HOMES` and a probe `AGENT_SCRIPT` that prints its environment and tries
   things: only `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` and `AGENT_AUTH` arrive from the job's env;

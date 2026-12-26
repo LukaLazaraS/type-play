@@ -22,6 +22,7 @@ import type {
 } from "@typeplay/shared";
 import { APP_NAME_MAX, defaultPackageName, packageNameProblem, versionNameOf } from "../../runner/android-prepare.mjs";
 import { ApiException, badRequest, notFound } from "../common/api-error.js";
+import { removeTree } from "../common/remove-tree.js";
 import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
 import { fileSlug } from "../games/download.js";
@@ -581,7 +582,7 @@ export class AndroidService implements OnModuleInit, OnApplicationShutdown {
     }, config.android.buildTimeoutMin * 60_000);
     const r = await handle.done.finally(() => clearTimeout(timer));
     const rel = `export/android/unsigned-${row.id}.${row.format}`;
-    const dropUnsigned = () => rmSync(join(dir, "export", "android", `unsigned-${row.id}.${row.format}`), { force: true });
+    const dropUnsigned = () => removeTree(join(dir, "export", "android", `unsigned-${row.id}.${row.format}`));
     if (active.cancelled) {
       dropUnsigned();
       return this.fail(row, "cancelled");

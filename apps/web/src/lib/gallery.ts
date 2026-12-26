@@ -13,6 +13,16 @@ export function countPlay(gameId: string) {
   });
 }
 
+/** Whether anyone can play this game on its share page. false for a private game and for one that doesn't exist (the API's
+ * 404 is the same for both), and when the API gave no answer. */
+export async function isShared(gameId: string): Promise<boolean> {
+  try {
+    return (await fetch(`${app.apiOrigin}/public/games/${encodeURIComponent(gameId)}`, { cache: "no-store" })).ok;
+  } catch {
+    return false;
+  }
+}
+
 /** "Report this game". `already`: this device sent one about this game lately (the API's 429), said as thanks. */
 export async function reportGame(gameId: string, body: ReportBody): Promise<{ already: string | null }> {
   let res: Response;

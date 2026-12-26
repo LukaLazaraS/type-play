@@ -21,7 +21,7 @@ import { TextArea } from "@/components/ui/Field";
 import { HintLines } from "@/components/ui/HintLines";
 import { IconChoice } from "@/components/ui/IconChoice";
 import { PageWidget } from "@/components/ui/PageWidget";
-import { DRAFT_KEY, gameTags, genreAbout, genreAgain, genreNone, genres, MAX_TEXT, PICKS_KEY, questions, tagsNone, type PlatformChoice } from "@/content/app";
+import { DRAFT_KEY, gameTags, genreAbout, genreAgain, genreNone, genres, MAX_TEXT, PASTE_CUT, PICKS_KEY, questions, tagsNone, type PlatformChoice } from "@/content/app";
 import { CLOSED_BETA_NOTE, closedBeta } from "@/content/beta";
 import { checkoutHref, notOnSale, paddleOn, planFacts, planIdOf } from "@/content/billing";
 import { genreName } from "@/content/gallery";
@@ -163,10 +163,14 @@ export function CreateApp() {
 
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<string | null>(null);
+  // An idea too short to build: said under its box, where the page goes back to (what the API says stays under Build).
+  const [tooShort, setTooShort] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     params.get("signin") === "failed" ? "Sign-in didn't finish. Please try again." : null,
   );
   const box = useRef<HTMLTextAreaElement>(null);
+  /** The key of the create last sent, and what it was for: pressing Build again after a lost answer sends the same one. */
+  const sent = useRef({ what: "", key: "" });
   // Pictures for the idea (2026-11-04): attached with the picture button in the box, pasted, or dropped on it. Signed in
   // only (each uploads as it is attached); a sentence about one that wasn't taken shows under the box.
   const [pictureError, setPictureError] = useState<string | null>(null);
@@ -203,23 +207,26 @@ export function CreateApp() {
   // Back from the sign-in under the idea (?ready=1, 2026-12-16 first-message walk): the parts that just appeared (the
   // screens, the AI with its credits, Build) were a screen or two under the top, Build at ~1,600 px on a 1440x900 screen.
   // With an idea in the box the page goes down to Build once, the AI choice above it, and the keyboard's focus lands on
-  // Build; then the address goes back to /create.
+  // Build; then the address goes back to /create. It waits for the credits and the estimates, whose lines are above Build
+  // and pushed it off the screen when they came after the page had gone down.
   const goRow = useRef<HTMLDivElement>(null);
   const backFromSignIn = params.get(READY) === "1";
+  const settled = !!me && !!est;
   useEffect(() => {
-    if (!backFromSignIn || session.status !== "in" || !goRow.current) return;
+    if (!backFromSignIn || !settled || !goRow.current) return;
     // At once, like a link to a place on the page: the page has only just opened, so there is no motion to follow.
     if (text.trim()) {
       goRow.current.scrollIntoView({ block: "end", behavior: "instant" });
       goRow.current.querySelector<HTMLButtonElement>("button[type=submit]")?.focus({ preventScroll: true });
     }
     router.replace("/create", { scroll: false });
-  }, [backFromSignIn, session.status, router, text]);
+  }, [backFromSignIn, settled, router, text]);
 
   const change = (value: string) => {
     setEdited(value);
     save(value);
     if (error) setError(null);
+    if (tooShort) setTooShort(null);
     if (pictureError) setPictureError(null);
     if (ask) setAsk(null);
   };
@@ -227,7 +234,8 @@ export function CreateApp() {
   const build = async (confirm = false) => {
     const prompt = text.trim();
     if (prompt.length < 8) {
-      setError(picks.genre ? SHORT_PICKED : SHORT);
+      setError(null);
+      setTooShort(picks.genre ? SHORT_PICKED : SHORT);
       box.current?.focus();
       return;
     }
@@ -248,7 +256,10 @@ export function CreateApp() {
       return;
     }
     try {
+      const what = JSON.stringify([prompt, model, effort, platform, picks, images, askFirst]);
+      if (sent.current.what !== what) sent.current = { what, key: crypto.randomUUID() };
       const project = await api.create({
+        key: sent.current.key,
         prompt,
         model,
         effort,
@@ -354,10 +365,12 @@ export function CreateApp() {
                 ? `${text.length.toLocaleString("en-US")} of ${MAX_TEXT.toLocaleString("en-US")} letters.`
                 : "A sentence or two is enough: what kind of game, and what you do in it."
             }
+            error={tooShort}
             grow={220}
             rows={2}
             value={text}
             maxLength={MAX_TEXT}
+            cut={PASTE_CUT}
             enterKeyHint="go"
             placeholder="Make an endless runner where a little robot jumps over cactuses and it gets faster over time."
             onChange={(e) => change(e.target.value)}

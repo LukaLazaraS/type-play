@@ -18,6 +18,9 @@ export const FREE_DAILY_CREDITS = 5;
  * (API list price, before VAT; Message.costUsd by Message.plan, failed runs included), Free builds
  * stop until 00:00 UTC. Read as the literal $20, not the "~280 credits" after-VAT figure (§14(b)). */
 export const FREE_DAILY_AI_USD = 20;
+/** One Free account's part of it that charged nothing (builds stopped, timed out or failed; not the ones we broke): past
+ * this much AI today its next build waits for 00:00 UTC. Without it one account could close Free for everyone. */
+export const FREE_DAILY_FAILED_USD = 1;
 
 /** Credits a month per plan, and the plan's price (cents, USD, before tax): docs/pricing.md. Part 2
  * checks Paddle's catalog against these at start. */

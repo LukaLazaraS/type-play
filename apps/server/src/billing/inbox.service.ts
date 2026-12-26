@@ -3,10 +3,12 @@
 // FOR UPDATE SKIP LOCKED (so a second API process could run the same loop), runs each handler under
 // the user's lock, and writes the outcome: processed, ignored, parked (a person has to look), or a
 // retry with backoff (60 s × 2^attempts, at most an hour; failed after 20). It runs after each store
-// (setImmediate), every 30 s and at start (BILLING_JOBS=0 keeps only the first).
-import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
+// (setImmediate), every 30 s and at start (BILLING_JOBS=0 keeps only the first). An event that ends parked or
+// failed is told to HQ: it can be money we took and gave nothing for (2026-12-25).
+import { Inject, Injectable, Logger, Optional, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import { config } from "../env.js";
 import type { EventStatus, PrismaClient } from "../generated/prisma/client.js";
+import { HqAlert } from "../notify/hq-alert.js";
 import { PrismaService } from "../prisma.js";
 import { BillingHandlers, SUBSCRIBED_EVENTS, type HandlerResult } from "./handlers.js";
 import { PaddleService } from "./paddle.service.js";
@@ -45,6 +47,8 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
     @Inject(PrismaService) private readonly prisma: PrismaClient,
     private readonly handlers: BillingHandlers,
     private readonly paddle: PaddleService,
+    /** Not in the admin CLI: a person is looking already. */
+    @Optional() private readonly hq?: HqAlert,
   ) {}
 
   onModuleInit() {
@@ -117,8 +121,9 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** One pass: claim up to 50 due rows (locked for the pass), apply each, write what happened. */
-  private pass(): Promise<number> {
-    return this.prisma.$transaction(
+  private async pass(): Promise<number> {
+    const needsPerson: string[] = [];
+    const n = await this.prisma.$transaction(
       async (tx) => {
         const rows = await tx.$queryRaw<EventRow[]>`
           SELECT id, type, "occurredAt", attempts, payload FROM "PaddleEvent"
@@ -127,11 +132,18 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
         for (const row of rows) {
           const outcome = await this.applyRow(row, `webhook:${row.id}`);
           await tx.paddleEvent.update({ where: { id: row.id }, data: outcome });
+          if (outcome.status === "parked" || outcome.status === "failed") needsPerson.push(`${row.type} ${row.id} ${outcome.status === "failed" ? `gave up after ${outcome.attempts} tries` : "parked"}: ${(outcome.error ?? "").slice(0, 300)}`);
         }
         return rows.length;
       },
       { timeout: 120_000, maxWait: 10_000 },
     );
+    // Once the outcomes are written; not waited for (it never throws).
+    if (needsPerson.length) {
+      const more = needsPerson.length > 10 ? `\n…and ${needsPerson.length - 10} more` : "";
+      void this.hq?.send(`TypePlay payments: ${needsPerson.length} Paddle event(s) need a person.\n${needsPerson.slice(0, 10).join("\n")}${more}\nLook: admin events --status parked (or failed), then admin event <id>.`);
+    }
+    return n;
   }
 
   /** The handler for one row, and the row's new state (never throws: an error becomes a retry or `failed`). The
@@ -140,6 +152,10 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
     const attempts = row.attempts + 1;
     try {
       const result = await this.handlers.apply(row.type, row.payload.data, row.occurredAt, { eventId: row.id, actor });
+      if (result.later && attempts < MAX_ATTEMPTS) {
+        this.log.warn(`${row.type} ${row.id}: ${result.note}: next try in ${Math.round(backoffMs(attempts) / 1000)} s`);
+        return { status: "received", attempts, nextTryAt: new Date(Date.now() + backoffMs(attempts)), processedAt: null, error: result.note };
+      }
       if (result.status !== "processed") this.log.warn(`${row.type} ${row.id}: ${result.status}: ${result.note}`);
       else this.log.log(`${row.type} ${row.id}: ${result.note}`);
       return { status: result.status, attempts, nextTryAt: null, processedAt: new Date(), error: result.note, userId: result.userId ?? undefined };
@@ -147,7 +163,7 @@ export class InboxService implements OnModuleInit, OnApplicationShutdown {
       const message = ((e as Error).message ?? String(e)).slice(0, 1000);
       const failed = attempts >= MAX_ATTEMPTS;
       this.log.error(`${row.type} ${row.id}: attempt ${attempts} failed${failed ? " for good" : `, next in ${Math.round(backoffMs(attempts) / 1000)} s`}: ${message}`);
-      return { status: failed ? "failed" : "received", attempts, nextTryAt: failed ? null : new Date(Date.now() + backoffMs(attempts)), processedAt: null, error: message };
+      return { status: failed ? "failed" : "received", attempts, nextTryAt: failed ? null : new Date(Date.now() + backoffMs(attempts)), processedAt: failed ? new Date() : null, error: message };
     }
   }
 

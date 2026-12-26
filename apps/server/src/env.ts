@@ -112,6 +112,9 @@ export const config = {
   /** The ledger's 10-minute settle sweep (credits/ledger.service.ts), the webhook inbox's 30-second loop and the
    * refund lookup job (billing/); BILLING_JOBS=0 turns them off (tests). */
   billingJobs: env.BILLING_JOBS !== "0",
+  /** How often a minute one user may use the routes that call Paddle (billing.controller.ts): Paddle takes 240 calls a
+   * minute from our server's address, for everyone together, then answers 429 for a minute. */
+  billingCallsPerMin: num(env.BILLING_CALLS_PER_MIN, 20),
   /**
    * Paddle (docs/payments-design.md §5, §10). `env` unset or no key = billing off: /billing/* answers 503
    * billing_off and webhooks are refused. The five price ids come from `npm run paddle:catalog`.

@@ -8,6 +8,9 @@ type NoticeListener = (n: RunNotice, id: number) => void;
 /** A game stream's listener, with whose stream it is and how to end it (pair developing: a member taken out). */
 type Watcher = { fn: Listener; userId: string | null; end: (() => void) | null };
 
+/** Open streams one user may hold, of the account and of games together: one more ends the oldest. */
+const MAX_STREAMS = 10;
+
 /** How long an account's notices are kept for a page that reconnects (Last-Event-ID), and how many at most. */
 const KEEP_MS = 30 * 60_000;
 const KEEP_MAX = 20;
@@ -20,6 +23,32 @@ export class EventBus {
   /** Each account's recent notices with their event ids (server ms), oldest first. */
   private readonly recent = new Map<string, { id: number; notice: RunNotice }[]>();
   private lastId = 0;
+  /** How to end each user's open streams, oldest first. */
+  private readonly open = new Map<string, Set<(replaced: boolean) => void>>();
+
+  /**
+   * A stream of the user's opened. Past MAX_STREAMS their oldest ends as `replaced` (its page then waits until it is
+   * looked at, so two tabs don't push each other out in turns). Returns what to call when this one closes.
+   */
+  opened(userId: string, end: (replaced: boolean) => void): () => void {
+    let set = this.open.get(userId);
+    if (!set) this.open.set(userId, (set = new Set()));
+    set.add(end);
+    if (set.size > MAX_STREAMS) {
+      const [oldest] = set;
+      set.delete(oldest);
+      oldest(true);
+    }
+    return () => {
+      set.delete(end);
+      if (!set.size && this.open.get(userId) === set) this.open.delete(userId);
+    };
+  }
+
+  /** The account was closed: every stream of theirs ends. */
+  endAll(userId: string) {
+    for (const end of [...(this.open.get(userId) ?? [])]) end(false);
+  }
 
   /** `who`: whose stream it is and how to end it, so taking someone out of a game (pair developing) ends theirs (`kick`). */
   subscribe(projectId: string, fn: Listener, who?: { userId: string; end: () => void }): () => void {
