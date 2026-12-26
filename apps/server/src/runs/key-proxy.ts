@@ -161,7 +161,8 @@ function readBody(req: IncomingMessage, hold: (bytes: number) => boolean): Promi
       if (hold(bytes - held)) held = bytes;
       else refuse("busy");
     };
-    need(Number(req.headers["content-length"]) || 0);
+    // Only what has come is held: a size that is announced and never sent would keep every run's calls out (12-26).
+    if (Number(req.headers["content-length"]) > MAX_BODY) refuse("large");
     req.on("data", (c: Buffer) => {
       if (over) return;
       size += c.length;

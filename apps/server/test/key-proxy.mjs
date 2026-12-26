@@ -11,6 +11,7 @@
 // (10 pictures and a long session) passes; one run holds at most 32 MB of bodies at once, all runs together at most 192 MB.
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
+import { connect } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -325,6 +326,16 @@ console.log("bodies that would take the API down (a process with a 512 MB heap)"
     const done = await Promise.all(held.map((h) => h.status));
     ok(done.every((x) => x === 200), `the six held ones all pass once they are whole (${done.join()})`);
     ok((await post(big, tokens[6]).status) === 200, "then the seventh goes too");
+    // Bodies that are announced and never come hold nothing (12-26: six of 32 MB stopped every run's calls for over a minute).
+    const idle = tokens.slice(0, 6).map((key) => {
+      const s = connect(Number(cport), "127.0.0.1", () => s.write(`POST /v1/messages HTTP/1.1\r\nHost: x\r\nx-api-key: ${key}\r\ncontent-length: ${MB32}\r\n\r\n{`));
+      s.on("error", () => {});
+      return s;
+    });
+    await new Promise((r) => setTimeout(r, 500));
+    const others = [await post(small, tokens[7]).status, await post(real, tokens[6]).status];
+    ok(others.join() === "200,200", `six runs announce 32 MB and send one byte: the others' calls go, a big one too (${others.join()})`);
+    for (const s of idle) s.destroy();
     const blocked = Math.max(0, ...[...said.matchAll(/BLOCKED (\d+)/g)].map((m) => Number(m[1])));
     ok(exit === null && blocked < 2000, `the process is alive, its longest pause ${blocked} ms`);
   }
