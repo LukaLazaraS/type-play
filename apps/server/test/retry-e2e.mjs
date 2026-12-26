@@ -181,6 +181,8 @@ try {
   ok(g2Msg.status === "done" && new Date(g2Msg.startedAt) >= new Date(k1.finishedAt), "it went back to the FRONT: the waiting game started only after the retry had finished");
   const c1 = await charges(kill1);
   ok(c1.n === 1 && Math.abs(c1.tenths) === Math.round(k1.credits * 10) && k1.credits > 0, `charged once, for the attempt that delivered (${k1.credits} credits, ${c1.n} ledger row)`);
+  const paid1 = (await db.query(`SELECT ("runSpec"->>'absorbedUsd')::float AS usd FROM "Message" WHERE id = $1`, [kill1])).rows[0].usd;
+  ok(paid1 > 0 && paid1 < k1.cost, `what the killed attempt cost us is still on the message for the health report ($${paid1} of $${k1.cost})`);
   ok(s1.events.some((e) => e.type === "progress" && e.text === RETRY_TEXT), `the chat said so, in plain words: "${RETRY_TEXT}"`);
   // The words the chat shows (not ids: a random id can hold "gb").
   const said = s1.events.flatMap((e) => [e.text, e.message?.text]).filter(Boolean);

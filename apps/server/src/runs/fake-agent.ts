@@ -450,7 +450,7 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
         // INFRAKILL1: only the first attempt (the retry builds); INFRAKILL2: every attempt (the "too busy" end).
         if (job.prompt.includes("INFRAKILL2") || (job.prompt.includes("INFRAKILL1") && (job.attempt ?? 1) === 1)) {
           await fakeMess(job).catch(() => {});
-          return finish({ ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0, infra: "oom", error: "killed for memory (the kernel's OOM killer)", ...side });
+          return finish({ ok: false, costUsd: 0.05, messageCostUsd: 0.05, chargeUsd: 0, infra: "oom", error: "killed for memory (the kernel's OOM killer)", ...side });
         }
         try {
           await fakeWork(job, cored ? "rest" : "all");

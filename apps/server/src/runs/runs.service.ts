@@ -136,6 +136,8 @@ interface RunSpec {
   maintenance: boolean;
   holdTenths: number;
   retryWhy?: RetryWhy;
+  /** What the attempts our server killed cost us (the daily health report's "we paid"). */
+  absorbedUsd?: number;
   /** The playable core the player has already (`publishCore`): what a restart ends the build with, and charges. */
   core?: PublishedCore;
 }
@@ -394,6 +396,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       label: run.label ?? null,
       maintenance: !!run.maintenance,
       holdTenths: run.hold ? toTenths(run.hold.credits) : 0,
+      ...(run.priorCostUsd ? { absorbedUsd: run.priorCostUsd } : {}),
     };
   }
 
