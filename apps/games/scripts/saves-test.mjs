@@ -41,6 +41,7 @@ const BUILDS = {
   "gemgemgem1-v1": "2026-12-01", "gemgemgem1-v2": "2027-02-01", // one game, two versions
   "gemgemgem2-v1": "2026-12-02", // another user's game of the same title
   "gemgemgem3-v1": "2027-02-01", // and one made after saves were no longer shared
+  "gemgemgem4-v0": "2027-02-01", "gemgemgem4-v1": "2027-02-01", // a new game played before it was finished, then finished
   "show-racer-polished-v3": "2026-11-07", "showracer-v4": "2027-02-01", // a showcase game, and its version once a player owns it
 };
 const page0 = readFileSync(join(games, "play.html"), "utf8");
@@ -100,6 +101,10 @@ try {
   ok(b === 1000, `a game of that time and title keeps what it had, not what the first one saved since (${b})`);
   b = await play(ctx, "gemgemgem3-v1");
   ok(b === 0, `a game made later starts at 0 (${b})`);
+  b = await play(ctx, "gemgemgem4-v0");
+  ok(b === 0, `so does one played before it is finished (${b})`);
+  b = await play(ctx, "gemgemgem4-v1");
+  ok(b === 1000, `and the finished one has what was saved in it (${b})`);
   await ctx.close();
 
   console.log("a showcase game that a player's account now owns");
