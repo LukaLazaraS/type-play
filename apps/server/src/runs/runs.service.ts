@@ -12,13 +12,13 @@ import { CreditsService, type CreditHold } from "../credits/credits.service.js";
 import { LedgerService, TX_OPTIONS, type Tx } from "../credits/ledger.service.js";
 import { config } from "../env.js";
 import { EventBus } from "../events/event-bus.js";
-import { genreOf } from "../gallery/gallery.service.js";
+import { genreIn, genreOf } from "../gallery/gallery.service.js";
 import { headOf, settleFolder } from "../games/git.js";
 import { readPlatformWord, readProjectGodot } from "../games/files.js";
 import { readPitch } from "../games/pitch.js";
 import { exportWeb, gameNameOf, orientationOf, platformOf } from "../games/godot.js";
-import { publishBuild, trimExport, unpublishBuild } from "../games/publish.js";
-import type { Message, Plan, Version } from "../generated/prisma/client.js";
+import { publishBuild, publishIcon, trimExport, unpublishBuild } from "../games/publish.js";
+import type { Message, Plan, Prisma, Version } from "../generated/prisma/client.js";
 import { HqAlert } from "../notify/hq-alert.js";
 import { noticeOf, type EndWhy } from "../notify/notices.js";
 import { PushService } from "../notify/push.service.js";
@@ -27,11 +27,12 @@ import { questionsOf } from "../projects/questions.js";
 import { ProjectViews, toMessage, toVersion, WITH_AUTHOR } from "../projects/views.js";
 import { MODEL_FLAG, runAgent, sweep, type AgentResult } from "./agent.js";
 import { KILL_TRIP, KILL_WINDOW_MS, KillBreaker } from "./breaker.js";
+import { coreBuildId, earlyDirOf, removeEarly, type Core, type PublishedCore } from "./early.js";
 import { runFakeAgent } from "./fake-agent.js";
 import { KeyProxy, type RunLimit } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
 import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
-import { STOPPED_TEXT, stoppedText } from "./stopped.js";
+import { STOPPED_TEXT, stoppedText, stoppedWithGame } from "./stopped.js";
 
 export const projectDir = (projectId: string) => join(config.dataDir, "projects", projectId);
 
@@ -95,6 +96,16 @@ export const FAILED_TEXT = {
   limitNew: "This run reached its credit limit, so I stopped it. The work it did was charged. Try a smaller game, or add credits.",
 };
 
+/** A first build that ended after its playable core was the player's (2026-12-26, `publishCore`): the game is theirs, so
+ * these answers are finished ones, in the same plain words. A Stop's own is stopped.ts `stoppedWithGame`. */
+export const CORE_TEXT = {
+  /** A later step that failed the check, a crash, a timeout, a refusal, our server's kill or restart. */
+  kept: "Your game is ready to play. The last improvements didn't make it in, so tell me what you'd like better.",
+  /** The same when the agent finished and has its own words about the game: this goes after them. */
+  same: "The last improvements I tried didn't work out, so this is the game you could already play.",
+  limit: "This run reached its credit limit, so I stopped it here. Your game is yours to play; the work it did was charged.",
+};
+
 /**
  * A build our server killed goes back to the front of the line, at most twice (2026-12-04, Luka 2026-12-05;
  * docs/research/build-capacity-2026-11-07.md section 4; apps/server/README.md "The build queue"): the chat's line while it
@@ -125,6 +136,8 @@ interface RunSpec {
   maintenance: boolean;
   holdTenths: number;
   retryWhy?: RetryWhy;
+  /** The playable core the player has already (`publishCore`): what a restart ends the build with, and charges. */
+  core?: PublishedCore;
 }
 
 /** A Stop that landed after the agent had finished but before the version was saved: charged as any Stop (`stopUsd`). */
@@ -132,6 +145,30 @@ class CancelledLate extends Error {
   constructor() {
     super("cancelled after the agent finished");
   }
+}
+
+/** How a build that has its core (`publishCore`) ends without a finished one (`endOnCore`). */
+interface CoreEnd {
+  projectId: string;
+  messageId: string;
+  /** Who pays, and who is told (null: nobody). */
+  userId: string;
+  senderId: string | null;
+  core: PublishedCore;
+  model: ModelChoice;
+  holdCredits: number | null;
+  /** What it costs the player, dollars; null: nothing (out of API money). */
+  usd: number | null;
+  text: (credits: number, paid: boolean) => string;
+  /** Our accounting: what the message cost us in all, and what of it the Free kill switch hasn't counted yet. */
+  costUsd: number;
+  metered?: number | null;
+  freeUsd: number;
+  /** It ended with nothing charged and not by our fault: the account's own day (`addFreeFailed`). */
+  ownDay: boolean;
+  stopped: boolean;
+  /** Null: when it ended isn't known (a server that went down). */
+  finishedAt: Date | null;
 }
 
 const NO_RESULT: AgentResult = { ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0 };
@@ -170,6 +207,11 @@ export function biggerModel(model: ModelChoice, plan: Plan | null): ModelChoice 
 /** When the folder can't be reset: wait this long between tries, then give up and mark it dirty. */
 const SETTLE_RETRY_MS = [2_000, 10_000, 30_000];
 
+/** A finished game's first build (`-v0`, `publishCore`) stays on the games origin this long after its build ended, for the
+ * player still in it; looked for this often. */
+const CORE_STAYS_MS = 24 * 3_600_000;
+const SWEEP_EVERY_MS = 6 * 3_600_000;
+
 /** A build's last event on its game's stream. */
 type EndEvent = Extract<RunEvent, { type: "done" | "failed" }>;
 
@@ -195,6 +237,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
   private stopping = false;
   /** Retries off after KILL_TRIP kills in KILL_WINDOW_MS, until a run finishes cleanly (breaker.ts). */
   readonly breaker = new KillBreaker();
+  private sweepTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -229,18 +272,42 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Runs left "running" by a server that stopped mid-run (a deploy, a crash): the folder reset, then back to the front of
    * the line (2026-12-04: the attempt that delivers is the one charged), or, on its last attempt (MAX_ATTEMPTS) or with
-   * nothing to start it again from (older rows), failed with nothing charged and the player told. queue.service's start calls this
-   * before it reads the line.
+   * nothing to start it again from (older rows), failed with nothing charged and the player told. One whose playable core is
+   * the player's already ends with it instead, never built again (`endOnCore`). queue.service's start calls this before it reads
+   * the line.
    */
   async recoverInterrupted() {
     const stale = await this.prisma.message.findMany({ where: { status: "running" }, include: { project: true } });
     let back = 0;
     for (const m of stale) {
+      removeEarly(m.projectId);
       // On this PC `node --watch` (npm run dev) ends the old server without its shutdown hook, so the
       // old run's agent, Godot and browser may still be on the folder: stop them before resetting it.
       if (process.platform === "win32" && !config.agentFake) sweep(projectDir(m.projectId));
       await this.settleOrMark(m.projectId, m.project.currentVersion);
       const spec = m.runSpec as RunSpec | null;
+      if (spec?.core && m.model) {
+        const { core } = spec;
+        await this.endOnCore({
+          projectId: m.projectId,
+          messageId: m.id,
+          userId: spec.userId,
+          senderId: m.authorId,
+          core,
+          model: m.model,
+          holdCredits: spec.holdTenths ? fromTenths(spec.holdTenths) : null,
+          usd: core.usd,
+          text: () => CORE_TEXT.kept,
+          costUsd: Number(m.costUsd ?? 0) + (core.counted ? 0 : core.usd),
+          freeUsd: core.counted ? 0 : core.usd,
+          ownDay: false,
+          stopped: false,
+          finishedAt: null,
+        });
+        this.log.warn(`run ${m.projectId}: interrupted by a restart after its core was out: ended with that game`);
+        back++;
+        continue;
+      }
       if (m.attempt < MAX_ATTEMPTS && spec?.prompt && m.model) {
         const now = new Date();
         await this.prisma.$transaction([
@@ -257,6 +324,33 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       await this.ended({ userId: m.authorId, projectId: m.projectId, message, why: "interrupted", first: m.project.currentVersion == null });
     }
     if (stale.length > back) this.log.warn(`marked ${stale.length - back} interrupted run(s) as failed`);
+    const clear = () => void this.sweepCores().catch((e) => this.log.error(`sweep cores: ${e}`));
+    clear();
+    this.sweepTimer = setInterval(clear, SWEEP_EVERY_MS);
+    this.sweepTimer.unref();
+  }
+
+  /**
+   * The builds of playable cores whose finished game took their place a day ago (or whose finished game couldn't be saved): off
+   * the games origin. The player still in one had it cached or has left; one that is some version's build stays.
+   */
+  async sweepCores(now = new Date()) {
+    const before = new Date(now.getTime() - CORE_STAYS_MS);
+    const rows = await this.prisma.message.findMany({
+      where: {
+        status: { notIn: ["running", "queued"] },
+        runSpec: { path: ["core", "swept"], equals: false },
+        OR: [{ finishedAt: { lt: before } }, { finishedAt: null, createdAt: { lt: before } }],
+      },
+      select: { id: true, projectId: true, runSpec: true },
+    });
+    for (const m of rows) {
+      const used = new Set((await this.prisma.version.findMany({ where: { projectId: m.projectId }, select: { buildId: true } })).map((v) => v.buildId));
+      const spec = m.runSpec as unknown as RunSpec;
+      for (const id of [coreBuildId(m.projectId), `${m.projectId}-v1`]) if (!used.has(id)) await unpublishBuild(id);
+      await this.prisma.message.update({ where: { id: m.id }, data: { runSpec: { ...spec, core: { ...spec.core!, swept: true } } } });
+    }
+    if (rows.length) this.log.log(`${rows.length} playable core(s) of finished builds cleared`);
   }
 
   /** The QueuedRun row that puts a killed build back at the front of the line (its turn now; `front` comes from its
@@ -321,6 +415,8 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       );
       this.log.warn(`retries off: ${this.breaker.recent()} runs killed by our server within ${KILL_WINDOW_MS / 60_000} min`);
     }
+    // The player has the game's playable core already (`publishCore`): it ends with that one, never built again.
+    if (run.core) return this.fail(run, result, metered);
     if (m.attempt >= MAX_ATTEMPTS || this.breaker.open) {
       this.log.warn(`run ${run.projectId}: killed by our server (${why}): given up after ${m.attempt} attempt(s)${this.breaker.open ? " (retries off)" : ""}`);
       return this.fail(run, result, metered, "busy");
@@ -352,6 +448,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
   /** On shutdown, stop every run (its process tree, and a re-export going on). */
   onApplicationShutdown() {
     this.stopping = true;
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
     for (const run of this.registry.active.values()) {
       run.cancelled = true;
       run.handle?.kill();
@@ -388,6 +485,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       })
       .finally(() => {
         run.hold?.release();
+        if (run.kind === "new") removeEarly(s.projectId);
         if (this.registry.active.get(s.projectId) === run) this.registry.active.delete(s.projectId);
         this.registry.free(); // a builder is free: the next build in line starts
       });
@@ -424,10 +522,15 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         this.log.error(`end event ${e.projectId}: ${err}`);
       }
     }
-    if (e.why === "stopped" || !e.userId) return;
+    if (e.why !== "stopped") await this.tell({ ...e, why: e.why }, name);
+  }
+
+  /** The notice half of `ended` (the site's stream and the account's devices); alone, at a first build's playable core. Never throws. */
+  private async tell(e: Pick<Ended, "userId" | "projectId" | "message" | "first"> & { why: Exclude<EndWhy, "stopped"> }, known: string | null = null): Promise<void> {
+    if (!e.userId) return;
     const told = e.userId;
     try {
-      name ??= (await this.prisma.project.findUnique({ where: { id: e.projectId }, select: { name: true } }))?.name ?? null;
+      const name = known ?? (await this.prisma.project.findUnique({ where: { id: e.projectId }, select: { name: true } }))?.name ?? null;
       if (name === null) return; // deleted meanwhile
       const notice = noticeOf({
         why: e.why,
@@ -489,6 +592,9 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     // TypePlay's own change (`admin run`) reworks a whole game: twice the time (the runner gives its job the same).
     const timeoutMin = config.runTimeoutMin * (run.maintenance ? 2 : 1);
     const token = this.keyProxy.enabled ? this.keyProxy.issue(`run ${run.projectId}`, MODEL_FLAG[run.model], timeoutMin + 5, await this.limitOf(run)) : null;
+    const meteredNow = () => (token ? (this.keyProxy.usageOf(token)?.costUsd ?? null) : null);
+    // A first build in steps: its playable core goes out while the rest is built (`publishCore`).
+    const early = run.kind === "new" && !run.maintenance;
     const job = {
       dir,
       attempt: run.attempt ?? 1,
@@ -507,6 +613,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       sized: !!run.sized,
       maintenance: !!run.maintenance,
       deadline: Date.now() + timeoutMin * 60_000, // the timer below
+      ...(early ? { earlyDir: earlyDirOf(run.projectId), onCore: (core: Core) => void (run.corePending ??= this.publishCore(run, core, meteredNow())) } : {}),
       logFile: join(config.dataDir, "logs", `${run.projectId}-${run.messageId}.log`),
       onProgress: (text: string) => {
         const e = { type: "progress" as const, messageId: run.messageId, text, at: new Date().toISOString() };
@@ -539,10 +646,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       if (imagesDir) rmSync(imagesDir, { recursive: true, force: true });
       if (token) {
         if (stopped && !this.stopping) await this.keyProxy.drain(token);
-        metered = this.keyProxy.usageOf(token)?.costUsd ?? null;
+        metered = meteredNow();
         this.keyProxy.revoke(token);
       }
     });
+    // A core still being published: every end below has to know whether the player has it.
+    await run.corePending;
     if (result.error) this.log.warn(`run ${run.projectId}: ${result.error}`);
     // Our server killed it (agent.ts `infra`): never one we stopped (Stop, the run timeout, the credit limit, out of API
     // money, a server going down), and never the game's or the AI's own failure, which carry no `infra`.
@@ -600,9 +709,74 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     if (credits > 0) await this.ledger.chargeIn(tx, run.userId, toTenths(credits), { messageId: run.messageId, note: `${run.kind} on ${run.model}` });
   }
 
+  /**
+   * A first build in steps (Fast) passed its first check: a whole small game, which the player can play while the later steps
+   * go on (2026-12-26, docs/beta/first-message-walk-2026-12-16.md proposal 6). It is published from its own folder (the
+   * game's is the agent's until the run ends) as `<project>-v0`, and becomes the game's version 1 with the message still
+   * running: nothing is charged here, and the hold stays. Its cost and commit go into the message (runSpec.core), so every
+   * end of the build finds them, a restart's too: `succeed` puts the finished game in its place, still version 1; any other
+   * end keeps it (`endOnCore`). Never throws, and never fails the build: without it the player gets the game at the end.
+   */
+  private async publishCore(run: ActiveRun, { commit, costUsd, minutes }: Core, metered: number | null): Promise<void> {
+    const dir = earlyDirOf(run.projectId);
+    const buildId = coreBuildId(run.projectId);
+    // Stopped, or the server going down: no core, and the build ends as it does without one.
+    const stop = () => {
+      if (run.cancelled || this.stopping) throw new CancelledLate();
+    };
+    let out = false;
+    let rows: readonly [Message, Version];
+    try {
+      stop();
+      const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId }, include: { owner: { select: { plan: true } } } });
+      if (project.currentVersion !== null) throw new Error("the game has a version already");
+      const projectGodot = readProjectGodot(dir);
+      const name = project.renamed ? project.name : (gameNameOf(projectGodot) ?? project.name);
+      const orientation = orientationOf(projectGodot);
+      const platform = platformOf(readPlatformWord(dir), orientation);
+      const genre = genreIn(dir);
+      out = true;
+      const { poster, icon, shot } = await publishBuild({ buildId, dir, name, orientation, badge: project.owner.plan === "free" });
+      const core: PublishedCore = { buildId, commit, usd: Math.max(costUsd, metered ?? 0), poster, shot, at: new Date().toISOString(), swept: false };
+      // Fake runs only: "SLOWCORE" publishes slowly, so a test can land a Stop here (as "SLOW" in `succeed`).
+      if (config.agentFake && run.prompt.includes("SLOWCORE")) await sleep(3000);
+      rows = await this.prisma.$transaction(async (tx) => {
+        await this.ledger.lock(tx, run.userId);
+        stop(); // one that landed while it was being published
+        const { runSpec } = await tx.message.findUniqueOrThrow({ where: { id: run.messageId, status: "running" }, select: { runSpec: true } });
+        const version = await tx.version.create({ data: { projectId: run.projectId, n: 1, label: run.label || run.prompt, buildId, commit, poster, icon, shot } });
+        const message = await tx.message.update({
+          where: { id: run.messageId },
+          data: { versionN: 1, runSpec: { ...(runSpec as Prisma.JsonObject), core } },
+          include: WITH_AUTHOR,
+        });
+        const now = await tx.project.findUniqueOrThrow({ where: { id: run.projectId }, select: { renamed: true } });
+        await tx.project.update({ where: { id: run.projectId }, data: { currentVersion: 1, orientation, platform, genre, ...(now.renamed ? {} : { name }) } });
+        return [message, version] as const;
+      }, TX_OPTIONS);
+      run.core = core;
+      this.log.log(`run ${run.projectId}: its core is out after ${minutes} min ($${core.usd.toFixed(3)} so far, nothing charged); the build goes on`);
+    } catch (e) {
+      if (!(e instanceof CancelledLate)) this.log.error(`core of ${run.projectId} not published, the build goes on: ${(e as Error).stack ?? e}`);
+      if (out) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
+      return;
+    }
+    const [message, version] = rows;
+    try {
+      this.events.emit(run.projectId, { type: "playable", message: toMessage(message), version: toVersion(version), project: await this.views.summary(run.projectId) });
+    } catch (e) {
+      this.log.error(`playable event ${run.projectId}: ${e}`);
+    }
+    await this.tell({ userId: run.senderId, projectId: run.projectId, message, why: "early", first: true });
+  }
+
   private async succeed(run: ActiveRun, result: AgentResult, metered: number | null) {
     const dir = projectDir(run.projectId);
-    if (result.staleExport) {
+    // The player has the core already (`publishCore`): the finished game takes its place as version 1. When no later step made
+    // it into the game (`same`), the core is the finished game: its build stays, and only the icon and the line join it.
+    const { core } = run;
+    const same = !!core && !!result.coreOnly;
+    if (result.staleExport && !same) {
       // Tracked on the run, so a Stop or a server shutdown kills Godot too (godot.ts caps its time).
       run.export = exportWeb(dir);
       const fresh = await run.export.done.finally(() => (run.export = null));
@@ -615,8 +789,8 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     const projectGodot = readProjectGodot(dir);
     const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId }, include: { owner: { select: { plan: true } } } });
     const last = await this.prisma.version.findFirst({ where: { projectId: run.projectId }, orderBy: { n: "desc" } });
-    const n = (last?.n ?? 0) + 1;
-    const buildId = `${run.projectId}-v${n}`;
+    const n = core ? 1 : (last?.n ?? 0) + 1;
+    const buildId = same ? core.buildId : `${run.projectId}-v${n}`;
     const name = project.renamed ? project.name : (gameNameOf(projectGodot) ?? project.name);
     const orientation = orientationOf(projectGodot);
     const platform = platformOf(readPlatformWord(dir), orientation);
@@ -625,23 +799,29 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     // The game's public line as this build left it (the PITCH file run.mjs keeps; none: null). The owner's own stays.
     const pitch = readPitch(dir);
     if (run.cancelled) throw new CancelledLate();
-    // After a rolled-back step the check's pictures are of that step, not of this build: no poster.
+    // After a rolled-back step the check's pictures are of that step, not of this build: the core's, or no poster.
     // The Free plan's mark goes by the owner's plan now, as the build is published (game.json `badge`).
     const badge = project.owner.plan === "free";
-    const { poster, icon, shot } = await publishBuild({ buildId, dir, name, orientation, badge, poster: !result.staleExport });
+    const pictures = result.staleExport && core ? earlyDirOf(run.projectId) : undefined;
+    const { poster, icon, shot } = same
+      ? { poster: core.poster, shot: core.shot, icon: await publishIcon(buildId, dir) }
+      : await publishBuild({ buildId, dir, name, orientation, badge, poster: !result.staleExport || !!core, pictures });
 
     // The player pays for the attempts in the game they get (chargeUsd; older records: everything) and the run's
     // other AI calls (sideUsd: the player-message rewrite, the 9 next-step ideas, the public line, the genre call, the size check;
     // Luka, 10-24: every AI cost they cause is theirs), or what the key proxy metered when that is more (model calls
     // the agent's shell made itself).
+    // When the core is the finished game, what was metered after it went into steps that failed, which cost the player nothing.
     const agentUsd = (result.chargeUsd ?? result.costUsd) + sideUsd(result);
-    const chargeUsd = Math.max(agentUsd, metered ?? 0);
+    const after = result.messageCostUsd + (result.suggestionsCostUsd ?? 0) + (result.pitchCostUsd ?? 0) + (result.iconCostUsd ?? 0);
+    const chargeUsd = Math.max(agentUsd, same ? core.usd + after : (metered ?? 0));
     const costUsd = result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0); // every attempt (a killed one's too): our accounting
     // TypePlay's own change (`admin run`) is free: the cost is ours (costUsd, meteredUsd), nobody is charged.
     const credits = run.maintenance ? 0 : creditsForUsd(chargeUsd);
-    const text = result.playerMessage?.trim() || "Your game is ready. Press play!";
+    const said = result.playerMessage?.trim() || "Your game is ready. Press play!";
+    const text = same ? `${said} ${CORE_TEXT.same}` : said;
     // Fake runs only: a prompt with "SLOW" publishes slowly, so the e2e test can land a Stop here.
-    if (config.agentFake && run.prompt.includes("SLOW")) await sleep(3000);
+    if (config.agentFake && /SLOW(?!CORE)/.test(run.prompt)) await sleep(3000);
     let rows: readonly [Message, Version];
     try {
       rows = await this.prisma.$transaction(async (tx) => {
@@ -652,7 +832,10 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         await this.ledger.lock(tx, run.userId);
         const charged = run.maintenance ? 0 : await this.chargeOf(tx, run, credits);
         // An answered build's label is the player's own words (the request and their answers), not the prompt the agent got.
-        const version = await tx.version.create({ data: { projectId: run.projectId, n, label: run.label || run.prompt, buildId, commit, poster, icon, shot } });
+        const built = { buildId, commit, poster, icon, shot };
+        const version = core
+          ? await tx.version.update({ where: { projectId_n: { projectId: run.projectId, n } }, data: { ...built, ...(same ? {} : { createdAt: new Date() }) } })
+          : await tx.version.create({ data: { projectId: run.projectId, n, label: run.label || run.prompt, ...built } });
         const message = await tx.message.update({
           where: { id: run.messageId },
           data: { status: "done", text, credits: charged, costUsd, meteredUsd: metered, versionN: n, suggestions: result.suggestions ?? [], finishedAt: new Date() },
@@ -667,7 +850,8 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         return [message, version] as const;
       }, TX_OPTIONS);
     } catch (e) {
-      if (e instanceof CancelledLate) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
+      // With a core the build ends on that one whatever went wrong, so this one is nobody's.
+      if (!same && (core || e instanceof CancelledLate)) await unpublishBuild(buildId).catch((e2) => this.log.error(`unpublish ${buildId}: ${e2}`));
       throw e;
     }
     const [message, version] = rows;
@@ -678,13 +862,13 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     run.hold?.release();
     this.registry.free();
     this.log.log(
-      `run ${run.projectId} done: v${n}, $${chargeUsd.toFixed(3)} charged (agent $${agentUsd.toFixed(3)}, metered ${metered === null ? "n/a" : "$" + metered.toFixed(3)}), ${Number(message.credits)} credits`,
+      `run ${run.projectId} done: v${n}${same ? " (the core it had)" : core ? " (in the core's place)" : ""}, $${chargeUsd.toFixed(3)} charged (agent $${agentUsd.toFixed(3)}, metered ${metered === null ? "n/a" : "$" + metered.toFixed(3)}), ${Number(message.credits)} credits`,
     );
     await this.ended({
       userId: run.senderId,
       projectId: run.projectId,
       message,
-      why: "built",
+      why: same ? "kept" : core ? "finished" : "built",
       first: n === 1,
       event: async () => ({
         type: "done",
@@ -814,19 +998,27 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
    * too (the agent was cut mid-step, so nothing it half-built is kept), but the run is charged for the work it did, as an
    * answer that built nothing is (stopTooBig; docs/pricing.md: a message pays for the work it did), capped by
    * `chargeOf` at what the payer has. Free would otherwise let anyone spend up to the limit again and again for nothing.
+   * A first build whose playable core the player has already (`publishCore`) doesn't fail: the core is the game, and its part
+   * is charged on every plan (`endOnCore`).
    */
   private async fail(run: ActiveRun, result: AgentResult, metered: number | null = null, why: keyof typeof FAILED_TEXT | null = null, stopped = false) {
     // Stopped by the server going down (a deploy): not the player's Stop. Left "running", so the next start marks it
     // interrupted, resets the folder and tells the player (onModuleInit); the database may be gone by now anyway, so what
     // this attempt cost us is written best effort: the retry adds it up (priorCostUsd) and the Free kill switch counts it.
+    await run.corePending; // settled already, but for a run that threw on its way here
+    const { core } = run;
+    const spent = Math.max(aiSpentUsd(result, metered), core?.usd ?? 0); // an agent cut off reports nothing
     if (this.stopping) {
+      const costUsd = Math.max(result.costUsd + sideUsd(result), core?.usd ?? 0) + (run.priorCostUsd ?? 0);
+      const runSpec = core ? { runSpec: { ...this.specOf(run), ...(run.retryWhy ? { retryWhy: run.retryWhy } : {}), core: { ...core, counted: true } } } : {};
       await this.prisma.message
-        .update({ where: { id: run.messageId }, data: { costUsd: result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0), meteredUsd: metered } })
+        .update({ where: { id: run.messageId }, data: { costUsd, meteredUsd: metered, ...runSpec } })
         .catch((e) => this.log.warn(`cost of the interrupted run ${run.projectId}: ${(e as Error).message}`));
       const m = await this.prisma.message.findUnique({ where: { id: run.messageId }, select: { plan: true } }).catch(() => null);
-      if (m?.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, aiSpentUsd(result, metered)).catch((e) => this.log.warn(`free spend ${run.projectId}: ${e}`));
+      if (m?.plan === "free" && !run.maintenance) await this.ledger.addFreeSpend(this.prisma, spent).catch((e) => this.log.warn(`free spend ${run.projectId}: ${e}`));
       return;
     }
+    if (core) return this.failOnCore(run, core, result, metered, stopped);
     const project = await this.prisma.project.findUniqueOrThrow({ where: { id: run.projectId } });
     if (why !== "dirty") await this.settleOrMark(run.projectId, project.currentVersion);
     const limited = !why && !!run.limited && !run.cancelled && !run.timedOut && !run.paused;
@@ -900,6 +1092,92 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
         message: toMessage(message),
         project: await this.views.summary(run.projectId),
         credits: await this.creditsOf(run.userId),
+      }),
+    });
+  }
+
+  /**
+   * A first build that ended with its playable core out (`publishCore`) and no finished game: what `fail` charges and says
+   * then. The core was delivered, so its part is charged whoever's fault the end was; a step that failed after it costs the
+   * player nothing (docs/pricing.md). Three ends differ: a Stop on a paid plan costs what any Stop does (`stopUsd`); the credit
+   * limit, the work the run did; and nothing at all when we ran out of API money.
+   */
+  private async failOnCore(run: ActiveRun, core: PublishedCore, result: AgentResult, metered: number | null, stopped: boolean) {
+    const plan = (await this.prisma.message.findUnique({ where: { id: run.messageId }, select: { plan: true } }))?.plan ?? "free";
+    const stop = run.cancelled && !run.paused;
+    // The Stop is what ended the agent's work (or its limit did): not one after it had failed by itself or we had killed it.
+    const pays = stop && (stopped || !!run.limited) && plan !== "free" && !run.timedOut && !result.infra && !result.refused;
+    const limited = !!run.limited && !run.cancelled && !run.timedOut && !run.paused;
+    const spent = Math.max(aiSpentUsd(result, metered), core.usd);
+    await this.endOnCore({
+      projectId: run.projectId,
+      messageId: run.messageId,
+      userId: run.userId,
+      senderId: run.senderId,
+      core,
+      model: run.model,
+      holdCredits: run.hold?.credits ?? null,
+      usd: run.paused ? null : pays ? Math.max(stopUsd(result, metered), core.usd) : limited ? spent : core.usd,
+      text: (credits, paid) => (stop ? stoppedWithGame(paid, credits) : limited ? CORE_TEXT.limit : CORE_TEXT.kept),
+      costUsd: Math.max(result.costUsd + sideUsd(result), core.usd) + (run.priorCostUsd ?? 0),
+      metered,
+      freeUsd: spent,
+      ownDay: !run.paused && !result.infra,
+      stopped: stop,
+      finishedAt: new Date(),
+    });
+    this.log.log(
+      `run ${run.projectId} ended with its core: ${run.paused ? "paused (out of API money)" : stop ? "stopped" : run.timedOut ? "timed out" : limited ? "at its credit limit" : result.refused ? "refused" : result.infra ? `killed by our server (${result.infra})` : "a later step or the publishing failed"}`,
+    );
+  }
+
+  /**
+   * The one end of a build whose playable core stays the game (`failOnCore`, and a restart's `recoverInterrupted`): the folder
+   * back at the core, then in one transaction the answer (done, with version 1) and its charge. A message that isn't running
+   * any more has ended: nothing is written or charged again.
+   */
+  private async endOnCore(e: CoreEnd): Promise<void> {
+    await this.settleOrMark(e.projectId, 1);
+    const message = await this.prisma.$transaction(async (tx) => {
+      // The user's row first (the ledger's one lock order), so the answer and its charge commit together, and only once.
+      await this.ledger.lock(tx, e.userId);
+      const row = await tx.message.findUniqueOrThrow({ where: { id: e.messageId }, select: { status: true, plan: true } });
+      if (row.status !== "running") return null;
+      const paid = !!row.plan && row.plan !== "free";
+      const credits = e.usd === null ? 0 : cappedCharge(creditsForUsd(e.usd), e.holdCredits, await this.ledger.availableTenthsIn(tx, e.userId));
+      const m = await tx.message.update({
+        where: { id: e.messageId },
+        data: { status: "done", text: e.text(credits, paid), credits, costUsd: e.costUsd, ...(e.metered === undefined ? {} : { meteredUsd: e.metered }), versionN: 1, finishedAt: e.finishedAt },
+        include: WITH_AUTHOR,
+      });
+      if (row.plan === "free") await this.ledger.addFreeSpend(tx, e.freeUsd);
+      if (credits > 0) await this.ledger.chargeIn(tx, e.userId, toTenths(credits), { messageId: e.messageId, note: `new on ${e.model}` });
+      return m;
+    }, TX_OPTIONS);
+    const run = this.registry.active.get(e.projectId);
+    if (message?.plan === "free" && e.ownDay && !Number(message.credits)) await this.ledger.addFreeFailed(e.userId, e.freeUsd).catch((err) => this.log.error(`free failed spend ${e.projectId}: ${err}`));
+    // Its list of assets (the Assets tab), made now that the folder is at its commit; it never fails the end.
+    await this.assets.afterBuild(e.projectId, e.core.buildId, e.core.commit);
+    trimExport(projectDir(e.projectId));
+    if (run?.messageId === e.messageId) {
+      this.registry.active.delete(e.projectId);
+      run.hold?.release();
+      this.registry.free();
+    }
+    if (!message) return;
+    this.log.log(`run ${e.projectId}: ${Number(message.credits)} credits charged for its core`);
+    await this.ended({
+      userId: e.senderId,
+      projectId: e.projectId,
+      message,
+      why: e.stopped ? "stopped" : "kept",
+      first: true,
+      event: async () => ({
+        type: "done",
+        message: toMessage(message),
+        version: toVersion(await this.prisma.version.findUniqueOrThrow({ where: { projectId_n: { projectId: e.projectId, n: 1 } } })),
+        project: await this.views.summary(e.projectId),
+        credits: await this.creditsOf(e.userId),
       }),
     });
   }

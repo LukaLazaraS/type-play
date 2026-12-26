@@ -257,9 +257,11 @@ export interface Message {
   credits?: number;
   /** The player stopped it (status failed; `credits`: the AI it used on a paid plan, 0 on Free): the site never says that it didn't work. Added 2026-12-26. */
   stopped?: boolean;
-  /** A build going or waiting whose Stop is charged once it runs (a paid plan's): the site asks before it. Added 2026-12-26. */
+  /** A build going or waiting whose Stop is charged once it runs (a paid plan's; on Free, a new game's once it can be played
+   * already, `versionN`): the site asks before it. Added 2026-12-26. */
   stopPays?: boolean;
-  /** The version this message produced, when it produced one. */
+  /** The version this message produced, when it produced one. On a message still running (2026-12-26): a new game's first
+   * version, to play already while the rest is built (RunEvent `playable`). */
   versionN?: number;
   /** Agent messages: when the build started (later than createdAt when it waited in line). Added 2026-10-26. */
   startedAt?: string;
@@ -1573,6 +1575,9 @@ export interface RunNotice {
   projectId: string;
   /** The answer that ended; also the device notification's tag ("run-<messageId>"), so each end shows once per device. */
   messageId: string;
+  /** Not the end yet (2026-12-26): a new game can be played while the rest of it is built (its device tag is
+   * "run-<messageId>-early"). The build's end comes as a second notice with the same `messageId` and takes its place. */
+  early?: boolean;
   /** The game's name as it is now (a first build that worked has the name the AI gave it). */
   name: string;
   /** The game's name and what happened, a few plain words: "Spike Cat is ready". Always starts with `name`. */
@@ -2174,6 +2179,11 @@ export type RunEvent =
   | { type: "started"; messageId: string; model: ModelChoice; effort: Effort; startedAt?: string }
   /** Progress, for the "building…" line: short plain words, e.g. "Writing the player", "Testing the game", "Step 2 of 2: polish". */
   | { type: "progress"; messageId: string; text: string; at: string }
+  /** A new game is ready to try while its build goes on (2026-12-26; a first build in steps, on Fast): the message is still
+   * running and now carries `versionN` 1, and `version` is the game as it is so far, to play at once. Nothing is charged
+   * yet. The end comes as `done`: the finished game is the same version 1 with a new `buildId`; the same `buildId` means
+   * that nothing better came after it (the message says so). It never ends as `failed` once this was sent. */
+  | { type: "playable"; message: Message; version: Version; project: ProjectSummary }
   /** The run finished: the agent message is final, and on success there is a new version to play. `credits`: the
    * owner's balance after it, on the owner's streams only (pair developing, 2026-11-04: a member's stream never carries it). */
   | { type: "done"; message: Message; version: Version | null; project: ProjectSummary; credits?: CreditBalance }

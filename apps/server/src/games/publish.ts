@@ -25,6 +25,9 @@ export interface BuildToPublish {
   badge: boolean;
   /** Publish export/screenshot-start.png as poster.png (off when that picture is from a step that was rolled back). */
   poster?: boolean;
+  /** Take the check's pictures from this folder instead of `dir` (a first build's core, runs/early.ts, when the folder's own
+   * are of a step that was rolled back). */
+  pictures?: string;
   /** A poster to publish instead of the folder's picture (a tune, the Tune panel: the version before's own, as the folder's
    * may be of another version after a restore); null: none. */
   posterPng?: Buffer | null;
@@ -99,12 +102,12 @@ export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean
   if (!BUILD_ID.test(b.buildId)) throw new Error(`bad build id: ${b.buildId}`);
   const pack = readWebPack(b.dir);
   const given = b.posterPng && b.posterPng.length <= 8 << 20 && isPng(b.posterPng) ? b.posterPng : null;
-  const poster = b.posterPng !== undefined ? given : b.poster === false ? null : posterOf(b.dir);
+  const poster = b.posterPng !== undefined ? given : b.poster === false ? null : posterOf(b.pictures ?? b.dir);
   // The game's icon (meta/ICON.png, committed with this build; "The game's icon"): a 1024x1024 PNG or nothing.
   const icon = folderIcon(b.dir);
   // The check's picture of play (export/screenshot-play.png), the gallery card's picture in the icons look; never after a
   // rolled-back step or for a tune (its pictures may be of another version), as the poster.
-  const shot = b.posterPng !== undefined || b.poster === false ? null : shotOf(b.dir);
+  const shot = b.posterPng !== undefined || b.poster === false ? null : shotOf(b.pictures ?? b.dir);
   const meta = {
     name: b.name,
     engine: config.godotVersion,
@@ -132,6 +135,16 @@ export async function publishBuild(b: BuildToPublish): Promise<{ poster: boolean
   if (shot) writeFileSync(join(dir, "play.png"), shot);
   writeFileSync(join(dir, "game.json"), json);
   return { poster: !!poster, icon: !!icon, shot: !!shot };
+}
+
+/** Adds the game's icon to a build that is out already (a first build's core: the icon is made after it); false: none. */
+export async function publishIcon(buildId: string, dir: string): Promise<boolean> {
+  if (!BUILD_ID.test(buildId)) throw new Error(`bad build id: ${buildId}`);
+  const icon = folderIcon(dir);
+  if (!icon) return false;
+  if (config.gamesPublish === "r2") await r2Put(`builds/${buildId}/icon.png`, icon, "image/png", IMMUTABLE);
+  else writeFileSync(join(config.gamesBuildsDir, buildId, "icon.png"), icon);
+  return true;
 }
 
 /**

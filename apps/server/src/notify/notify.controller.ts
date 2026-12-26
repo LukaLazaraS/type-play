@@ -46,10 +46,10 @@ export class NotifyController {
     const tick = (what: string) => res.write(`id: ${this.events.nextId()}\n: ${what}\n\n`);
     const after = Number(req.headers["last-event-id"]);
     // Listen first, then what was missed, so nothing falls in between (a notice that is in both is sent once).
-    const sent = new Set<string>();
+    const sent = new Set<number>();
     const once = (notice: RunNotice, id: number) => {
-      if (sent.has(notice.messageId)) return;
-      sent.add(notice.messageId);
+      if (sent.has(id)) return; // by its event id: a new game that can be played early has two of the same message
+      sent.add(id);
       send(notice, id);
     };
     const unsubscribe = this.events.subscribeAccount(user.id, once);

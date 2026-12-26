@@ -27,6 +27,7 @@ import { removeFolder, restoreCommit, settleFolder } from "../games/git.js";
 import { orientationOf, platformOf } from "../games/godot.js";
 import { parsePicks, picksOf } from "../games/picks.js";
 import { PrismaService } from "../prisma.js";
+import { coreBuildId, removeEarly } from "../runs/early.js";
 import { BuildQueue, type QueuedRunData } from "../runs/queue.service.js";
 import { RunRegistry } from "../runs/registry.js";
 import { projectDir, RunsService } from "../runs/runs.service.js";
@@ -449,8 +450,9 @@ export class ProjectsService {
       data.listed = b.listed;
       // The first time only: going back in later doesn't move it up in New.
       if (b.listed && !project.listedAt) data.listedAt = new Date();
-      // Its genre for the gallery's filter, from its folder (a game built before builds kept it there has none yet).
-      if (b.listed) data.genre = genreOf(id);
+      // Its genre for the gallery's filter, from its folder (a game built before builds kept it there has none yet). While
+      // a first build goes on, the folder is the agent's: the genre its playable core was published with stays.
+      if (b.listed) data.genre = genreOf(id) ?? project.genre;
     }
     if (data.shared === false) data.listed = false;
     if (!Object.keys(data).length) throw badRequest("Say what to change: a name, sharing, the gallery, or the description.");
@@ -511,9 +513,12 @@ export class ProjectsService {
       this.attachments.removeFiles(pictures);
       removeGameAssets(id); // its asset lists and their files (the Assets tab)
       await removeFolder(projectDir(id)).catch((e) => this.log.error(`remove folder ${id}: ${e}`));
+      removeEarly(id);
       await androidFiles;
       await this.play.removeFiles(id, playFiles);
-      for (const buildId of new Set(versions.map((v) => v.buildId))) {
+      // And a first build's two, whether a version has them now or not (its playable core, which the finished game replaced:
+      // runs/early.ts; the finished game, when it could not be saved).
+      for (const buildId of new Set([...versions.map((v) => v.buildId), coreBuildId(id), `${id}-v1`])) {
         // Only this game's own builds (<id>-v<n>), never a demo build a test pointed at.
         if (buildId.startsWith(`${id}-v`)) await unpublishBuild(buildId).catch((e) => this.log.error(`unpublish ${buildId}: ${e}`));
       }

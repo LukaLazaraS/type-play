@@ -22,6 +22,12 @@
 // it: a new game gets FAKE_PITCH.new; a change keeps the line it had, "REPITCH" writes FAKE_PITCH.edit, "NOPITCH" leaves
 // none, "BADPITCH" a line with a link (the server must take it as none). "PITCHUSD:<n>" is what the call reports it cost
 // ($0 otherwise, as the ideas: the tests' figures stay exact).
+// The playable core (2026-12-26, runs.service `publishCore`): a new game on Fast with "CORE" is built in steps, as the real
+// one is: its core is handed over after ~1.5 s ($0.06: 1 credit), then the build goes on to its usual end ("LONG" and "HOLD":
+// for longer; FAIL, REFUSED and INFRAKILL1 end it with nothing better). "COREONLY": no later step passes, so the game is that
+// core; "LASTBAD": one does, and the last doesn't. "SLOWCORE": the core's publishing takes 3 s more (runs.service).
+// "AFTERCORE:<n>[,<n>…]": model calls after it, one after the other, as METER's. A keyword and not every new game: the
+// other tests count one build and one notice a game, and most of the games they make are Fast ones.
 // FROM:<name> on a new game: one of our real games instead of the template (fromGame below).
 // TUNE on a new game (the Tune panel, 2026-11-22): a tuning.json and a main scene that prints and draws its numbers
 // (fakeTunables below), so a save's real web export and an Android build of it show the numbers they carry.
@@ -32,6 +38,7 @@ import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSyn
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import type { Platform } from "@typeplay/shared";
+import { pathToFileURL } from "node:url";
 import { config, ROOT } from "../env.js";
 import { git } from "../games/git.js";
 import type { AgentHandle, AgentJob, AgentResult } from "./agent.js";
@@ -135,11 +142,34 @@ function picturesLine(dir: string): string {
   return `- pictures: ${parts.join(" | ")}\n`;
 }
 
-async function fakeWork(job: AgentJob) {
-  const commitAll = async (msg: string) => {
-    await git(job.dir, "add", "-A");
-    await git(job.dir, "commit", "-qm", msg.slice(0, 72));
-  };
+async function commitAll(dir: string, msg: string) {
+  await git(dir, "add", "-A");
+  await git(dir, "commit", "-qm", msg.slice(0, 72));
+}
+
+/** What the core of a new game in steps ("CORE") cost so far, dollars: 1 credit. */
+const CORE_USD = 0.06;
+/** No later step passed ("COREONLY"), or only the last one didn't ("LASTBAD"): the folder's build is of a step thrown away. */
+const rolledBack = (job: AgentJob) => /COREONLY|LASTBAD/.test(job.prompt);
+
+/** A build's work, all of it, or the parts of a new game in steps ("CORE"): its core, then the later steps. */
+async function fakeWork(job: AgentJob, part: "all" | "core" | "rest" = "all") {
+  if (part !== "rest") await fakeFiles(job);
+  else if (!job.prompt.includes("COREONLY")) appendFileSync(join(job.dir, "FAKE.md"), "- a later step\n");
+  if (part !== "core") await fakeClosing(job);
+  await commitAll(job.dir, part === "rest" ? `new (later): ${job.prompt}` : `${job.kind}: ${job.prompt}`);
+  await fakeExport(job, part === "rest" && rolledBack(job));
+}
+
+/** The core, handed over as run.mjs --early does (packages/agent/tools/early.mjs). False: none. */
+async function fakeCore(job: AgentJob): Promise<boolean> {
+  await fakeWork(job, "core");
+  const { keepCore } = (await import(pathToFileURL(join(ROOT, "packages/agent/tools/early.mjs")).href)) as { keepCore(dir: string, to: string): boolean };
+  return keepCore(job.dir, job.earlyDir!);
+}
+
+/** The game's own files, before the public line and the icon. */
+async function fakeFiles(job: AgentJob) {
   if (job.kind === "new") {
     cpSync(join(ROOT, "packages/agent/templates/blank"), job.dir, { recursive: true });
     appendFileSync(join(job.dir, ".gitignore"), ".godot/\nexport/\n.agent-log.jsonl\n");
@@ -148,7 +178,7 @@ async function fakeWork(job: AgentJob) {
     const genre = /GENRE:(\S+)/.exec(job.prompt)?.[1];
     if (genre) writeFileSync(join(job.dir, "GENRE"), `${genre}\n`);
     await git(job.dir, "init", "-q");
-    await commitAll("template");
+    await commitAll(job.dir, "template");
   } else if (job.prompt.includes("FILL")) {
     setPlatform(job.dir, "fill"); // as the agent does when asked to make a game fit other screens too
   }
@@ -163,6 +193,10 @@ async function fakeWork(job: AgentJob) {
   if (job.kind === "new" && job.tags?.length) writeFileSync(join(job.dir, "TAGS"), `${job.tags.join(" ")}\n`);
   fakeAssetFiles(job.dir, job.prompt); // ASSETS, ASSETS3D: files for the Assets tab (fake-assets.ts)
   if (job.kind === "new" && job.prompt.includes("TUNE")) fakeTunables(job.dir);
+}
+
+/** What run.mjs does when the game is built: its public line and its icon. */
+async function fakeClosing(job: AgentJob) {
   // The public line, as run.mjs leaves it in the build's commit.
   const pitchFile = join(job.dir, "PITCH");
   if (job.prompt.includes("NOPITCH")) rmSync(pitchFile, { force: true });
@@ -176,7 +210,11 @@ async function fakeWork(job: AgentJob) {
     writeFileSync(join(job.dir, "meta", ".gdignore"), "");
     writeFileSync(join(job.dir, "meta", "ICON.png"), await fakeIcon(job.prompt));
   }
-  await commitAll(`${job.kind}: ${job.prompt}`);
+}
+
+/** The check's web build and pictures of the game as it is now; `stale`: of a step that was thrown away, its picture no use. */
+async function fakeExport(job: AgentJob, stale = false) {
+  const from = fromGame(job);
   const own = (f: string) => (from && existsSync(join(from, f)) ? join(from, f) : null);
   const pack = own("export/web/index.pck") ?? demoPack();
   if (!pack) throw new Error("no demo build to fake with (run apps/games/scripts/build-demo.mjs)");
@@ -184,8 +222,9 @@ async function fakeWork(job: AgentJob) {
   copyFileSync(pack, join(job.dir, "export/web/index.pck"));
   // NOPOSTER: a picture that isn't a PNG, so the build publishes without a poster.
   const poster = own("export/screenshot-start.png");
-  if (poster && !job.prompt.includes("NOPOSTER")) copyFileSync(poster, join(job.dir, "export/screenshot-start.png"));
-  else writeFileSync(join(job.dir, "export/screenshot-start.png"), job.prompt.includes("NOPOSTER") ? "not a picture" : fakePoster());
+  const none = stale || job.prompt.includes("NOPOSTER");
+  if (poster && !none) copyFileSync(poster, join(job.dir, "export/screenshot-start.png"));
+  else writeFileSync(join(job.dir, "export/screenshot-start.png"), none ? "not a picture" : fakePoster());
   writeFileSync(join(job.dir, "export/.gdignore"), "");
   await fakeCapture(job.dir, job.prompt); // what tools/capture.mjs captures of this commit (none with NOCAPTURE)
 }
@@ -248,8 +287,7 @@ async function fakeMess(job: AgentJob) {
  * mock answer reports <n> output tokens, so the e2e can check what the live server meters (a Stop included). With "HANG"
  * the call asks for a stream, which the mock begins and never ends: only `cut` (the kill) ends it, as a killed agent's.
  */
-function fakeModelCall(job: AgentJob, cut: AbortSignal): Promise<void> {
-  const tokens = Number(/METER:(\d+)/.exec(job.prompt)?.[1] ?? 0);
+function fakeModelCall(job: AgentJob, cut: AbortSignal, tokens = Number(/METER:(\d+)/.exec(job.prompt)?.[1] ?? 0)): Promise<void> {
   if (!job.auth || !tokens) return Promise.resolve();
   return fetch(`${job.auth.baseUrl}/v1/messages`, {
     method: "POST",
@@ -329,11 +367,15 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
   const done = new Promise<AgentResult>((resolve) => (resolveDone = resolve));
   // The run ends only once its model call is answered, as a real agent's last call is before it stops.
   const cut = new AbortController();
-  const called = fakeModelCall(job, cut.signal);
+  let called = fakeModelCall(job, cut.signal);
   const finish = (r: AgentResult) => void called.then(() => resolveDone(r));
   // "LONG": ~45 s instead of ~5, like a short real build, so screens shown while a build runs can be tried out.
   const stretch = job.prompt.includes("LONG") ? 8 : 1;
   const hold = job.prompt.includes("HOLD");
+  // "CORE": its core first (handed over, or being written still), then the rest.
+  const inSteps = job.kind === "new" && job.model === "fast" && !!job.earlyDir && /\b(SLOW)?CORE(ONLY)?\b/.test(job.prompt);
+  let cored = false;
+  let coring: Promise<void> = Promise.resolve();
   const sized = fakeSizeCheck(job);
   const tooBig = !!sized?.tooBig;
   const asking = fakeAsk(job);
@@ -375,10 +417,27 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
       }, 1500),
     );
   } else {
+    // A new game in steps ("CORE"): its core at ~1.5 s, and the calls after it ("AFTERCORE").
+    if (inSteps) {
+      timers.push(
+        setTimeout(() => {
+          coring = (async () => {
+            if (!(await fakeCore(job)) || killed) return;
+            cored = true;
+            const commit = (await git(job.dir, "rev-parse", "HEAD")).trim();
+            await called; // the core's own cost has METER's call in it
+            if (killed) return;
+            job.onCore?.({ commit, costUsd: CORE_USD + side.classifyCostUsd + side.askCostUsd, minutes: 0 });
+            for (const n of /AFTERCORE:([\d,]+)/.exec(job.prompt)?.[1].split(",") ?? []) if (!killed) await (called = fakeModelCall(job, cut.signal, Number(n)));
+          })().catch(() => {}); // no core: the build goes on without
+        }, 1200),
+      );
+    }
     timers.push(
       setTimeout(async () => {
         if (killed || hold) return;
         started = true;
+        await coring;
         if (job.prompt.includes("FAIL")) {
           await fakeMess(job).catch(() => {});
           return finish({ ok: false, costUsd: 0.02, messageCostUsd: 0, chargeUsd: 0, ...side });
@@ -392,16 +451,17 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
           return finish({ ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0, infra: "oom", error: "killed for memory (the kernel's OOM killer)", ...side });
         }
         try {
-          await fakeWork(job);
+          await fakeWork(job, cored ? "rest" : "all");
           finish({
             ok: true,
+            ...(cored ? { coreOnly: job.prompt.includes("COREONLY"), staleExport: rolledBack(job) } : {}),
             playerMessage:
               job.kind === "new"
                 ? "Your game is ready! Tap or press Space to play. (This is a test build.)"
                 : "Done! Your change is in. (This is a test build.)",
             costUsd: 0.14,
             messageCostUsd: 0,
-            chargeUsd: 0.1,
+            chargeUsd: cored && job.prompt.includes("COREONLY") ? CORE_USD : 0.1,
             suggestions: IDEAS[job.kind],
             suggestionsCostUsd: 0, // the real call costs ~$0.001; kept at 0 so the tests' cost figures stay exact
             pitchCostUsd: Number(/PITCHUSD:([\d.]+)/.exec(job.prompt)?.[1] ?? 0), // the same (PITCHUSD:<n> to see it charged)
@@ -421,7 +481,7 @@ export function runFakeAgent(job: AgentJob): AgentHandle {
       killed = true;
       timers.forEach(clearTimeout);
       cut.abort();
-      if (!started) finish({ ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0, error: "cancelled" });
+      if (!started) void coring.then(() => finish({ ok: false, costUsd: 0, messageCostUsd: 0, chargeUsd: 0, error: "cancelled" }));
     },
   };
 }

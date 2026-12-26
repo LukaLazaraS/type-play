@@ -5,12 +5,14 @@ import type { ModelChoice, NoticeKind, RunNotice } from "@typeplay/shared";
 
 /**
  * How a build ended. built: a new version. toobig: the size check stopped the change (no version). asked: the AI asks
- * before it builds (2026-11-04; nothing built until the player answers). failed and refused: the agent's run (a first
+ * before it builds (2026-11-04; nothing built until the player answers). early (2026-12-26): not an end, a new game's
+ * playable core is out while the rest of it is built; then finished: the whole game took its place, or kept: nothing better
+ * came, and the core is the game. failed and refused: the agent's run (a first
  * build or a change). timeout, interrupted: stopped on our side. expired, notStarted: it left the queue without starting
  * (waited too long; not allowed at its turn). stopped: the player's Stop, or the game or the account deleted meanwhile:
  * no notification.
  */
-export type EndWhy = "built" | "toobig" | "asked" | "failed" | "refused" | "timeout" | "interrupted" | "expired" | "notStarted" | "stopped";
+export type EndWhy = "built" | "early" | "finished" | "kept" | "toobig" | "asked" | "failed" | "refused" | "timeout" | "interrupted" | "expired" | "notStarted" | "stopped";
 
 const MODEL_NAME: Record<ModelChoice, string> = { fast: "Fast", smart: "Smart", best: "Best" };
 
@@ -38,6 +40,9 @@ export interface NoticeFacts {
 
 const KIND: Record<NoticeFacts["why"], NoticeKind> = {
   built: "ready",
+  early: "ready",
+  finished: "ready",
+  kept: "ready",
   toobig: "toobig",
   asked: "asked",
   failed: "failed",
@@ -54,6 +59,12 @@ function words(f: NoticeFacts): { title: string; body: string } {
   switch (f.why) {
     case "built":
       return { title: `${f.name} is ready`, body: f.first || f.version === null ? "Your new game is built. Play it now." : `Version ${f.version} is in. Play it now.` };
+    case "early":
+      return { title: `${f.name} is ready to try`, body: "Play it now. It's still getting better." };
+    case "finished":
+      return { title: `${f.name} is finished`, body: "The finished game is in. Play it now." };
+    case "kept":
+      return { title: `${f.name} is ready`, body: "It's yours to play. The last improvements didn't make it in." };
     case "toobig": {
       const ai = f.model ? MODEL_NAME[f.model] : "this AI";
       return {
@@ -90,6 +101,7 @@ export function noticeOf(f: NoticeFacts): RunNotice {
     kind: KIND[f.why],
     projectId: f.projectId,
     messageId: f.messageId,
+    ...(f.why === "early" ? { early: true } : {}),
     name: f.name,
     ...words(f),
     url: `/games/${f.projectId}`,

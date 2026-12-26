@@ -10,6 +10,7 @@ import { runsAtOnce } from "../credits/credits.js";
 import type { CreditHold } from "../credits/credits.service.js";
 import { config } from "../env.js";
 import type { AgentHandle } from "./agent.js";
+import type { PublishedCore } from "./early.js";
 import type { ExportHandle } from "../games/godot.js";
 import { inLine, runEndsAt, typicalMs, waitMinutes, waits, type Going, type Lane, type RunKind } from "./queue-math.js";
 
@@ -60,6 +61,10 @@ export interface ActiveRun {
   /** What the attempts our server killed cost us in AI (the larger of reported and metered): added to this one's costUsd
    * for our accounting, never charged. */
   priorCostUsd?: number;
+  /** A first build's playable core (2026-12-26, runs.service `publishCore`): published, the game's version 1 already; and
+   * its publishing while that goes on (never rejects), which every end of the run waits for. */
+  core?: PublishedCore;
+  corePending?: Promise<void>;
   /** Settles when the run is fully finished (folder settled, rows written, event sent). */
   finished: Promise<void>;
 }

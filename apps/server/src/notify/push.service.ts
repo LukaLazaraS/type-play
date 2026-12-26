@@ -105,8 +105,9 @@ export class PushService implements OnModuleInit {
     try {
       const devices = await this.prisma.pushSubscription.findMany({ where: { userId } });
       if (!devices.length) return;
-      // `tag`: one notification per build end on a device, however often it arrives (service worker, apps/web/public/sw.js).
-      const payload = JSON.stringify({ v: 1, ...notice, tag: `run-${notice.messageId}` });
+      // `tag`: one notification per build end on a device, however often it arrives (service worker, apps/web/public/sw.js). A
+      // new game that can be played before it is finished is told twice: its first has a tag of its own.
+      const payload = JSON.stringify({ v: 1, ...notice, tag: `run-${notice.messageId}${notice.early ? "-early" : ""}` });
       // A newer end of the same game replaces one a device hasn't received yet (RFC 8030 Topic: 32 url-safe letters at most).
       const topic = `game-${notice.projectId}`.slice(0, 32);
       await Promise.all(devices.map((d) => this.deliver(d, payload, topic)));

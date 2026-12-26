@@ -46,7 +46,12 @@ export const IN_GALLERY = Prisma.sql`p.listed AND p.shared AND p."hiddenAt" IS N
 /** The genre skill the game was built with: its folder's GENRE file (run.mjs writes it), read as untrusted data. */
 export function genreOf(projectId: string): Genre | null {
   // The game folder (runs.service's projectDir, not imported: that module imports the views, which import this one).
-  const file = join(config.dataDir, "projects", projectId, "GENRE");
+  return genreIn(join(config.dataDir, "projects", projectId));
+}
+
+/** The same in any folder with a game's files (a first build's core, runs/early.ts). */
+export function genreIn(dir: string): Genre | null {
+  const file = join(dir, "GENRE");
   try {
     // A plain small file only: the game agent can write in the folder (a link, a pipe or a huge file is no genre).
     const st = lstatSync(file);

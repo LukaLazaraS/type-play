@@ -10,6 +10,7 @@ import type { Effort, GameTag, Genre, ModelChoice, Platform, Questions } from "@
 import type { RunImage } from "../attachments/attachments.service.js";
 import { config, ENV_FILE_KEYS } from "../env.js";
 import { cleanAsked } from "../projects/questions.js";
+import type { Core } from "./early.js";
 import type { ModelFamily } from "./key-proxy.js";
 import { readLines } from "./lines.js";
 import { startRunnerJob, type JobExit } from "./runner-client.js";
@@ -52,6 +53,10 @@ export interface AgentJob {
   /** When this run is stopped (RUN_TIMEOUT_MIN, ms since 1970; run.mjs --deadline): a new game whose core is done by then
    * is delivered without its later steps. */
   deadline?: number;
+  /** A first build (2026-12-26): where its playable core is kept when it passes its check, before the later steps change the
+   * folder (run.mjs --early; on the live server the runner sets it, the same folder), and who hears of it. Once at most. */
+  earlyDir?: string;
+  onCore?: (core: Core) => void;
   logFile: string;
   onProgress: (text: string) => void;
   auth?: AgentAuth;
@@ -90,6 +95,8 @@ export interface AgentResult {
   askCostUsd?: number;
   /** The last check exported a step that was then rolled back: export again before publishing. */
   staleExport?: boolean;
+  /** After `onCore`: no later step made it into the game, so it is the core the player has already. */
+  coreOnly?: boolean;
   error?: string;
   /** Our server killed the run (runner-client.ts JobExit `infra`; on this PC, a SIGKILL we didn't send): runs.service puts
    * it back at the front of the line once, uncharged. Never set for the game's or the AI's own failure. */
@@ -181,7 +188,15 @@ interface FinalRecord {
   asked?: boolean;
   questions?: unknown;
   askCostUsd?: number;
+  coreOnly?: boolean;
   attempts?: { ok?: boolean }[];
+}
+
+/** A core event as run.mjs sends it (the agent can print lines too: anything else is none). */
+export function cleanCore(e: { commit?: unknown; costUsd?: unknown; minutes?: unknown }): Core | null {
+  const costUsd = Number(e.costUsd);
+  if (typeof e.commit !== "string" || !/^[0-9a-f]{40}$/.test(e.commit) || !Number.isFinite(costUsd) || costUsd < 0) return null;
+  return { commit: e.commit, costUsd, minutes: Number(e.minutes) || 0 };
 }
 
 /** The record's ideas as the chat may show them: up to 9 short single lines in their order, anything else dropped. */
@@ -255,17 +270,23 @@ export function runAgent(job: AgentJob): AgentHandle {
   if (job.sized && job.kind === "edit") args.push("--sized");
   if (job.maintenance && job.kind === "edit") args.push("--maintenance");
   if (job.deadline) args.push("--deadline", String(job.deadline));
+  if (job.earlyDir && job.kind === "new" && !config.runnerSocket) args.push("--early", job.earlyDir);
   // 0700: run logs carry the prompt and the agent's narration; on the live server the runner's
   // throwaway users can traverse /data and must not read them (runner.mjs sets the same).
   mkdirSync(dirname(job.logFile), { recursive: true, mode: 0o700 });
   const log = createWriteStream(job.logFile, { flags: "a", mode: 0o600 });
   let record: FinalRecord | null = null;
+  let core: Core | null = null;
   const onLine = (line: string) => {
     log.write(line + "\n");
     if (!line.startsWith("@@event ")) return;
     try {
-      const e = JSON.parse(line.slice(8)) as { type?: string; text?: string } & FinalRecord;
+      const e = JSON.parse(line.slice(8)) as { type?: string; text?: string; commit?: unknown; minutes?: unknown } & FinalRecord;
       if (e.type === "progress" && e.text) job.onProgress(e.text);
+      else if (e.type === "core") {
+        // The first one only: the runner hands over one core per run (a second line is the agent's own).
+        if (!core && job.onCore && (core = cleanCore(e))) job.onCore(core);
+      }
       else if (e.type === "result") record = e;
     } catch {
       // not ours
@@ -315,6 +336,7 @@ export function runAgent(job: AgentJob): AgentHandle {
       suggestionsCostUsd: Number(r.suggestionsCostUsd ?? 0),
       ...sideCosts,
       staleExport: !!r.ok && r.attempts?.at(-1)?.ok === false,
+      ...(core && typeof r.coreOnly === "boolean" ? { coreOnly: r.coreOnly } : {}),
     };
   });
   return { done, kill: () => started.kill() };
