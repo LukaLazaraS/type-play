@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import { PageWidget } from "@/components/ui/PageWidget";
 import { newGameMinutes } from "@/content/app";
+
+export const metadata: Metadata = { title: "Game not found" };
 
 // A share link whose game isn't shared (any more), or never was: the same words for both.
 export default function GameNotFound() {
