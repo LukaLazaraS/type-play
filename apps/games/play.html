@@ -256,7 +256,7 @@
       const name = SHARED + "/" + game;
       const there = await openDb(name);
       if (there) { there.close(); return name; }
-      const later = /-v1$/.test(id) && String(meta.built || "") > SHARED_UNTIL;
+      const later = /-v[01]$/.test(id) && String(meta.built || "") > SHARED_UNTIL;
       const old = later ? null : await openDb(SHARED);
       let saved = [];
       if (old && old.objectStoreNames.contains("FILE_DATA")) {
