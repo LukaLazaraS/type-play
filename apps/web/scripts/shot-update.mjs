@@ -269,7 +269,7 @@ try {
   await page.locator(".gameframe__bar .updatebar button", { hasText: "Restart" }).click();
   await ready(page);
   check("…Restart loads version 7 and stays full screen", (await running(page)) === `${id}-v7` && (await page.locator(".stage .gameframe[data-immersive]").count()) === 1);
-  await page.locator(".gameframe__exit").click();
+  await page.locator(".gameframe__exit:not(.gameframe__side)").click(); // Close, not the Tune tab under it
 
   // ---- 6. A phone: full screen by Play, a tap in the game, the bar; then on the page, Later, the chip -----------------
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -292,7 +292,7 @@ try {
   });
   check("…inside the screen and clear of the close control", clear.inside && !clear.overlap, JSON.stringify(clear));
   await shot(p, "bar-fullscreen-390");
-  await p.locator(".gameframe__exit").tap();
+  await p.locator(".gameframe__exit:not(.gameframe__side)").tap();
   await p.locator(".stage__update .updatebar").waitFor({ timeout: 10_000 });
   check("390 px page: the same bar over the game, nothing wider than the screen", (await running(p)) === `${id}-v7` && (await fits(p)));
   await shot(p, "bar-390");
@@ -364,7 +364,7 @@ try {
     /^Best, high effort · 1 h 5 min · 61\.4 credits · version 12$/,
     // The rest as they ran, a few seconds each (the restore made a version with no answer).
     ...answers.slice(2, -2).map((m) => new RegExp(`^Fast · \\d+ s · 1\\.7 credits · version ${m.versionN}$`)),
-    /^Fast · \d+ s · Didn't work, not charged$/, // stopped (HOLD, then Stop)
+    /^Fast · \d+ s · Stopped, not charged$/, // stopped (HOLD, then Stop)
     /^Fast · \d+ s · Didn't work, not charged$/, // failed
   ];
   for (const [ctx, w, h, name] of [
