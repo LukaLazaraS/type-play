@@ -4,7 +4,7 @@
 // pages are few and linked from it. The gallery's games are read from the API at request time (app/llms.txt/route.ts).
 import { rivals } from "./compare";
 import { genreName } from "./gallery";
-import { credits, plans, site } from "./site";
+import { credits, freeDays, plans, site } from "./site";
 
 const url = `https://${site.domain}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -30,7 +30,7 @@ export function llmsText(games: LlmsGame[], gallery: boolean): string {
     "- The user picks the AI for each message: Fast, Smart or Best. Every paid plan has all three; the plan only sets how many credits you get.",
     `- Each message spends credits for the work it did: a Fast change usually ${t.fastEdit}, a Fast new game ${t.fastGame}, a Smart new game ${t.smartGame}, a Best new game ${t.bestGame}. An estimate shows before it runs, and a build that fails gives its credits back.`,
     `- Plans, in US dollars a month, tax added at checkout by Paddle (the merchant of record): ${plans
-      .map((p) => (p.price === 0 ? `${p.name} ${usd(0)} (${count(p.credits)} credits a month, up to ${count(credits.freePerDay)} a day, Fast only, no export, a small badge in the game)` : `${p.name} ${usd(p.price)} (${count(p.credits)} credits)`))
+      .map((p) => (p.price === 0 ? `${p.name} ${usd(0)} (${count(p.credits)} credits a month, ${freeDays}, Fast only, no export, a small badge in the game)` : `${p.name} ${usd(p.price)} (${count(p.credits)} credits)`))
       .join(", ")}. A credit pack is ${usd(credits.pack.price)} for ${count(credits.pack.credits)} credits, usable for ${count(credits.pack.months)} months. Free needs no card.`,
     `- Refunds: within ${count(site.refundDays)} days of a payment, the credits not used.`,
     "- Your game is yours: the terms give you the code and art made for it and the exported builds; TypePlay takes no share of what it earns. Publish it anywhere under your own name.",

@@ -50,8 +50,8 @@ Claude Code runs on his Max 20x plan.
   Self-hosted (`next start`), not tied to Vercel. Relational because credits and payments
   need transactions. Game files live in folders with git history per project, not in the DB.
 - **Tiers sell credits, never unlimited use** (decided 2026-10-16, all numbers in `docs/pricing.md`).
-  Plans are named like graphics settings: **Free** (20 credits a month, max 5 a day, Fast only,
-  no export, badge), **Medium $20** (100 credits), **High $50** (275), **Ultra $100** (600),
+  Plans are named like graphics settings: **Free** (20 credits a month, max 5 a day, 10 on the first,
+  Fast only, no export, badge), **Medium $20** (100 credits), **High $50** (275), **Ultra $100** (600),
   **Ultra+ $200** (1,300); credit pack $10 = 40. Every paid plan has the same AI; bigger plans
   only get more credits per dollar. **1 credit = $0.06 of API**, sold at $0.20: a message is
   charged for the work it did, so every plan keeps 47-56% even when every credit is used

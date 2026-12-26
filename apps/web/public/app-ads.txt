@@ -1,0 +1,3 @@
+# The apps of the TypePlay developer account on Google Play and in the App Store (their developer website is typeplay.app).
+# Google AdMob, read by its crawler at https://typeplay.app/app-ads.txt
+google.com, pub-2640918086530691, DIRECT, f08c47fec0942fa0

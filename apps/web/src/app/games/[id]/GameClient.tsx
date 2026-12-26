@@ -486,6 +486,7 @@ export function GameClient() {
           paidBy={member ? access.owner.name : null}
           othersBuild={othersBuild}
           stopsOthers={stopsOthers}
+          stopPays={!!building?.stopPays}
           onIcon={member ? null : iconFrom}
         />
       </section>

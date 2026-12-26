@@ -174,6 +174,8 @@ await dbMain.connect();
  * The day is computed in SQL: Prisma writes UTC into timestamp(3) columns, while pg would send a JS Date in local time.
  */
 const UTC_TODAY = `date_trunc('day', now() AT TIME ZONE 'UTC')`;
+/** The account signed up a day earlier, so today has Free's usual 5 credits (the first day's 10: test/first-day-e2e.mjs). */
+const signedUpYesterday = (email) => dbMain.query(`UPDATE "User" SET "createdAt" = "createdAt" - interval '1 day' WHERE email = $1`, [email]);
 const freeToday = async () => Number((await dbMain.query(`SELECT usd FROM "FreeSpend" WHERE day = ${UTC_TODAY}`)).rows[0]?.usd ?? 0);
 
 /**
@@ -2255,6 +2257,7 @@ async function sizeChecks(db) {
 
   console.log("  Free: one part at a time is the only way");
   await api(FREE, "GET", "/me");
+  await signedUpYesterday(emailOf(FREE));
   const made = await api(FREE, "POST", "/projects", { prompt: "A robot that runs", model: "fast" });
   const id = made.body?.id;
   if (!id) return ok(false, `the Free maker's game starts (${made.status})`);
@@ -2619,7 +2622,7 @@ async function questionChecks(db) {
     const m = v.end.message;
     ok(v.end.type === "done" && v.end.version === null && m.status === "done", "a vague idea with Ask me first: a done answer, no version");
     ok(m.questions?.items.length === 2 && m.questions.decide === "You decide" && m.questions.items[0].options.length === 3 && /Two quick questions/.test(m.text), "the answer: the AI's line, two questions with tap answers");
-    ok(m.credits === 0.1 && v.end.credits.available === 19.9 && v.end.credits.todayLeft === 4.9, "charged at once like the size check's stop: 0.1 credits");
+    ok(m.credits === 0.1 && v.end.credits.available === 19.9 && v.end.credits.todayLeft === 9.9, "charged at once like the size check's stop: 0.1 credits");
     ok(v.end.project.status === "idle" && v.end.project.buildId === null, "the game waits, idle, nothing built");
     const listed = async () => (await api(FREE, "GET", "/projects")).body.find((p) => p.id === v.id)?.asking;
     ok(v.end.project.asking === true && (await listed()) === true, "the games list says that it waits for answers");
@@ -2796,7 +2799,10 @@ async function main() {
   }
   const me = await api(A, "GET", "/me");
   ok(me.status === 200 && me.body.plan === "free" && me.body.models.join() === "fast", "new user: Free, fast only");
-  ok(me.body.credits.available === 20 && me.body.credits.todayLeft === 5, "20 credits, 5 today");
+  ok(me.body.credits.available === 20 && me.body.credits.todayLeft === 10 && me.body.credits.todayLimit === 10, "20 credits, 10 today: its first day");
+  await signedUpYesterday(emailOf(A));
+  const dayTwo = (await api(A, "GET", "/me")).body.credits;
+  ok(dayTwo.available === 20 && dayTwo.todayLeft === 5 && dayTwo.todayLimit === 5, "the day after: 5 today");
   ok(me.body.credits.expiring?.amount === 20 && daysUntil(me.body.credits.expiring.at) >= 27 && daysUntil(me.body.credits.expiring.at) <= 32, "the 20 free credits end in a month (credits.expiring)");
   const est = await api(A, "GET", "/estimate?kind=new&model=fast");
   ok(est.body.typical === 4.8 && est.body.low === 3 && est.body.high === 8 && est.body.needsConfirm === false, "estimate fast new: 4.8 (3-8), no ask on Free");
@@ -2918,7 +2924,7 @@ async function main() {
     stats.status === 0 &&
     /^\S+ {2}Free, signed up /.test(aStats) &&
     /Free runs 6: new game 1, change 2, failed 1, stopped 2; AI \$/.test(aStats) &&
-    /credits on Free 5\.1 on 1 day\(s\), a day's most 5\.1 of 5; days out of the day's 5 1, days too short for a new game 1/.test(aStats) &&
+    /credits on Free 5\.1 on 1 day\(s\), a day's most 5\.1; days out of the day's credits 1, days too short for a new game 1/.test(aStats) &&
     /first 30 days: 5\.1 of the first 20 \(day \d+ now\); now 14\.9 of this month's 20 left, 20 more on \d{4}-\d\d-\d\d/.test(aStats);
   if (!statsOk) console.log(stats.status, stats.stderr.slice(-400), aStats);
   ok(statsOk, "admin stats, the Free part: A's 6 runs, 5.1 credits in a day of 5 (out for the day), 14.9 of the month's 20 left");
@@ -3231,7 +3237,7 @@ async function main() {
   await db.query(`UPDATE "CreditBucket" SET "startsAt" = now() - interval '32 days', "expiresAt" = now() - interval '1 day' WHERE "userId" = $1 AND source = 'free'`, [gId]);
   await db.query(`UPDATE "User" SET "freeCycleEndsAt" = now() - interval '1 day', "nextSettleAt" = now() - interval '1 day' WHERE id = $1`, [gId]);
   const month = await api(G, "GET", "/me");
-  ok(month.body.credits.available === 20 && month.body.credits.todayLeft === 3.3, "a month on: the unused 18.3 ended and 20 new credits came; today's 1.7 still counts against the day");
+  ok(month.body.credits.available === 20 && month.body.credits.todayLeft === 8.3, "a month on: the unused 18.3 ended and 20 new credits came; today's 1.7 still counts against the day");
   ok(month.body.credits.expiring?.amount === 20 && daysUntil(month.body.credits.expiring.at) >= 27 && daysUntil(month.body.credits.expiring.at) <= 32, "the new credits end in a month");
   const gHist = (await api(G, "GET", "/me/usage?limit=10")).body.entries;
   ok(

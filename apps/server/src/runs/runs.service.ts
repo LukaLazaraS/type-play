@@ -31,7 +31,7 @@ import { runFakeAgent } from "./fake-agent.js";
 import { KeyProxy, type RunLimit } from "./key-proxy.js";
 import { RunRegistry, type ActiveRun } from "./registry.js";
 import { PAUSED_LINE, SpendGuard } from "./spend-guard.js";
-import { STOPPED_TEXT } from "./stopped.js";
+import { STOPPED_TEXT, stoppedText } from "./stopped.js";
 
 export const projectDir = (projectId: string) => join(config.dataDir, "projects", projectId);
 
@@ -127,7 +127,7 @@ interface RunSpec {
   retryWhy?: RetryWhy;
 }
 
-/** A Stop that landed after the agent had finished but before the version was saved: no charge. */
+/** A Stop that landed after the agent had finished but before the version was saved: charged as any Stop (`stopUsd`). */
 class CancelledLate extends Error {
   constructor() {
     super("cancelled after the agent finished");
@@ -151,6 +151,13 @@ export const sideUsd = (r: Costs) =>
  * paid for, and model calls the agent's shell makes on its own are only in the meter (security review 10-20).
  */
 export const aiSpentUsd = (result: Costs, metered: number | null) => Math.max(result.costUsd + sideUsd(result), metered ?? 0);
+
+/**
+ * What a stopped run used, for the player's charge on a paid plan (docs/pricing.md, 2026-12-26). One whose agent had
+ * finished costs what its finished answer would have, never more; one cut off, all it is known to have used.
+ */
+export const stopUsd = (result: Costs & Pick<AgentResult, "ok" | "tooBig" | "asked" | "chargeUsd">, metered: number | null) =>
+  result.ok || result.tooBig || result.asked ? Math.max((result.chargeUsd ?? result.costUsd) + sideUsd(result), metered ?? 0) : aiSpentUsd(result, metered);
 
 /**
  * The AI a size-check stop offers instead (packages/agent/tools/size-check.mjs): the next one up from Fast or Smart that
@@ -518,15 +525,20 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     run.handle = (config.agentFake ? runFakeAgent : runAgent)(job);
     if (run.cancelled) run.handle.kill(); // cancelled while starting
     const timer = setTimeout(() => {
+      if (run.cancelled) return; // a Stop came first
       run.timedOut = true;
       run.handle?.kill();
     }, timeoutMin * 60_000);
     // What the key proxy metered for this run (live server); null on Luka's PC (the Max login, no proxy).
     let metered: number | null = null;
-    const result = await run.handle.done.finally(() => {
+    // Whether a Stop ended the agent's work. One that comes after it ended by itself changes nothing about a failure.
+    let stopped = false;
+    const result = await run.handle.done.finally(async () => {
       clearTimeout(timer);
+      stopped = run.cancelled;
       if (imagesDir) rmSync(imagesDir, { recursive: true, force: true });
       if (token) {
+        if (stopped && !this.stopping) await this.keyProxy.drain(token);
         metered = this.keyProxy.usageOf(token)?.costUsd ?? null;
         this.keyProxy.revoke(token);
       }
@@ -537,14 +549,17 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     if (result.infra && !run.cancelled && !run.timedOut && !run.paused && !run.limited && !this.stopping) return this.retry(run, result, metered, result.infra === "runner" ? "runner" : "oom");
     // The agent finished its work unkilled: the server copes again, so retries are back on (breaker.ts).
     if (result.ok && this.breaker.clean()) this.log.log("a run finished cleanly: retries are on again");
-    if ((result.ok || result.tooBig || result.asked) && !run.cancelled && !run.timedOut && !run.paused) {
+    const good = result.ok || !!result.tooBig || !!result.asked;
+    if (good && run.cancelled) stopped = true;
+    if (good && !run.cancelled && !run.timedOut && !run.paused) {
       try {
         return await (result.tooBig ? this.stopTooBig(run, result, metered, bigger) : result.asked ? this.stopAsked(run, result, metered) : this.succeed(run, result, metered));
       } catch (e) {
-        if (!(e instanceof CancelledLate)) this.log.error(`${result.tooBig || result.asked ? "saving the stop of" : "publishing"} ${run.projectId}: ${(e as Error).stack ?? e}`);
+        stopped = e instanceof CancelledLate; // the build was good: the Stop is what ended it
+        if (!stopped) this.log.error(`${result.tooBig || result.asked ? "saving the stop of" : "publishing"} ${run.projectId}: ${(e as Error).stack ?? e}`);
       }
     }
-    await this.fail(run, result, metered);
+    await this.fail(run, result, metered, null, stopped);
   }
 
   /**
@@ -630,7 +645,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     let rows: readonly [Message, Version];
     try {
       rows = await this.prisma.$transaction(async (tx) => {
-        // A Stop that landed while the build was being published: no version, no charge.
+        // A Stop that landed while the build was being published: no version, and `fail` writes the Stop's charge.
         if (run.cancelled) throw new CancelledLate();
         // The user's row first (the ledger's one lock order), so the version, the message, the
         // project and the charge commit together and nothing else moves the credits meanwhile.
@@ -692,7 +707,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     const chargeUsd = Math.max(agentUsd, metered ?? 0);
     const credits = creditsForUsd(chargeUsd);
     const message = await this.prisma.$transaction(async (tx) => {
-      // A Stop that landed meanwhile wins, as it does over a finished build: stopped, nothing charged (fail()).
+      // A Stop that landed meanwhile wins, as it does over a finished build: `fail` ends it, and writes the Stop's charge.
       if (run.cancelled) throw new CancelledLate();
       // The user's row first (the ledger's one lock order), so the answer and its charge commit together.
       await this.ledger.lock(tx, run.userId);
@@ -749,7 +764,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       items: asked.questions.items.map(({ label, text, options }) => ({ label, text, options })),
     };
     const message = await this.prisma.$transaction(async (tx) => {
-      // A Stop that landed meanwhile wins, as it does over a finished build: stopped, nothing charged (fail()).
+      // A Stop that landed meanwhile wins, as it does over a finished build: `fail` ends it, and writes the Stop's charge.
       if (run.cancelled) throw new CancelledLate();
       // The user's row first (the ledger's one lock order), so the answer and its charge commit together.
       await this.ledger.lock(tx, run.userId);
@@ -790,13 +805,17 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * Failed, refused, cancelled or timed out: nothing charged, the game back at its last version.
-   * Stopped at its credit limit (`run.limited`, and no Stop, pause or timeout first): the game is back at its last version
+   * Failed, refused, cancelled or timed out: nothing charged, the game back at its last version; two ends are charged.
+   * 1. A Stop on a paid plan (`stopped`: it is what ended the build; 2026-12-26): the AI the build used until then
+   * (`stopUsd`), whoever stopped it (the owner, the member who asked, the game deleted, the member gone), to the payer of a
+   * finished change. Never when our server had killed it, the model had refused it, or it had failed by itself before the
+   * Stop. On Free a Stop stays free, and counts for the account's day (`addFreeFailed`).
+   * 2. Its credit limit (`run.limited`, and no Stop, pause or timeout first): the game is back at its last version
    * too (the agent was cut mid-step, so nothing it half-built is kept), but the run is charged for the work it did, as an
    * answer that built nothing is (stopTooBig; docs/pricing.md: a message pays for the work it did), capped by
    * `chargeOf` at what the payer has. Free would otherwise let anyone spend up to the limit again and again for nothing.
    */
-  private async fail(run: ActiveRun, result: AgentResult, metered: number | null = null, why: keyof typeof FAILED_TEXT | null = null) {
+  private async fail(run: ActiveRun, result: AgentResult, metered: number | null = null, why: keyof typeof FAILED_TEXT | null = null, stopped = false) {
     // Stopped by the server going down (a deploy): not the player's Stop. Left "running", so the next start marks it
     // interrupted, resets the folder and tells the player (onModuleInit); the database may be gone by now anyway, so what
     // this attempt cost us is written best effort: the retry adds it up (priorCostUsd) and the Free kill switch counts it.
@@ -812,6 +831,12 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     if (why !== "dirty") await this.settleOrMark(run.projectId, project.currentVersion);
     const limited = !why && !!run.limited && !run.cancelled && !run.timedOut && !run.paused;
     const refused = !!result.refused && !run.cancelled && !run.timedOut && !run.paused && !limited;
+    // A run at its credit limit is charged with or without a Stop on top (paid plans).
+    let stopPays = !why && run.cancelled && (stopped || !!run.limited) && !run.timedOut && !run.paused && !run.maintenance && !result.infra && !result.refused;
+    if (stopPays) {
+      const plan = (await this.prisma.message.findUnique({ where: { id: run.messageId }, select: { plan: true } }))?.plan;
+      stopPays = !!plan && plan !== "free" && stopUsd(result, metered) > 0;
+    }
     const text = why
       ? FAILED_TEXT[why]
       : run.paused
@@ -828,12 +853,13 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
               ? FAILED_TEXT.new
               : FAILED_TEXT.edit;
     const write = async (tx: Tx) => {
-      const credits = limited && !run.maintenance ? await this.chargeOf(tx, run, creditsForUsd(aiSpentUsd(result, metered))) : 0;
+      const usd = stopPays ? stopUsd(result, metered) : limited && !run.maintenance ? aiSpentUsd(result, metered) : null;
+      const credits = usd === null ? 0 : await this.chargeOf(tx, run, creditsForUsd(usd));
       const m = await tx.message.update({
         where: { id: run.messageId },
         data: {
           status: refused ? "refused" : "failed",
-          text,
+          text: stopPays ? stoppedText(project.currentVersion == null ? "new" : "edit", credits) : text,
           credits,
           costUsd: result.costUsd + sideUsd(result) + (run.priorCostUsd ?? 0),
           meteredUsd: metered,
@@ -845,7 +871,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
       return m;
     };
     // A charge commits with its answer, the user's row locked first (the ledger's one lock order).
-    const message = limited
+    const message = limited || stopPays
       ? await this.prisma.$transaction(async (tx) => {
           await this.ledger.lock(tx, run.userId);
           return write(tx);
@@ -860,7 +886,7 @@ export class RunsService implements OnModuleInit, OnApplicationShutdown {
     run.hold?.release();
     this.registry.free();
     this.log.log(
-      `run ${run.projectId} ${why ?? (run.paused ? "paused (out of API money)" : run.cancelled ? "cancelled" : limited ? `stopped at its credit limit, ${Number(message.credits)} credits charged` : refused ? "refused" : "failed")}`,
+      `run ${run.projectId} ${why ?? (run.paused ? "paused (out of API money)" : run.cancelled ? `cancelled, ${Number(message.credits)} credits charged` : limited ? `stopped at its credit limit, ${Number(message.credits)} credits charged` : refused ? "refused" : "failed")}`,
     );
     await this.ended({
       userId: run.senderId,

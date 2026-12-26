@@ -49,7 +49,7 @@ export function bodyOf(email, asked) {
     `Sign in with the same Google account (${email}).`,
     "",
     "Good to know:",
-    "- Free is 20 credits a month, no card, up to 5 a day. A new game uses about 4 to 5 credits, so about 4 new games a month.",
+    "- Free is 20 credits a month, no card, up to 5 a day (10 on your first day). A new game uses about 4 to 5 credits, so about 4 new games a month.",
     "- A new game takes 10 to 25 minutes. You can close the tab: it keeps building, and it waits for you under My games, at the top right.",
     "- Simple ideas work best on the free plan, for example \"An endless runner where a fox jumps over logs at night\".",
     "- It plays on your phone too, and Share gives you a link to send a friend.",

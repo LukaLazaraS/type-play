@@ -507,7 +507,7 @@ export function Stage({
             </>
           ) : (
             <>
-              <span className="stage__busy-text">Your game didn&apos;t build. Nothing was charged.</span>
+              <span className="stage__busy-text">Your game didn&apos;t build.{(lastAnswer?.credits ?? 0) > 0 ? "" : " Nothing was charged."}</span>
               <InkPill size="small" onClick={() => setWaiting(null)}>
                 See what to do
               </InkPill>
@@ -707,7 +707,7 @@ export function Stage({
               <p className="stage__note">
                 {neverStarted
                   ? inLine.firstNotStarted
-                  : `${lastAnswer?.stopped ? "You stopped the first build." : "The first build didn't work."} Nothing was charged. Try again, or say it in other words in the chat.`}
+                  : `${lastAnswer?.stopped ? "You stopped the first build." : "The first build didn't work."}${(lastAnswer?.credits ?? 0) > 0 ? "" : " Nothing was charged."} Try again, or say it in other words in the chat.`}
               </p>
               {retryError && retryError.after === project.messages.length && <ErrorLine tone="sky">{retryError.text}</ErrorLine>}
               {onRetry && (

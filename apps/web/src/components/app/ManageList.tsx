@@ -39,23 +39,26 @@ const summaryOf = (p: Project): ProjectSummary => ({
 /** /games, "Manage": every game as a row with Rename and Delete (which asks first). */
 export function ManageList({
   games,
+  paid,
   onChange,
   onRemoved,
 }: {
   games: ProjectSummary[];
+  /** On a paid plan: deleting a game that builds charges the credits the build used so far, as its Stop does. */
+  paid: boolean;
   onChange: (g: ProjectSummary) => void;
   onRemoved: (id: string) => void;
 }) {
   return (
     <ul className="widget manage" aria-label="Manage your games">
       {games.map((g) => (
-        <Row key={g.id} game={g} onChange={onChange} onRemoved={onRemoved} />
+        <Row key={g.id} game={g} paid={paid} onChange={onChange} onRemoved={onRemoved} />
       ))}
     </ul>
   );
 }
 
-function Row({ game, onChange, onRemoved }: { game: ProjectSummary; onChange: (g: ProjectSummary) => void; onRemoved: (id: string) => void }) {
+function Row({ game, paid, onChange, onRemoved }: { game: ProjectSummary; paid: boolean; onChange: (g: ProjectSummary) => void; onRemoved: (id: string) => void }) {
   const [mode, setMode] = useState<"idle" | "rename" | "delete">("idle");
   const [busy, setBusy] = useState<"rename" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +158,7 @@ function Row({ game, onChange, onRemoved }: { game: ProjectSummary; onChange: (g
         )}
         {mode === "delete" && (
           <p className="manage__ask" id={`ask-${game.id}`}>
-            Delete it for good? Every version goes, and its share page{running ? ", and the build that is running now" : queued ? ", and the build waiting for its turn" : ""}. You
+            Delete it for good? Every version goes, and its share page{running ? `, and the build that is running now${paid ? " (the credits it used so far are charged)" : ""}` : queued ? ", and the build waiting for its turn" : ""}. You
             can&apos;t undo this.
           </p>
         )}

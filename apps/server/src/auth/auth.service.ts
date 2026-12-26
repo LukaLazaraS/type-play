@@ -15,7 +15,7 @@ import { LedgerService } from "../credits/ledger.service.js";
 import { config } from "../env.js";
 import type { User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
-import { emailHash, TOKEN_GRACE_MS, TOMBSTONE_DAYS } from "./tombstone.js";
+import { closedRecently, emailHash, TOKEN_GRACE_MS, TOMBSTONE_DAYS } from "./tombstone.js";
 
 export interface Identity {
   id: string;
@@ -99,12 +99,8 @@ export class AuthService {
   }
 
   /** Whether an account with this email was closed in the last 90 days (then no signup credits). */
-  async closedRecently(email: string): Promise<boolean> {
-    const row = await this.prisma.closedAccount.findFirst({
-      where: { emailHash: emailHash(email), closedAt: { gt: new Date(Date.now() - TOMBSTONE_DAYS * 86_400_000) } },
-      select: { id: true },
-    });
-    return !!row;
+  closedRecently(email: string): Promise<boolean> {
+    return closedRecently(this.prisma, email);
   }
 
   private async verify(token: string): Promise<Identity> {

@@ -16,7 +16,7 @@ import { PageWidget } from "@/components/ui/PageWidget";
 import { Strip } from "@/components/ui/Strip";
 import { TextLink } from "@/components/ui/TextLink";
 import { checkoutHref, HOLD_LINE, PAID_PLANS, pack, paddleOn, planAbove, planFacts, support, type PaidPlan } from "@/content/billing";
-import { credits as siteCredits } from "@/content/site";
+import { credits as siteCredits, freeDays } from "@/content/site";
 import { api } from "@/lib/api";
 import { credits, creditsWord, dayOf, usd, usdCents } from "@/lib/format";
 import { refreshMe, useSession } from "@/lib/session";
@@ -276,7 +276,7 @@ function PlanCard({ me, info, picking, onPick, onChanged }: { me: Me; info: Bill
       ) : (
         <>
           <p className="acct__note">
-            {facts.credits} credits a month, up to {siteCredits.freePerDay} a day, on Fast.
+            {facts.credits} credits a month, {freeDays}, on Fast.
           </p>
           <p className="bill__credits">{freeLine(me)}</p>
           {extra.length > 0 && <p className="acct__note">Also {joinAnd(extra.map((p) => partText(p, info.plan)))}.</p>}

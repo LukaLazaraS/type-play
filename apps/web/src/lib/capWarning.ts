@@ -2,12 +2,12 @@
 // end (the hold, `est.high`) is more than the plan lets it use, say so in plain words with what to do. It never blocks:
 // the API starts a build when enough is left for its low end (credits.service `check`), and only that rule turns Build
 // off (CreateApp `short`). What happens past each limit is the API's own rule, as written in docs/pricing.md:
-// - Free's 5 a day gates the start only: a build that passes it still finishes, and the extra comes off the month's
+// - Free's 5 a day (10 on the account's first day) gates the start only: a build that passes it still finishes, and the extra comes off the month's
 //   credits (ledger: the day counts real charges; the demo v3 build was charged 7.1 with 5 left today).
 // - What the account has is the run's hard limit (credits.ts `runLimitCredits`): past it the build stops and keeps
 //   nothing it built (the game stays at its last version; a new game has none), and the credits it used are still
 //   charged (runs.service `fail`, "Stopped at your limit"). That is the one case worth the warning's hot dot ("month");
-//   passing today's 5 costs nothing extra and keeps everything, so it is a quiet note ("day"), ui/CapNote.tsx.
+//   passing the day's credits costs nothing extra and keeps everything, so it is a quiet note ("day"), ui/CapNote.tsx.
 import type { CreditBalance, Estimate } from "@typeplay/shared";
 import { credits } from "./format";
 

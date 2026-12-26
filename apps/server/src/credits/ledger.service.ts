@@ -9,10 +9,11 @@
 // due buckets expire, Free users get their monthly 20, past-due plans lapse a day after the period.
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import type { CreditBalance, PlanId } from "@typeplay/shared";
+import { closedRecently } from "../auth/tombstone.js";
 import { config } from "../env.js";
 import type { ClosedWhy, CreditBucket, CreditEntry, CreditSource, Prisma, PrismaClient, User } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.js";
-import { FREE_DAILY_CREDITS, FREE_MONTHLY_CREDITS, fromTenths, toTenths } from "./credits.js";
+import { FREE_DAILY_CREDITS, FREE_FIRST_DAY_CREDITS, FREE_MONTHLY_CREDITS, fromTenths, toTenths } from "./credits.js";
 import { allocate, availableTenths, carryOverCap, expireNote, expiringSoonest, monthLater, nextSettleAt, PAST_DUE_GRACE_MS, spendable, startOfUtcDay } from "./ledger-math.js";
 
 export type Tx = Prisma.TransactionClient;
@@ -345,14 +346,23 @@ export class LedgerService implements OnModuleInit, OnApplicationShutdown {
     const balance: CreditBalance = {
       available: fromTenths(availableTenths(buckets, u.debtTenths)),
       todayLeft: null,
+      todayLimit: null,
       expiring: soon ? { amount: fromTenths(soon.tenths), at: soon.at.toISOString() } : null,
     };
     if ((u.plan as PlanId) === "free") {
       const today = await this.prisma.creditEntry.aggregate({ where: { userId: u.id, kind: "charge", createdAt: { gte: startOfUtcDay(now) } }, _sum: { tenths: true } });
       const used = -(today._sum.tenths ?? 0);
-      balance.todayLeft = fromTenths(Math.max(0, toTenths(FREE_DAILY_CREDITS) - used));
+      balance.todayLimit = await this.freeToday(u, now);
+      balance.todayLeft = fromTenths(Math.max(0, toTenths(balance.todayLimit) - used));
     }
     return balance;
+  }
+
+  /** Free: the most credits today. 10 on the UTC day the account was made, 5 after it; an email that closed an account in
+   * the last 90 days has had its first day (auth/tombstone.ts). */
+  private async freeToday(user: User, now: Date): Promise<number> {
+    if (user.createdAt < startOfUtcDay(now)) return FREE_DAILY_CREDITS;
+    return (await closedRecently(this.prisma, user.email, now)) ? FREE_DAILY_CREDITS : FREE_FIRST_DAY_CREDITS;
   }
 
   /** The spendable buckets as the billing page lists them (part 3's `credits.parts`), in spend order. */

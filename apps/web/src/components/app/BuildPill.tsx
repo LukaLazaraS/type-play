@@ -16,7 +16,7 @@ import { forgetWaiting, useWaiting } from "./WhileYouWait";
 
 /** `at`: when it was last heard of, so the clock is right before the first tick (the pill lives as long as the page).
  * `place`: while it waits for its turn. */
-type Seen = { name: string; status: "queued" | "running" | "ready" | "asked" | "failed"; since: string | null; line: string; place: QueuePlace | null; at: number };
+type Seen = { name: string; status: "queued" | "running" | "ready" | "asked" | "failed"; since: string | null; line: string; place: QueuePlace | null; at: number; charged?: boolean };
 
 /**
  * The way back from the gallery (WhileYouWait's "More in the gallery"): on every other page of this tab, a pill
@@ -45,6 +45,7 @@ export function BuildPill() {
             line: "",
             place: e.project.queue ?? null,
             at: Date.now(),
+            charged: (e.project.messages.findLast((m) => m.role === "agent")?.credits ?? 0) > 0,
           });
         } else if (e.type === "queued") {
           setSeen((s) => (s ? { ...s, status: "queued", place: e.queue, at: Date.now() } : s));
@@ -55,7 +56,7 @@ export function BuildPill() {
         } else if (e.type === "done" || e.type === "failed") {
           // A first build whose AI asked first (2026-11-04): its questions wait on the game's page.
           const status = e.project.buildId ? "ready" : e.type === "done" && e.message.questions ? "asked" : "failed";
-          setSeen((s) => ({ name: e.project.name, status, since: s?.since ?? null, line: "", place: null, at: Date.now() }));
+          setSeen((s) => ({ name: e.project.name, status, since: s?.since ?? null, line: "", place: null, at: Date.now(), charged: (e.message.credits ?? 0) > 0 }));
         }
       },
       () => {},
@@ -120,7 +121,7 @@ export function BuildPill() {
         </>
       ) : (
         <>
-          <span className="buildpill__text">Your game didn&apos;t build. Nothing was charged.</span>
+          <span className="buildpill__text">Your game didn&apos;t build.{seen.charged ? "" : " Nothing was charged."}</span>
           <InkPillLink href={href} size="small">
             See what to do
           </InkPillLink>

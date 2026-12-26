@@ -30,7 +30,7 @@ export const NOT_STARTED: Partial<Record<ApiErrorCode, string>> = {
   free_paused:
     "Free builds were paused while this waited: today's free allowance is used up across TypePlay. Nothing was charged. Free builds start again at 00:00 UTC, or get a plan to keep going.",
   no_credits: "By its turn there weren't enough credits left for this, so it didn't start. Nothing was charged.",
-  daily_limit: "By its turn today's 5 free credits were used, so it didn't start. Nothing was charged. More tomorrow.",
+  daily_limit: "By its turn today's free credits were used, so it didn't start. Nothing was charged. More tomorrow.",
   model_not_in_plan: "Your plan changed while this waited, and the Free plan builds with Fast. Nothing was charged. Send it again on Fast.",
   billing_hold: "A payment was disputed with your bank, so building is paused and this didn't start. Nothing was charged. Write to hello@typeplay.app.",
 };

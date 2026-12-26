@@ -242,6 +242,7 @@ export function GamesClient() {
       {editing && (
         <ManageList
           games={games}
+          paid={!!me && me.plan !== "free"}
           onChange={(g) => setGames((gs) => gs.map((x) => (x.id === g.id ? g : x)))}
           onRemoved={(id) => setGames((gs) => gs.filter((x) => x.id !== id))}
         />

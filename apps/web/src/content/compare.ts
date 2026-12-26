@@ -5,7 +5,7 @@
 // numbers-check.mjs), never typed here. `npm run check` (scripts/compare-check.mjs) fails a number in these pages or in
 // llms.txt that comes from anywhere else, a rival fact without its page and date, and our prices if they differ from
 // the API's. Prices and terms change: recheck a fact on its page before changing its `read` day.
-import { credits, plans } from "./site";
+import { credits, freeDays, plans } from "./site";
 
 /** A fact about a rival: its words, its own public page that says it, and the day we read it there (yyyy-mm-dd). */
 export type Fact = { text: string; url: string; read: string };
@@ -67,7 +67,7 @@ const count = (n: number) => n.toLocaleString("en-US");
 export const ours: Record<Topic, Ours> = {
   makes: { text: "Games only, 2D and 3D. Each one is a real project in Godot, a free game engine, test-run before you get it.", href: "/" },
   free: {
-    text: `${count(free.credits)} credits a month, up to ${count(credits.freePerDay)} a day, on Fast. No card.`,
+    text: `${count(free.credits)} credits a month, ${freeDays}, on Fast. No card.`,
     href: "/pricing",
   },
   paid: {

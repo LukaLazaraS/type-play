@@ -92,7 +92,8 @@ build runs); `NOPOSTER` writes a picture that isn't a PNG, so the
 build publishes without a poster; `FILL` on a change makes the game fill every screen (its `PLATFORM` word and window, as
 the agent does when asked to make a game fit other screens too); a first build sets them for the request's platform, and
 writes `GENRE` for a picked genre and `TAGS` for tags, as run.mjs does; a build that works brings nine fixed next-step ideas; with `FAKE_METER=1`, `METER:<n>` makes one Haiku call through the key proxy at the
-start, whose (mock) answer reports `<n>` output tokens; with Ask me first, `VAGUE` asks before the build (`LONGQ` the worst
+start, whose (mock) answer reports `<n>` output tokens (with `HANG` it begins and never ends: a Stop cuts it); `REFUSED`
+is the model's no; with Ask me first, `VAGUE` asks before the build (`LONGQ` the worst
 case) and `ASKUSD:<n>` is that call's cost ("Questions before a build" below); `TUNE` on a new game writes a `tuning.json`
 and a main scene that prints and draws its numbers ("The Tune panel" below). Real git commits, real builds, real ledger
 entries.
@@ -115,6 +116,8 @@ npm run test:ledger -w @typeplay/server       # the ledger's arithmetic (53 chec
 npm run test:queue -w @typeplay/server        # the build queue's order and rough waits (21 checks, no database; after a build)
 npm run test:pictures -w @typeplay/server     # attached pictures: what is taken and refused, what is kept (no database; after a build)
 npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (no key, no network); bodies too big or of too many JSON values, in a process with the live server's heap
+npm run test:stop:e2e -w @typeplay/server     # what a Stop costs on a paid plan and on Free, through the key proxy with a mock Anthropic (starts its own APIs, ~40 s)
+npm run test:firstday:e2e -w @typeplay/server # the Free plan's first day: 10, then 5; a closed account's email gets none; the $20 a day stops it too (its own API)
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
@@ -1062,7 +1065,7 @@ owner).
   is ever logged. No email is sent yet (no sending service): the owner sends the link, and an account with that address
   sees it in `GET /invites`. A game invitation is no way past the closed beta.
 - **Leaving:** the owner removes anyone, a member leaves; a build that person asked for that is still going or waiting
-  stops (nothing charged), the invitation they accepted goes (their address isn't kept; its link is 404), their open
+  stops (charged as any Stop), the invitation they accepted goes (their address isn't kept; its link is 404), their open
   streams hear `removed` and end, the others hear `people`. Their messages stay. A member's closed account takes their
   memberships, those invitations and their pictures in others' games with it (rows by cascade, files after); their
   messages stay without an author ("a former member"). A change to an invitation alone is `{ type: "people", invites:
@@ -1081,8 +1084,8 @@ owner).
 1. Checks (in order): one run per project, going or waiting (409 `busy`), the plan's builds at once per user,
    waiting ones included (Free and Medium one, High and up two, `credits.ts` `runsAtOnce`: 409 `busy`), model in the
    plan (403), credits ≥ the estimate's low after what the user's other runs
-   hold (402 `no_credits`), Free: credits left today ≥ the low, the same rule the site shows (402
-   `daily_limit`), estimate's high over 25 / 3 on Free without `confirm` (409 `needs_confirm`). The
+   hold (402 `no_credits`), Free: credits left today ≥ the low (5 a day, 10 on the account's first UTC day,
+   `ledger.service.ts` `freeToday`), the same rule the site shows (402 `daily_limit`), estimate's high over 25 / 3 on Free without `confirm` (409 `needs_confirm`). The
    run then **holds** its estimate's high (in memory, `CreditsService.heldBy`) until its charge or its
    failure is written, so two messages sent at once can't both spend the same credits. Past `MAX_RUNS` at once
    the build waits in line instead of starting ("The build queue" below; until 2026-10-26: 409 `busy`).
@@ -1098,7 +1101,11 @@ owner).
    its `costUsd`, every attempt, is stored on the message for our accounting) plus the player-message
    rewrite, or the key proxy's metered cost when that is more (live server, `Message.meteredUsd`), ÷
    $0.06, rounded up to 0.1, at least 0.1. A Stop that lands after the agent finished still means no
-   version and no charge (checked inside that transaction; the build already published is taken back).
+   version (checked inside that transaction; the build already published is taken back).
+   **A Stop's charge** (2026-12-26, docs/pricing.md "The credit"): on a paid plan (`Message.plan`) `fail` charges what the
+   run used until then (`stopUsd`: the proxy's meter, after `KeyProxy.drain` has counted the calls the Stop cut), once,
+   with the message; on Free nothing. The message stays `failed`, its text says the credits (`runs/stopped.ts`), its credit
+   line reads "New game on Best, stopped".
    Afterwards the Godot engine files in `export/web/` go (`trimExport`: ~36 MB, the same bytes in every
    game; `index.pck` and the check's pictures stay; the next check or export writes them again). Failed,
    refused, cancelled or timed-out runs charge 0 and the folder goes back to the last version's commit.
@@ -1949,7 +1956,7 @@ without sign-in, ownership on every game route, secrets, the site's redirects an
    timeout or a crash leaves the agent without its record, so it reports $0 although the model was paid: the $20 a day
    of Free AI (every beta tester is on Free) counted nothing for those, and Stops could spend without limit. Now a run
    counts the larger of what it reported and what the proxy metered. e2e "security review 10-20" (its own API with
-   `AGENT_AUTH=api FAKE_METER=1`, a mock Anthropic): a Stop after one $3.00 call is charged 0 credits, stores $3.00
+   `AGENT_AUTH=api FAKE_METER=1`, a mock Anthropic): a Stop on Free after one $3.00 call is charged 0 credits, stores $3.00
    metered and adds $3.00 to `FreeSpend`; a build with $0.30 metered is charged 5 credits and adds $0.30, not the
    reported $0.14; only our key reaches the model API.
 2. **Reports could fill the database**: one per address and game a day, but addresses are cheap (an IPv6 /48 is 65,536

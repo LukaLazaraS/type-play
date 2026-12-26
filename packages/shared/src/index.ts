@@ -27,8 +27,10 @@ export type GameTag = "2d" | "25d" | "3d" | "firstperson" | "thirdperson" | "ret
 export interface CreditBalance {
   /** Everything the user can spend right now. */
   available: number;
-  /** Free plan only: credits still allowed today (max 5 a day); null on paid plans. */
+  /** Free plan only: credits still allowed today (of `todayLimit`); null on paid plans. */
   todayLeft: number | null;
+  /** Free plan only: the most today, 5, or 10 on the account's first day (UTC); null on paid plans. Added 2026-12-26. */
+  todayLimit?: number | null;
   /** The credits that end soonest ("12 credits end on 3 Nov"); null when nothing is dated. Added 2026-10-20 (payments part 1). */
   expiring?: { amount: number; at: string } | null;
 }
@@ -250,10 +252,13 @@ export interface Message {
   model?: ModelChoice;
   effort?: Effort;
   status?: MessageStatus;
-  /** Credits charged for this message (0 when it failed or was refused: failures are free). */
+  /** Credits charged for this message (0 when it failed or was refused: failures are free; one stopped on a paid plan, or
+   * at its credit limit, is failed and charged the AI it used). */
   credits?: number;
-  /** The player stopped it (status failed, nothing charged): the site never says that it didn't work. Added 2026-12-26. */
+  /** The player stopped it (status failed; `credits`: the AI it used on a paid plan, 0 on Free): the site never says that it didn't work. Added 2026-12-26. */
   stopped?: boolean;
+  /** A build going or waiting whose Stop is charged once it runs (a paid plan's): the site asks before it. Added 2026-12-26. */
+  stopPays?: boolean;
   /** The version this message produced, when it produced one. */
   versionN?: number;
   /** Agent messages: when the build started (later than createdAt when it waited in line). Added 2026-10-26. */
@@ -1777,7 +1782,7 @@ export interface FeedbackBody {
 // GET  /projects/:id             -> Project
 // POST /projects/:id/messages    -> Project            (with the new user + running agent message)
 // POST /projects/:id/restore     -> Project
-// POST /projects/:id/cancel      -> Project            (stops the active run, or takes a waiting one out of the line; nothing is charged; the game stays at its last version)
+// POST /projects/:id/cancel      -> Project            (stops the active run: on a paid plan the AI it used until then is charged, on Free nothing; or takes a waiting one out of the line, never charged; the game stays at its last version)
 // GET  /estimate?kind=new|edit&model=fast|smart|best[&effort=low|medium|high]   -> Estimate
 // GET  /projects/:id/events      -> text/event-stream of RunEvent (see below)
 //
@@ -2004,7 +2009,7 @@ export interface FeedbackBody {
 // POST   /projects/:id/invites/:inviteId/link -> InviteLink   (owner; a new link, 7 more days; the old link stops working)
 // DELETE /projects/:id/invites/:inviteId   -> { ok: true }    (owner; takes it back)
 // DELETE /projects/:id/members/:userId     -> { ok: true }    (owner; they lose access at once; a build they asked for that
-//                                                             is going or waiting stops, nothing charged)
+//                                                             is going or waiting stops, as a Stop does)
 // POST   /projects/:id/leave               -> { ok: true }    (a member leaves, the same way; 400 for the owner)
 // GET    /shared                           -> SharedGame[]    (the games you build with their owners, newest change first)
 // GET    /invites                          -> Invitation[]    (the invitations for your email still waiting, newest first)
@@ -2173,7 +2178,7 @@ export type RunEvent =
    * owner's balance after it, on the owner's streams only (pair developing, 2026-11-04: a member's stream never carries it). */
   | { type: "done"; message: Message; version: Version | null; project: ProjectSummary; credits?: CreditBalance }
   /** The run failed or was cancelled, or a build left the line without starting (stopped, waited too long, or no longer
-   * allowed at its turn: the message says which): nothing charged, the game is unchanged. `credits` as for done. */
+   * allowed at its turn: the message says which): nothing charged (but a Stop on a paid plan: `message.credits`), the game is unchanged. `credits` as for done. */
   | { type: "failed"; message: Message; project: ProjectSummary; credits?: CreditBalance }
   /** An Android build of this game changed status (2026-10-18). The game page ignores it; the Android page refetches its state. */
   | { type: "android"; build: AndroidBuild }

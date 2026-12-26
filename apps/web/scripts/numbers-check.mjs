@@ -9,6 +9,7 @@ import {
   CREDIT_USD,
   estimate,
   FREE_DAILY_CREDITS,
+  FREE_FIRST_DAY_CREDITS,
   FREE_MONTHLY_CREDITS,
   MODELS,
   PACK_CREDITS,
@@ -63,6 +64,7 @@ for (const p of plans) {
 // Free's limits, the pack and the credit's worth.
 ok(credits.freePerMonth === FREE_MONTHLY_CREDITS, `Free: ${credits.freePerMonth} credits a month`, `the API: ${FREE_MONTHLY_CREDITS}`);
 ok(credits.freePerDay === FREE_DAILY_CREDITS, `Free: at most ${credits.freePerDay} a day`, `the API: ${FREE_DAILY_CREDITS}`);
+ok(credits.freeFirstDay === FREE_FIRST_DAY_CREDITS, `Free: at most ${credits.freeFirstDay} on the first day`, `the API: ${FREE_FIRST_DAY_CREDITS}`);
 ok(credits.pack.credits === PACK_CREDITS && credits.pack.price * 100 === PACK_PRICE_CENTS && credits.pack.months === PACK_MONTHS, `the pack: $${credits.pack.price} for ${credits.pack.credits} credits, ${credits.pack.months} months`, `the API: ${PACK_PRICE_CENTS} cents, ${PACK_CREDITS} credits, ${PACK_MONTHS} months`);
 ok(credits.aiCostPerCredit === CREDIT_USD, `1 credit = $${credits.aiCostPerCredit} of AI`, `the API: $${CREDIT_USD}`);
 

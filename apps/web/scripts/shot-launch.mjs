@@ -571,7 +571,7 @@ try {
         beta
           ? answer === "Medium isn't on sale yet. A closed beta for now: sign in with Google, then type the beta code from your invitation. No code yet? Sign in anyway to join the waitlist." &&
               note === "Your idea stays here while you sign in."
-          : answer === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast, up to 5 a day." && note === "Your idea stays here while you sign in, ready to build.",
+          : answer === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast; a build starts while the day's 5 last (10 on your first day)." && note === "Your idea stays here while you sign in, ready to build.",
         `${answer} | ${note}`,
       );
       await shot(page, "path-create-plan-signed-out-390", false);
@@ -587,7 +587,7 @@ try {
         await lead.waitFor({ timeout: 120_000 });
         check(
           "the path (open): signed in, /create?plan=medium stays and says Medium isn't on sale yet, Free is how to start",
-          words(await lead.textContent()) === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast, up to 5 a day." && page.url().includes("/create"),
+          words(await lead.textContent()) === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast; a build starts while the day's 5 last (10 on your first day)." && page.url().includes("/create"),
           words(await lead.textContent()),
         );
         check("the path (open): the composer and Build my game are there", await page.getByRole("button", { name: "Build my game" }).isVisible({ timeout: 60_000 }));
@@ -616,7 +616,7 @@ try {
         await checkoutLead.waitFor({ timeout: 120_000 });
         check(
           "the path (open): the checkout says Medium isn't on sale yet, Free is how to start, with Make a game; no tick box",
-          words(await checkoutLead.textContent()) === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast, up to 5 a day." &&
+          words(await checkoutLead.textContent()) === "Medium isn't on sale yet. Free is how to start: 20 credits a month on Fast; a build starts while the day's 5 last (10 on your first day)." &&
             (await page.getByRole("link", { name: "Make a game" }).getAttribute("href")) === "/create" &&
             (await page.locator(".checkbox").count()) === 0,
           words(await checkoutLead.textContent()),

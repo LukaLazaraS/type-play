@@ -416,7 +416,7 @@ async function main() {
   const meA3 = await api(A, "GET", "/me");
   ok(uA3.plan === "free" && uA3.subscriptionStatus === "canceled" && meA3.body.billing.status === "free" && meA3.body.credits.available === 60, "canceled: Free; the plan and upgrade credits ended, the free 20 and the pack's 40 stay: 60");
   ok((await buckets(A, `AND source IN ('plan', 'upgrade') AND "closedAt" IS NULL`)).length === 0 && (await buckets(A, `AND "closedWhy" = 'canceled'`)).length === 3, "every plan and upgrade bucket closed (canceled)");
-  ok(meA3.body.credits.todayLeft === 5 && meA3.body.models.join() === "fast", "back on Free's rules (5 a day, Fast)");
+  ok(meA3.body.credits.todayLeft === 10 && meA3.body.models.join() === "fast", "back on Free's rules (10 credits on its first day, Fast)");
   ok(await auditOk(emailOf(A)), "audit holds after the cancel");
 
   // ---- Past due and the lapse ----------------------------------------------------------------------------
