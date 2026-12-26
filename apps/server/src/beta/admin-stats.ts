@@ -5,7 +5,7 @@
 // one BillingAudit row (who looked). The players' words are printed without control characters: read them as data.
 //   stats [--since 2026-10-24] [--charges]   every account but TypePlay's own (showcase), from that day (default: all)
 //                                its last part is each account's Free use (beta 2, 2026-11-19: to size the Free plan)
-import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_CREDITS, FREE_MONTHLY_CREDITS, FREE_SIGNUP_CREDITS, fromTenths, toTenths } from "../credits/credits.js";
+import { estimate, FREE_DAILY_AI_USD, FREE_DAILY_CREDITS, FREE_FIRST_DAY_CREDITS, FREE_MONTHLY_CREDITS, FREE_SIGNUP_CREDITS, fromTenths, toTenths } from "../credits/credits.js";
 import { startOfUtcDay } from "../credits/ledger-math.js";
 import type { LedgerService } from "../credits/ledger.service.js";
 import type { Message, PrismaClient, User } from "../generated/prisma/client.js";
@@ -280,14 +280,13 @@ async function freeUse(prisma: PrismaClient, users: User[], messages: Message[],
   const used = (c: { tenths: number | null; amount: unknown }) => -(c.tenths ?? Math.round(Number(c.amount) * 10)); // charges are negative
   const cheapest = toTenths(estimate("edit", "fast", "free", "low").low);
   const newGame = toTenths(estimate("new", "fast", "free", "low").low);
-  const daily = toTenths(FREE_DAILY_CREDITS);
   const dayOf = (at: Date, from: Date) => Math.floor((at.getTime() - startOfUtcDay(from).getTime()) / 86_400_000) + 1; // 1 = the sign-up day
   // A built answer's kind as section 3 counts it: a first build while its game has no version yet, a change after.
   const built = new Map<string, Date[]>();
   for (const m of messages) if (m.role === "agent" && m.status === "done" && m.versionN != null) built.set(m.projectId, [...(built.get(m.projectId) ?? []), m.createdAt]);
   const isChange = (a: Message) => (built.get(a.projectId) ?? []).some((t) => t < a.createdAt);
 
-  console.log(`\n== The Free plan: ${FREE_SIGNUP_CREDITS} credits at sign-up and ${FREE_MONTHLY_CREDITS} each month, at most ${FREE_DAILY_CREDITS} a day, Fast only ==`);
+  console.log(`\n== The Free plan: ${FREE_SIGNUP_CREDITS} credits at sign-up and ${FREE_MONTHLY_CREDITS} each month, at most ${FREE_DAILY_CREDITS} a day (${FREE_FIRST_DAY_CREDITS} on the first), Fast only ==`);
   if (!people.length) console.log("  no account on Free, and no run on Free");
   const rows: { tenths: number; usd: number; first30: number; outOn: number | null; capDays: number }[] = [];
   for (const u of people) {
@@ -310,8 +309,10 @@ async function freeUse(prisma: PrismaClient, users: User[], messages: Message[],
       first30 += used(c);
       if (outOn == null && toTenths(FREE_SIGNUP_CREDITS) - first30 < cheapest) outOn = dayOf(c.createdAt, u.createdAt);
     }
-    const capDays = perDay.filter((t) => daily - t < cheapest).length;
-    const shortDays = perDay.filter((t) => daily - t < newGame).length;
+    // What each day with a charge had left: the first day has more (ledger.service `freeToday`).
+    const leftOf = [...byDay].map(([d, t]) => toTenths(d === day(u.createdAt) ? FREE_FIRST_DAY_CREDITS : FREE_DAILY_CREDITS) - t);
+    const capDays = leftOf.filter((n) => n < cheapest).length;
+    const shortDays = leftOf.filter((n) => n < newGame).length;
     const ends: Record<string, number> = {};
     for (const a of mine) {
       const e = endOf(a);
@@ -326,7 +327,7 @@ async function freeUse(prisma: PrismaClient, users: User[], messages: Message[],
     console.log(`${u.email}  ${u.plan === "free" ? "Free" : `now ${u.plan}`}, signed up ${day(u.createdAt)}`);
     console.log(`    Free runs ${mine.length}: ${Object.entries(ends).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}; AI ${usd(spent)}`);
     console.log(
-      `    credits on Free ${fromTenths(tenths).toFixed(1)} on ${perDay.length} day(s), a day's most ${fromTenths(Math.max(0, ...perDay)).toFixed(1)} of ${FREE_DAILY_CREDITS}; days out of the day's ${FREE_DAILY_CREDITS} ${capDays}, days too short for a new game ${shortDays}`,
+      `    credits on Free ${fromTenths(tenths).toFixed(1)} on ${perDay.length} day(s), a day's most ${fromTenths(Math.max(0, ...perDay)).toFixed(1)}; days out of the day's credits ${capDays}, days too short for a new game ${shortDays}`,
     );
     console.log(`    first 30 days: ${fromTenths(first30).toFixed(1)} of the first ${FREE_SIGNUP_CREDITS}${outOn ? `, out on day ${outOn}` : ""}${now}${left}`);
     if (mine.length) rows.push({ tenths, usd: spent, first30, outOn, capDays });
@@ -341,7 +342,7 @@ async function freeUse(prisma: PrismaClient, users: User[], messages: Message[],
       `  per account with a run: credits on Free median ${median(credits)?.toFixed(1)} / p90 ${quantile(credits, 0.9)?.toFixed(1)}; first 30 days median ${median(first30)?.toFixed(1)} of ${FREE_SIGNUP_CREDITS}; AI median ${usd(median(spent) ?? 0)}, all ${usd(spent.reduce((s, x) => s + x, 0))}`,
     );
     console.log(
-      `  out of the first ${FREE_SIGNUP_CREDITS} within 30 days: ${out.length} of ${rows.length}${out.length ? ` (on day ${out.map((r) => r.outOn).join(", ")})` : ""}; out of a day's ${FREE_DAILY_CREDITS} at least once: ${rows.filter((r) => r.capDays).length} of ${rows.length}`,
+      `  out of the first ${FREE_SIGNUP_CREDITS} within 30 days: ${out.length} of ${rows.length}${out.length ? ` (on day ${out.map((r) => r.outOn).join(", ")})` : ""}; out of a day's credits at least once: ${rows.filter((r) => r.capDays).length} of ${rows.length}`,
     );
   } else if (people.length) console.log(`  Free accounts ${people.length}, none with a Free run yet`);
   const spend = spendDays.filter((d) => Number(d.usd) > 0);

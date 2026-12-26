@@ -8,7 +8,7 @@ import { Faq, type FaqItem } from "@/components/ui/Faq";
 import { TextLink } from "@/components/ui/TextLink";
 import { pricingSale, sale } from "@/content/billing";
 import { TEST_DAYS, TESTERS_MIN } from "@/content/play";
-import { credits, plans, site, type Plan } from "@/content/site";
+import { credits, freeDays, plans, site, type Plan } from "@/content/site";
 import { APP_FEE_USD } from "@/content/steam";
 
 export const metadata: Metadata = {
@@ -185,7 +185,7 @@ export default function Pricing() {
         <p className="lead lead--after">
           You pay for the work a message did, so a very big game can cost more. Dollars at Medium&apos;s price,{" "}
           {Math.round(mediumPerCredit * 100)} cents a credit; bigger plans pay less per credit. Free has Fast only: {credits.freePerMonth} credits a month,
-          up to {credits.freePerDay} a day. More effort costs more.
+          {freeDays}. More effort costs more.
         </p>
       </section>
 

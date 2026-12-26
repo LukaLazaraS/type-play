@@ -100,6 +100,7 @@ export const credits = {
   aiCostPerCredit: 0.06,
   freePerMonth: 20,
   freePerDay: 5,
+  freeFirstDay: 10,
   pack: { price: 10, credits: 40, months: 12 },
   typical: {
     fastEdit: estimates.edit.fast[0],
@@ -139,6 +140,8 @@ export type Plan = {
 // +20%, Ultra+ +30% against Medium. The game counts come from the estimate's "usually" (above), so they move with it:
 // a Smart new game 18.5 credits, a Best one 46, a Fast one 4.8, a Fast change 0.4 (2026-12-18; docs/pricing.md "What a plan buys").
 const t = credits.typical;
+/** Free's daily limit in the pages' words (2026-12-26: 10 on the account's first day, in UTC as every day here). */
+export const freeDays = `up to ${credits.freePerDay} a day (${credits.freeFirstDay} on your first day)`;
 /** "about 14 Smart new games or 5 Best": what a month of a paid plan's credits buys. */
 const buys = (n: number) => `about ${about(n, t.smartGame)} Smart new games or ${about(n, t.bestGame)} Best`;
 
@@ -152,7 +155,7 @@ export const plans: Plan[] = [
     row: 1,
     summary: "No card needed. Make games on Fast and play them in the browser.",
     features: [
-      `${credits.freePerMonth} credits a month: about ${about(credits.freePerMonth, t.fastGame)} Fast new games. A build starts while today's ${credits.freePerDay} last and may finish on the month's`,
+      `${credits.freePerMonth} credits a month: about ${about(credits.freePerMonth, t.fastGame)} Fast new games. A build starts while the day's ${credits.freePerDay} last (${credits.freeFirstDay} on your first day) and may finish on the month's`,
       "Fast for new games and changes",
       // page-copy-proposals.md B1: the share page needs no account. No project download (Luka, 2026-11-27, D1 declined:
       // players take the Android files, never the whole project).

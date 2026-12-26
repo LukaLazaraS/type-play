@@ -16,7 +16,7 @@ import { PageWidget } from "@/components/ui/PageWidget";
 import { TextLink } from "@/components/ui/TextLink";
 import { Toggle } from "@/components/ui/Toggle";
 import { app, notify } from "@/content/app";
-import { plans, site } from "@/content/site";
+import { credits as siteCredits, freeDays, plans, site } from "@/content/site";
 import { api, saveFile } from "@/lib/api";
 import { credits, creditsWord, dayOf, whenParts } from "@/lib/format";
 import { deviceState, markAsked, pushSupport, turnOff, turnOn, type PushSupport } from "@/lib/push";
@@ -35,7 +35,7 @@ const ACCOUNT_TITLE = (
 function planLine(plan: PlanId) {
   const p = plans.find((x) => x.name === planName[plan]);
   if (!p) return null;
-  return plan === "free" ? `${p.credits} credits a month, up to 5 a day, on Fast.` : `${p.credits.toLocaleString("en-US")} credits a month, $${p.price} a month.`;
+  return plan === "free" ? `${p.credits} credits a month, ${freeDays}, on Fast.` : `${p.credits.toLocaleString("en-US")} credits a month, $${p.price} a month.`;
 }
 
 /** "12 credits end on 3 Nov": the credits that end soonest (Free: this month's; plans: the carried month). */
@@ -123,7 +123,7 @@ export function AccountClient() {
                 {me.credits.todayLeft !== null && (
                   <div>
                     <dt>Left today</dt>
-                    <dd className="figures">{credits(me.credits.todayLeft)} of 5</dd>
+                    <dd className="figures">{credits(me.credits.todayLeft)} of {me.credits.todayLimit ?? siteCredits.freePerDay}</dd>
                   </div>
                 )}
               </dl>

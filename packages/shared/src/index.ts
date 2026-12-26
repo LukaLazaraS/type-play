@@ -27,8 +27,10 @@ export type GameTag = "2d" | "25d" | "3d" | "firstperson" | "thirdperson" | "ret
 export interface CreditBalance {
   /** Everything the user can spend right now. */
   available: number;
-  /** Free plan only: credits still allowed today (max 5 a day); null on paid plans. */
+  /** Free plan only: credits still allowed today (of `todayLimit`); null on paid plans. */
   todayLeft: number | null;
+  /** Free plan only: the most today, 5, or 10 on the account's first day (UTC); null on paid plans. Added 2026-12-26. */
+  todayLimit?: number | null;
   /** The credits that end soonest ("12 credits end on 3 Nov"); null when nothing is dated. Added 2026-10-20 (payments part 1). */
   expiring?: { amount: number; at: string } | null;
 }

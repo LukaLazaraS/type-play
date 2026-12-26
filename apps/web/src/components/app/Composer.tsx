@@ -531,7 +531,7 @@ function CreditPanel({
       );
     }
   } else if (kind === "daily_limit") {
-    const more = `Today's ${siteCredits.freePerDay} free credits are used. More ${untilUtcMidnight()}`;
+    const more = `Today's ${me?.credits.todayLimit ?? siteCredits.freePerDay} free credits are used. More ${untilUtcMidnight()}`;
     if (!paddleOn) {
       text = (
         <>

@@ -117,6 +117,7 @@ npm run test:queue -w @typeplay/server        # the build queue's order and roug
 npm run test:pictures -w @typeplay/server     # attached pictures: what is taken and refused, what is kept (no database; after a build)
 npm run test:proxy -w @typeplay/server        # the key proxy's metering against a mock Anthropic (no key, no network); bodies too big or of too many JSON values, in a process with the live server's heap
 npm run test:stop:e2e -w @typeplay/server     # what a Stop costs on a paid plan and on Free, through the key proxy with a mock Anthropic (starts its own APIs, ~40 s)
+npm run test:firstday:e2e -w @typeplay/server # the Free plan's first day: 10, then 5; a closed account's email gets none; the $20 a day stops it too (its own API)
 npm run test:billing -w @typeplay/server      # Paddle webhooks, inbox, handlers, admin and services against a stub (233 checks; starts its own APIs)
 npm run test:android -w @typeplay/server      # Android export's pure parts: preset, names, crypto, manifest check, zip/ELF, the phone link, a Stop against the queue (133 checks, no database)
 npm run test:android:e2e -w @typeplay/server  # Android export end to end with a fake job + signer, the icon route (a 1 MB icon included), a fake R2 bucket (96 checks; starts its own API)
@@ -1073,8 +1074,8 @@ owner).
 1. Checks (in order): one run per project, going or waiting (409 `busy`), the plan's builds at once per user,
    waiting ones included (Free and Medium one, High and up two, `credits.ts` `runsAtOnce`: 409 `busy`), model in the
    plan (403), credits ≥ the estimate's low after what the user's other runs
-   hold (402 `no_credits`), Free: credits left today ≥ the low, the same rule the site shows (402
-   `daily_limit`), estimate's high over 25 / 3 on Free without `confirm` (409 `needs_confirm`). The
+   hold (402 `no_credits`), Free: credits left today ≥ the low (5 a day, 10 on the account's first UTC day,
+   `ledger.service.ts` `freeToday`), the same rule the site shows (402 `daily_limit`), estimate's high over 25 / 3 on Free without `confirm` (409 `needs_confirm`). The
    run then **holds** its estimate's high (in memory, `CreditsService.heldBy`) until its charge or its
    failure is written, so two messages sent at once can't both spend the same credits. Past `MAX_RUNS` at once
    the build waits in line instead of starting ("The build queue" below; until 2026-10-26: 409 `busy`).

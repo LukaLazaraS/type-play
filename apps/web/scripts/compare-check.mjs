@@ -148,6 +148,7 @@ const ourNumbers = new Set(
     ...plans.flatMap((p) => [p.price, p.credits]),
     credits.freePerMonth,
     credits.freePerDay,
+    credits.freeFirstDay,
     credits.pack.price,
     credits.pack.credits,
     credits.pack.months,

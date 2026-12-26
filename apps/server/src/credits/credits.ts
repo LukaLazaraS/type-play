@@ -10,10 +10,12 @@ export const planModels = (plan: PlanId): ModelChoice[] => (plan === "free" ? ["
 
 /** 1 credit = $0.06 of AI work at API list prices. */
 export const CREDIT_USD = 0.06;
-/** Free plan: 20 credits at sign-up and 20 more each month (ledger.service `settle`), at most 5 a day. */
+/** Free plan: 20 credits at sign-up and 20 more each month (ledger.service `settle`), at most 5 a day, 10 on the
+ * account's first day (UTC; 2026-12-26: a first Fast game takes about 4.5, so its first change was refused). */
 export const FREE_SIGNUP_CREDITS = 20;
 export const FREE_MONTHLY_CREDITS = 20;
 export const FREE_DAILY_CREDITS = 5;
+export const FREE_FIRST_DAY_CREDITS = 10;
 /** The kill switch (docs/pricing.md "The free plan"): once Free runs have cost this much AI today
  * (API list price, before VAT; Message.costUsd by Message.plan, failed runs included), Free builds
  * stop until 00:00 UTC. Read as the literal $20, not the "~280 credits" after-VAT figure (§14(b)). */

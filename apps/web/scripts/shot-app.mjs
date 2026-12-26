@@ -474,7 +474,7 @@ try {
   if (paddleOnSite) {
     // The Free plan card and the picker
     const freeCard = await b.locator(".bill__plan").innerText();
-    check("billing on Free: the plan card", (await b.locator(".bill__planname").innerText()) === "Free" && /20 credits a month, up to 5 a day, on Fast\./.test(freeCard), freeCard);
+    check("billing on Free: the plan card", (await b.locator(".bill__planname").innerText()) === "Free" && /20 credits a month, up to 5 a day \(10 on your first day\), on Fast\./.test(freeCard), freeCard);
     const freeLine = await b.locator(".bill__credits").innerText();
     check("billing on Free: left, today, and when 20 more come", /^20 left, 5 more today\. 20 more on \d+ \w+(?: \d{4})?\.$/.test(freeLine), freeLine);
     check("billing on Free: no payments yet", (await b.locator(".usage__empty").innerText()) === "No payments yet.");
@@ -744,8 +744,8 @@ try {
       "daily_limit",
       402,
       paddleOnSite
-        ? /^Today's 5 free credits are used\. More in (about \d+ hours|about an hour|less than an hour), or get Medium: no daily cap\.$/
-        : new RegExp(String.raw`^Today's 5 free credits are used\. More ${when}\. ${offLine}$`),
+        ? /^Today's (5|10) free credits are used\. More in (about \d+ hours|about an hour|less than an hour), or get Medium: no daily cap\.$/
+        : new RegExp(String.raw`^Today's (5|10) free credits are used\. More ${when}\. ${offLine}$`),
     ],
     [
       "free_paused",

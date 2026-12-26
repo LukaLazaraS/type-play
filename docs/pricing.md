@@ -17,7 +17,7 @@ so in its lead and in "Does Ultra make better games?".
 
 | Plan | Price a month | Credits a month | $ per credit | Per dollar vs Medium | Extras |
 |---|---|---|---|---|---|
-| Free | $0 | 20, at most 5 a day | | | Fast only; play + share link; badge; no export; no packs |
+| Free | $0 | 20, at most 5 a day (10 on the first day) | | | Fast only; play + share link; badge; no export; no packs |
 | **Medium** | $20 | 100 | $0.20 | | Fast/Smart/Best, exports as they arrive, no badge, version history, carry-over, packs |
 | High | $50 | 275 | $0.182 | +10% | everything in Medium, two builds at once |
 | Ultra | $100 | 600 | $0.167 | +20% | everything in High, new genres first |
@@ -128,7 +128,7 @@ to it): each group split by day into halves, a number set from the first half's 
 more than 20% in 3 of 7 groups (Smart new game +25%, Fast change -22%, Best change at high -41%; mean 14%), so one number
 can't be promised within 20% from this much data; the app shows a range for those spreads, and in all 7 groups the second
 half's median is at or under the range's top. Smart new game's start minimum (the range's low end) went from 10 to 12.5
-credits; Free's start rule is unchanged (today's 5 must cover the low end, 3 for a Fast new game).
+credits; Free's start rule is unchanged (what is left of the day's credits must cover the low end, 3 for a Fast new game).
 A genre factor (puzzle dearer) is not in: 3 puzzle builds are too few.
 
 **Measured 2026-11-19 in beta 1** (live, read with `npm run admin:live -w @typeplay/server -- stats`; 54 built answers
@@ -201,6 +201,9 @@ at its real cost; only free users and fixed costs can.
 ## The free plan
 
 20 credits a month, at most 5 a day, Fast only. One account can cost at most **$1.42** a month.
+**The first day has 10** (2026-12-26, the audit's P1): the UTC day the account was made. A first Fast game takes about 4.5, so a
+day of 5 refused the first change. It is at most $0.30 more AI that day and nothing more in the month. An email that closed an
+account in the last 90 days gets no second first day (`ledger.service.ts` `balance`, `credits.ts` `FREE_FIRST_DAY_CREDITS`).
 Break-even: a Medium user at 60% use leaves $13.95, so at 3% of free users paying, the average
 free account may cost $0.42 (5.9 credits); with 60% light users (1.5 credits), 30% medium (5) and
 10% at the cap, the average is 4.4. These shares are assumptions until the beta measures them.

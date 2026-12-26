@@ -148,7 +148,7 @@ export class CreditsService {
       );
     }
     const est = estimate(kind, model, plan, effort);
-    const { available, todayLeft } = await this.balance(user);
+    const { available, todayLeft, todayLimit } = await this.balance(user);
     // No await from here to the hold: two messages sent at once can't both pass on the same credits. A waiting build
     // at its turn doesn't count its own hold against itself.
     const held = fromTenths(toTenths(this.heldBy(user.id)) - (opts.own ? toTenths(opts.own.credits) : 0));
@@ -172,10 +172,10 @@ export class CreditsService {
         402,
         "daily_limit",
         owner
-          ? `This game is on ${owner} Free plan, and today's 5 free credits are used. More tomorrow.`
+          ? `This game is on ${owner} Free plan, and today's ${todayLimit} free credits are used. More tomorrow.`
           : todayLeft <= 0
-            ? "You've used today's 5 free credits. More tomorrow."
-            : `Not enough of today's 5 free credits left for this (${todayLeft} left; it needs at least ${est.low}). More tomorrow.`,
+            ? `You've used today's ${todayLimit} free credits. More tomorrow.`
+            : `Not enough of today's ${todayLimit} free credits left for this (${todayLeft} left; it needs at least ${est.low}). More tomorrow.`,
       );
     }
     if (est.needsConfirm && !opts.confirm) {
