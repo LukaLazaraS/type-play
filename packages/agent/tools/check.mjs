@@ -1,5 +1,7 @@
 // Self-check for a Godot project, run from the project folder:
 //   node check.mjs [--wait 6]
+//   node check.mjs --test board [move …]   only these tests of test/, with what they print: seconds, no export, no browser.
+//       Its verdict is TEST: OK / FAIL, never CHECK: only the whole check says a game is ready (tools/last-check.mjs).
 // 1. imports the project, 2. runs it headless for ~5 s of game time and lets it quit: it must close without a crash, and
 //    no lambda may go where it outlives its script (tools/exit-check.mjs; a store build crashed at every close), 3. exports it to web,
 // 4. opens the web build in a hidden browser: screenshot after loading, then a click + Space
@@ -128,6 +130,39 @@ function godot(stage, args, timeoutMs) {
   const r = spawnSync(GODOT, ['--headless', '--path', project, ...args], { windowsHide: true, encoding: 'utf8', timeout: timeoutMs });
   if (r.error) errors.push(`[${stage}] could not run Godot: ${r.error.message}`);
   collectErrors(stage, (r.stdout || '') + '\n' + (r.stderr || ''));
+}
+
+// One test while the agent works on it (2026-12-27: half of the live Opus sessions searched the disk for Godot to run one,
+// others ran the whole check each time). Any scene in test/ goes, and a script of the agent's own
+// that extends SceneTree (a probe that prints numbers), wherever it lies.
+const testAt = process.argv.indexOf('--test');
+if (testAt > 0) {
+  const dir = join(project, 'test');
+  const scenes = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.tscn')) : [];
+  const asked = process.argv.slice(testAt + 1).map((a) => basename(a).replace(/\.(tscn|gd)$/, ''));
+  const picked = process.argv.slice(testAt + 1).map((path, i) => {
+    if (path.endsWith('.gd') && existsSync(path) && /^extends\s+(SceneTree|MainLoop)\b/m.test(readFileSync(path, 'utf8'))) return resolve(path);
+    return scenes.find((f) => f === `${asked[i]}.tscn`) ?? scenes.find((f) => f === `${asked[i]}_test.tscn`);
+  });
+  const missing = asked.filter((a, i) => !picked[i]);
+  errors.length = 0; // the whole check's own findings so far: not what was asked
+  if (!asked.length || missing.length) errors.push(`[test] no test/${missing[0] ?? '<name>'}.tscn; there are: ${scenes.join(', ') || 'none'}`);
+  else godot('import', ['--import'], 120_000);
+  if (!errors.length) {
+    for (const t of new Set(picked)) {
+      const long = t === 'stress_test.tscn';
+      const r = spawnSync(GODOT, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', long ? '9000' : '3600', ...(t.endsWith('.gd') ? ['-s', t] : [`res://test/${t}`])], { windowsHide: true, encoding: 'utf8', timeout: long ? 180_000 : 120_000 });
+      const out = ((r.stdout || '') + '\n' + (r.stderr || '')).replace(ANSI, '');
+      collectErrors(`test ${t}`, out);
+      if (r.error) errors.push(`[test ${t}] did not end: ${r.error.message}`);
+      for (const f of out.match(/^\s*FAIL:.*$/gm) || []) errors.push(`[test ${t}] ${f.trim()}`);
+      const said = out.split(/\r?\n/).filter((l) => l.trim() && !/^Godot Engine v|^\s*at: |^\s*FAIL:|ERROR:|Parse Error/.test(l));
+      console.log(`${t}:\n${said.slice(0, 60).map((l) => `  ${l.trimEnd()}`).join('\n')}${said.length > 60 ? `\n  … ${said.length - 60} more lines` : ''}`);
+    }
+  }
+  const found = [...new Set(errors)];
+  console.log(found.length ? `TEST: FAIL (${found.length} error${found.length > 1 ? 's' : ''})\n${found.slice(0, 25).map((e) => `  ${e}`).join('\n')}` : 'TEST: OK (one test, not the whole check)');
+  process.exit(found.length ? 1 : 0);
 }
 
 godot('import', ['--import'], 120_000);

@@ -184,7 +184,10 @@ button. Do the steps in `_ready()`, one `check()` per thing you verify, then `fi
 Prefer calling the game's own functions (`board.try_swap(a, b)`, `player.jump()`); use
 `press()` / `tap()` / the fingers only to test the controls themselves; they take positions
 in the game's coordinates and do the screen scaling themselves. Count frames, never clock time.
-Don't change `helpers.gd`. The check runs every test.
+Don't change `helpers.gd`. The check runs every test. While you work on one thing,
+`node "{CHECK}" --test board` runs only `test/board_test.tscn` and shows what it prints, in
+seconds; it also takes the path of a script of yours that `extends SceneTree`. Never look for Godot
+itself. The whole check still comes last.
 
 ## NOTES.md
 

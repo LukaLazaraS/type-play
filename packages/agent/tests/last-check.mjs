@@ -8,7 +8,7 @@ import { endsWithCheck, fingerprint, lastCheck } from '../tools/last-check.mjs';
 const CHECK = '/app/packages/agent/tools/check.mjs';
 for (const c of [`node "${CHECK}"`, `node ${CHECK} 2>&1 | tail -30`, `sed -i s/a/b/ main.gd && node "${CHECK}" 2>&1 | grep -E "CHECK|tests:|\\[" | head`, `node "${CHECK}" 2>&1 | grep -v "^screenshot" | tail -20`])
   assert.ok(endsWithCheck(c, CHECK), `ends with the check: ${c}`);
-for (const c of [`node "${CHECK}" && sed -i s/a/b/ main.gd`, `node "${CHECK}"; ls`, `node "${CHECK}" | tee out.gd`, `node "${CHECK}" > out.txt`, `node "${CHECK}" --icon-only`, `cat ${CHECK}`, `echo ${CHECK}`, `node "${CHECK}" | head -$(touch x)`, 'ls'])
+for (const c of [`node "${CHECK}" && sed -i s/a/b/ main.gd`, `node "${CHECK}"; ls`, `node "${CHECK}" | tee out.gd`, `node "${CHECK}" > out.txt`, `node "${CHECK}" --icon-only`, `node "${CHECK}" --test board 2>&1 | tail -15`, `cat ${CHECK}`, `echo ${CHECK}`, `node "${CHECK}" | head -$(touch x)`, 'ls'])
   assert.ok(!endsWithCheck(c, CHECK), `doesn't: ${c}`);
 
 const dir = mkdtempSync(join(tmpdir(), 'last-check-'));
