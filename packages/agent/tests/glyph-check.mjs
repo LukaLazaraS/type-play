@@ -34,6 +34,7 @@ try {
   assert.deepEqual(lines({ 'test/play_test.gd': 'var a := "★"\n', 'addons/x/x.gd': 'var a := "★"\n' }), []);
   assert.deepEqual(lines({ 'main.gd': 'var a := "Привет, შენ"\n' }), []);
   assert.deepEqual(lines({ 'main.gd': 'var a := "★"\n', 'fonts/mine.ttf': '' }), []);
+  assert.deepEqual(lines({ 'main.gd': 'var a := "★ ქულა 得分！"\n', 'lib/fonts/georgian.ttf': '' }), ['main.gd:1 ★']); // the check's own fonts have letters, not symbols
   assert.deepEqual(lines({ 'lib/warmup.gd': 'const LETTERS := "AB★♥"\n' }), []);
   assert.deepEqual(glyphProblems(join(HERE, '..', 'templates', 'blank')), []);
   console.log('ok: symbols in strings and scenes are found, everything else passes');

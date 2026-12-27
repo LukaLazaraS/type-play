@@ -10,6 +10,7 @@
 // Also the player's sliders (rules/BASE.md "Tunable numbers", tools/tuning-check.mjs): tuning.json is there and valid,
 // the game reads every name in it and none it lacks, and plays without errors with every number at its min and its max.
 // And its text: a symbol or emoji the browser's font hasn't got (★ ♥ ✓ →) shows as a box (tools/glyph-check.mjs).
+// Letters of other alphabets (Georgian, Arabic, Hindi, Thai, Chinese, Japanese, Korean) get their font packed first (tools/alphabets.mjs).
 // Prints every error found and the screenshot paths. Exit code 1 if there were errors.
 // Every error is also appended to agent/learn/errors.jsonl, so repeated mistakes can be
 // turned into rules (rules/GOTCHAS.md).
@@ -23,6 +24,7 @@ import { limitThisProcess } from './cpu.mjs';
 import { cleanExit, crashAtClose, lambdaProblems } from './exit-check.mjs';
 import { tuningProbe, tuningProblems } from './tuning-check.mjs';
 import { glyphProblems } from './glyph-check.mjs';
+import { packFonts } from './alphabets.mjs';
 
 limitThisProcess(); // Godot and the hidden browser: 4 cores stay free on a PC (on the server its container caps them), low priority (tools/cpu.mjs)
 
@@ -90,6 +92,18 @@ const iconOnlyRun = process.argv.includes('--icon-only');
 errors.push(...(iconOnlyRun && !existsSync(join(project, 'tuning.json')) ? [] : tuning.problems));
 // Symbols written as text that a browser shows as boxes; an icon-only run changes no game file, so it can't mend one.
 if (!iconOnlyRun) errors.push(...glyphProblems(project));
+// The font for each other alphabet the game's text uses (lib/fonts/, before the import). A letter no font of ours has can't
+// be mended by the game agent, so it is a note.
+let fontLine = '';
+if (!iconOnlyRun) {
+  try {
+    const { fonts, without } = packFonts(project);
+    fontLine = fonts.map((f) => `${f.name} ${Math.ceil(f.bytes / 1024)} KB`).join(', ');
+    if (without.length) notes.push(`[text] no font of ours has ${without.slice(0, 20).join(' ')}${without.length > 20 ? ` and ${without.length - 20} more` : ''}: players in a browser see boxes there; tell the player this alphabet doesn't show yet`);
+  } catch (e) {
+    notes.push(`[text] the fonts for other alphabets could not be packed (${String(e?.message || e).split('\n')[0]}): such letters show as boxes in a browser`);
+  }
+}
 
 // Keeps Godot error lines plus the "at:" line that follows each one.
 function collectErrors(stage, output) {
@@ -477,6 +491,7 @@ if (slotWaits.some((s) => s > 0)) console.log(`hidden browser: waited ${slotWait
 if (frameRates.length) console.log(`frames a second while playing (hidden browser, software rendering; 0 is normal on a still screen): ${frameRates.map((f) => f ?? 'froze').join(', then ')}`);
 if (testSummary.length) console.log(`tests: ${testSummary.join('; ')}`);
 if (tuningLine) console.log(`tuning: ${tuningLine}`);
+if (fontLine) console.log(`fonts packed for the text's letters (lib/fonts/): ${fontLine}`);
 for (const l of perfLines) console.log(`speed at the ${l}`);
 if (freezeLine) console.log(`start freezes: ${freezeLine}`);
 if (colourLines.length) console.log(`colours (0-255): ${colourLines.join('; ')}`);

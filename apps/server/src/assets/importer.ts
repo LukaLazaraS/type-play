@@ -31,6 +31,8 @@ const TEXT_EXT = new Set(["gd", "tscn", "tres", "gdshader", "godot"]);
  *  build's own record (ICON.png since the icon step, 12-04; a .gdignore folder Godot skips): the icon has its own control
  *  in the Share menu, and listed here every game, even one with nothing else, showed an "Icon" asset. */
 const SKIP_TOP = new Set(["test", "addons", "meta"]);
+/** The fonts the check packs for other alphabets (packages/agent/tools/alphabets.mjs): written again by every check, so not the player's to replace. */
+const OUR_FONTS = "lib/fonts/";
 const LIMIT = {
   picture: 20 << 20,
   model: MAX_MODEL_BYTES,
@@ -234,7 +236,7 @@ export async function importAssets({ projectId, buildId, dir, commit }: ImportIn
   // The game's files: what they are, and the scripts and scenes to search for where each is used.
   let files: { rel: string }[] = [];
   try {
-    files = collect(dir).filter((f) => !SKIP_TOP.has(f.rel.split("/")[0]));
+    files = collect(dir).filter((f) => !SKIP_TOP.has(f.rel.split("/")[0]) && !f.rel.startsWith(OUR_FONTS));
   } catch (e) {
     notes.push(e instanceof TooBig ? "the game has too many files to list" : `the game's files can't be listed: ${(e as Error).message}`);
   }

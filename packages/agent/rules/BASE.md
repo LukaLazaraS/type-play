@@ -92,6 +92,9 @@ so every game works with all of them:
   outline. The HUD sits in solid bars: big numbers (32-40 px), each with a small drawn icon
   (heart for lives, coin for gold), never loose text over the game. Stars, hearts, arrows, ticks and emoji are
   drawn in code, never typed in a text ("★"): the browser's font lacks them and shows a box.
+  Letters are fine in any of these alphabets: Latin, Cyrillic, Greek, Hebrew, Georgian, Arabic, Hindi, Thai, Chinese,
+  Japanese, Korean. The check packs their font (`lib/fonts/` and one autoload line: leave both, add no font for them).
+  Thai has no spaces, so a line would break inside a word: put `\u200b` between the words of a long Thai text.
 - **Show, don't label**: each piece, tower, enemy or car has ONE static draw function, used in
   the game AND on its button, the title and the help. Pieces differ in shape as well as colour
   (circle, diamond, star, hexagon…). Every shape: one dark outline colour, a lighter

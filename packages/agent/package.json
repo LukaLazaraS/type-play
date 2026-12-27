@@ -4,11 +4,12 @@
   "type": "module",
   "description": "The game agent: builds and edits Godot games from a player's request",
   "scripts": {
-    "check": "node --check run.mjs && node --check tools/check.mjs && node --check tools/gallery.mjs && node --check tools/assets.mjs && node --check tools/size-check.mjs && node --check tools/questions.mjs && node --check tools/final-check.mjs && node --check tools/no-kill.mjs && node --check tools/time-left.mjs && node --check tools/early.mjs && node --check tools/pitch.mjs && node --check tools/isolated.mjs && node --check tools/capture.mjs && node --check tools/colours.mjs && node --check tools/exit-check.mjs && node tests/thinking.mjs && node tests/size-check.mjs && node tests/final-check.mjs && node tests/no-kill.mjs && node tests/time-left.mjs && node tests/early.mjs && node tests/questions.mjs && node tests/pitch.mjs && node tests/cpu.mjs && node tests/tags.mjs && node tests/colours.mjs && node tests/exit-check.mjs && node --check tools/glyph-check.mjs && node tests/glyph-check.mjs && node --check tools/tuning.mjs && node --check tools/tuning-check.mjs && node tests/tuning.mjs && node tests/tuning-check.mjs && node --check tools/store-shots.mjs && node tests/store-shots.mjs --pure && node --check tools/card-shot.mjs && node tests/card-shot.mjs && node tests/match3-level1.mjs",
+    "check": "node --check run.mjs && node --check tools/check.mjs && node --check tools/gallery.mjs && node --check tools/assets.mjs && node --check tools/size-check.mjs && node --check tools/questions.mjs && node --check tools/final-check.mjs && node --check tools/no-kill.mjs && node --check tools/time-left.mjs && node --check tools/early.mjs && node --check tools/pitch.mjs && node --check tools/isolated.mjs && node --check tools/capture.mjs && node --check tools/colours.mjs && node --check tools/exit-check.mjs && node tests/thinking.mjs && node tests/size-check.mjs && node tests/final-check.mjs && node tests/no-kill.mjs && node tests/time-left.mjs && node tests/early.mjs && node tests/questions.mjs && node tests/pitch.mjs && node tests/cpu.mjs && node tests/tags.mjs && node tests/colours.mjs && node tests/exit-check.mjs && node --check tools/glyph-check.mjs && node tests/glyph-check.mjs && node --check tools/alphabets.mjs && node tests/alphabets.mjs && node --check tools/tuning.mjs && node --check tools/tuning-check.mjs && node tests/tuning.mjs && node tests/tuning-check.mjs && node --check tools/store-shots.mjs && node tests/store-shots.mjs --pure && node --check tools/card-shot.mjs && node tests/card-shot.mjs && node tests/match3-level1.mjs",
     "test:store-shots": "node tests/store-shots.mjs",
     "gallery": "node tools/gallery.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.296"
+    "@anthropic-ai/claude-agent-sdk": "^0.3.296",
+    "harfbuzzjs": "1.6.4"
   }
 }
