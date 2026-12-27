@@ -9,6 +9,10 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 
 ## 1. A Best (Opus) change that reaches its $1.50 cap is thrown away
 
+- **Done (HQ, live since 12:35):** the cap is $3, and the server's own limit no longer comes first (13:05).
+- **After noon:** 6 of the next 16 messages cost more than $3 at live prices ($3.03, $3.03, $3.17, $3.18, $3.69, $4.29); five passed.
+  They are the night's big wishes (several faults or a whole new look in one message), so $3 stays until real players' changes show more.
+
 - **Evidence:** the cap is a round number from 2026-10-14, set before games grew. 3 of 5 live Opus changes ended within $0.21 of
   it. Beaver Valley's live change on 11-09 ended at $1.492 after 12 minutes with 7 errors in one test, and all of it was rolled
   back; the player asked again hours later and it passed at $1.372. One wish cost $2.86 and two waits.
@@ -80,6 +84,22 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 - **Evidence:** the rules are about 33K characters (9-10K tokens): BASE 16.2K, FAST 6.9K, GOTCHAS 3.4K, EDIT 3.3K, the genre
   3-5K. A 2D change carries the 3D lines too.
 - **Saves:** about 2% of an Opus message. A rule left out by mistake costs more than that, so it needs a quality test first.
+
+## 7. The freeze check doesn't say what caused the freeze
+
+- **Evidence:** Buzz Bite's new look (12:02 UTC, 82 minutes, $4.82) failed on one line only: 7 shaders compiled about 3 s after the first
+  tap. The agent tried several fixes, wrote "couldn't find the cause", and the runner rolled everything back. Its session brought the
+  version back by hand and spent message 5 partly on the freeze.
+- **Idea:** `tools/web.mjs` already hooks every shader the page links. Keep the names of the shader's own uniforms, which tell a
+  material from a particle, a text or a sky, and put them in the `[freeze]` line beside the time.
+- **Saves:** most of such a failure ($3-5 and over an hour on Opus). Seen once tonight; not measured how often live.
+
+## 8. The icon step can overwrite a better icon
+
+- **Evidence:** Rock Haul's message that asked for an icon among other things: the agent drew one, then the separate icon step (Haiku)
+  replaced it, while the reply still described the agent's. Found by the Rock Haul session.
+- **Idea:** when the change itself wrote a new icon file, the icon step keeps it.
+- **Saves:** a player who gets the icon the reply describes, and the icon step's own calls.
 
 ## Looked at and left alone
 
