@@ -24,7 +24,20 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
   repair try in the same session when only the check fails.
 - **Saves:** about $1.5 and 12+ minutes each time, and a player who isn't told "it failed" for a wish that was nearly done.
 
-## 2. The agent sees what it changed (a "look test")
+## 2. A lighter check between the first and the last one
+
+- **Evidence:** the agent waits for whole checks 38% of a live session (77 of 205 minutes in 19 sessions; Smart 55%, Best 31%; a
+  check takes 99 s there in the middle on Best, 43 s on Smart). Tonight it was 198 of 290 minutes, but here a third of a check is
+  waiting for the other sessions' browsers (85 of 282 s in one timed run), which the live server mostly doesn't have.
+- **Where the time goes** (Rock Haul, timed, without that wait): import, all 6 tests and the export 35 s; the phone page with its 5
+  pictures 43 s; the computer page 23 s; the "slow phone, first visit" page 45 s; the busiest moment, with its own export, 35 s.
+  The tests take 1-2 s each: running them side by side would gain nothing.
+- **Idea:** `check.mjs --look`: import, tests, export and the pictures, without the last two pages; for the rounds in which the
+  agent moves a colour or a camera. The whole check still decides at the end (`tools/last-check.mjs` accepts nothing less).
+- **Would save:** about 80 of 180 s a round here, with 1-5 such rounds a message; time, hardly any $. Not built: it needs a pair of
+  runs that shows the agent still ends with the whole check. Tonight's `--test board` already takes the rounds that only need a test.
+
+## 3. The agent sees what it changed (a "look test")
 
 - **Evidence:** the check's pictures show the title, play and game over. In at least 21 of 299 past sessions the agent's last words
   name a shop, popup, effect or character it never looked at, and tonight it said so three times (Beaver Valley 1 and 2, and a
@@ -43,7 +56,7 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
   ("what in the wish can't you see here?"). About $0.01 a message on Haiku; unverified.
 - **Would save:** the "it doesn't look like I asked" second message, $0.2-1.5 each.
 
-## 3. Different games can share the cached rules
+## 4. Different games can share the cached rules
 
 - **Evidence:** the first call of every live Opus session writes 16.4K tokens (about $0.08) and reads none. Tested on Haiku: a
   second message in the same game folder already reads the rules from the cache (17.9K read); another game's folder doesn't
@@ -52,13 +65,13 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 - **Saves:** $0.07-0.08 per Opus message, but only when two messages with the same rules run within 5 minutes. One player's
   messages are mostly 3.6-43 minutes apart, so this pays from launch, not before.
 
-## 4. The notes and the file list in the first message
+## 5. The notes and the file list in the first message
 
 - **Evidence:** 146 of 169 changes start by reading `NOTES.md`; 99 of them read only the notes and the file list (about 4,470
   characters). The runner could put both in the first message.
 - **Saves:** one turn, under $0.005 on Opus and a few seconds, on nearly every change.
 
-## 5. 3D rules out of 2D games
+## 6. 3D rules out of 2D games
 
 - **Evidence:** the rules are about 33K characters (9-10K tokens): BASE 16.2K, FAST 6.9K, GOTCHAS 3.4K, EDIT 3.3K, the genre
   3-5K. A 2D change carries the 3D lines too.
