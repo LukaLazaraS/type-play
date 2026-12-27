@@ -22,7 +22,26 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
   repair try in the same session when only the check fails.
 - **Saves:** about $1.5 and 12+ minutes each time, and a player who isn't told "it failed" for a wish that was nearly done.
 
-## 2. Different games can share the cached rules
+## 2. The agent sees what it changed (a "look test")
+
+- **Evidence:** the check's pictures show the title, play and game over. In at least 21 of 299 past sessions the agent's last words
+  name a shop, popup, effect or character it never looked at, and tonight it said so three times (Beaver Valley 1 and 2, and a
+  Smart replay of Sparkle Cleaners).
+- **Tried tonight:** a `look("shop open")` helper in a test of the agent's own; the check photographs up to 4 such moments in the
+  same browser (about 4 s each), and 5 lines of rules. It works, and the agent used it unasked in both replays:
+
+  | Message | Without | With | Did it look better? |
+  |---|---|---|---|
+  | Sparkle Cleaners, van shop, pause and result (Smart) | $0.285, 10 min | $0.457, 24 min | No: both fine |
+  | Beaver Valley, a real beaver (Best) | $1.52, 21 min | $1.85, 30 min | It saw the face, the gnawing and the slap; the tail is still a round disc |
+
+- **Why not in:** 22-60% dearer and no better picture in two of two. Seeing is not judging: the agent looked at the disc and
+  called it a paddle.
+- **Next try:** the look pictures plus one cheap question to a second model that sees only the player's words and the pictures
+  ("what in the wish can't you see here?"). About $0.01 a message on Haiku; unverified.
+- **Would save:** the "it doesn't look like I asked" second message, $0.2-1.5 each.
+
+## 3. Different games can share the cached rules
 
 - **Evidence:** the first call of every live Opus session writes 16.4K tokens (about $0.08) and reads none. Tested on Haiku: a
   second message in the same game folder already reads the rules from the cache (17.9K read); another game's folder doesn't
@@ -31,13 +50,13 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 - **Saves:** $0.07-0.08 per Opus message, but only when two messages with the same rules run within 5 minutes. One player's
   messages are mostly 3.6-43 minutes apart, so this pays from launch, not before.
 
-## 3. The notes and the file list in the first message
+## 4. The notes and the file list in the first message
 
 - **Evidence:** 146 of 169 changes start by reading `NOTES.md`; 99 of them read only the notes and the file list (about 4,470
   characters). The runner could put both in the first message.
 - **Saves:** one turn, under $0.005 on Opus and a few seconds, on nearly every change.
 
-## 4. 3D rules out of 2D games
+## 5. 3D rules out of 2D games
 
 - **Evidence:** the rules are about 33K characters (9-10K tokens): BASE 16.2K, FAST 6.9K, GOTCHAS 3.4K, EDIT 3.3K, the genre
   3-5K. A 2D change carries the 3D lines too.
