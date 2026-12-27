@@ -53,6 +53,7 @@ import { nextSteps } from './tools/next-steps.mjs';
 import { BIGGER, NAMES, SIZED, sizeCheck } from './tools/size-check.mjs';
 import { askQuestions } from './tools/questions.mjs';
 import { finalCheck } from './tools/final-check.mjs';
+import { lastCheck } from './tools/last-check.mjs';
 import { NO_KILL } from './tools/no-kill.mjs';
 import { canStart, endInTime, fitsAgain } from './tools/time-left.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
@@ -467,6 +468,7 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
   // stream of `thinking_tokens` events, so the progress line would sit on the last tool's words and the
   // chat would look stuck: tools/thinking.mjs words it ("Planning your game…", then "Still planning…").
   const thinking = { since: 0 };
+  const own = lastCheck({ dir, checkPath }); // the agent's last check, when nothing changed after it
   try {
   for await (const msg of query({
     prompt: firstMessage(request),
@@ -484,6 +486,7 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
     },
   })) {
     appendFileSync(log, JSON.stringify(msg) + '\n');
+    own.see(msg);
     if (msg.type === 'system' && msg.subtype === 'thinking_tokens') {
       const line = thinkingLine(thinking, Date.now(), isEdit, { text: lastProgress, since: lastProgressAt });
       if (line) { console.log(`[${elapsed()}] ${line}`); progress(line); }
@@ -517,7 +520,9 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
   progress('Testing the game');
   // Run without blocking this process, so an icon started above goes on beside the check. Repeated once after a lone
   // browser engine crash (tools/final-check.mjs).
-  const check = step.over ? { status: 1, stdout: '' } : await finalCheck(() => new Promise((done) => {
+  const passed = !step.over && result?.subtype === 'success' ? own.passed() : null;
+  if (passed) console.log("\n[check] the agent's last check passed and nothing changed since: not run again");
+  const check = passed ? { status: 0, stdout: passed } : step.over ? { status: 1, stdout: '' } : await finalCheck(() => new Promise((done) => {
     let stdout = '';
     const child = step.watch(spawn('node', [checkPath], { windowsHide: true, cwd: dir, stdio: ['ignore', 'pipe', 'inherit'] }));
     child.stdout.setEncoding('utf8');
@@ -535,7 +540,7 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
     step: label || undefined, model, effort, minutes: +((Date.now() - t0) / 60000).toFixed(1), turns: result?.num_turns,
     costUsd: +(result?.total_cost_usd ?? 0).toFixed(3), tokens, agentStatus: result?.subtype ?? `error: ${failure}`,
     ok: check.status === 0 && result?.subtype === 'success', reply: result?.result ?? '', checkOutput: check.stdout,
-    refused: refused || result?.stop_reason === 'refusal',
+    refused: refused || result?.stop_reason === 'refusal', checkReused: !!passed,
   };
 }
 
