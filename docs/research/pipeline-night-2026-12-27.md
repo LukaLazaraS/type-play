@@ -14,8 +14,8 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
   back; the player asked again hours later and it passed at $1.372. One wish cost $2.86 and two waits.
 - **Tonight:** Beaver Valley's second message (a goal for each day, 37 turns) cost $2.99 here, $2.55 at live prices, and passed its
   check, because it ran with `--budget 5`. Live it would have been stopped at $1.50 and rolled back whole.
-- **All of tonight's messages:** 5 of the first 8 cost more than $1.50 at live prices ($1.55, $1.87, $2.48, $2.55, $2.58), and all
-  five passed. They are bigger wishes than most players write.
+- **All of tonight's messages:** 6 of the first 9 cost more than $1.50 at live prices ($1.55, $1.86, $1.87, $2.48, $2.55, $2.58),
+  and all six passed. They are bigger wishes than most players write.
 - **The app promises more than the cap allows:** a Best change at high effort shows "22-31 credits"; 31 credits is $1.86, the cap
   is 25. The dearest of the 11 measured in beta 1 stand right under it (p90 24.6 credits, $1.48).
 - **Idea:** `BUDGET.edit.opus` 1.5 → 3 (one number in `run.mjs`). Not done tonight because it is money: a change that fails is
