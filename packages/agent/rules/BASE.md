@@ -90,7 +90,8 @@ so every game works with all of them:
 - **One look** in `ui.gd`: rounded `StyleBoxFlat` panels and buttons (dark border, small
   shadow, hover / pressed / disabled states, `focus_mode = FOCUS_NONE`), labels with a dark
   outline. The HUD sits in solid bars: big numbers (32-40 px), each with a small drawn icon
-  (heart for lives, coin for gold), never loose text over the game.
+  (heart for lives, coin for gold), never loose text over the game. Stars, hearts, arrows, ticks and emoji are
+  drawn in code, never typed in a text ("★"): the browser's font lacks them and shows a box.
 - **Show, don't label**: each piece, tower, enemy or car has ONE static draw function, used in
   the game AND on its button, the title and the help. Pieces differ in shape as well as colour
   (circle, diamond, star, hexagon…). Every shape: one dark outline colour, a lighter

@@ -16,7 +16,7 @@
 extends RefCounted
 
 const Looks = preload("res://lib/looks.gd")
-const LETTERS := "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz +-x×/%!?:.,'\"()★♥"
+const LETTERS := "0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz +-x×/%!?:.,'\"()"
 
 ## Draws each thing once, for a few frames, then frees them. Await it before play can start.
 static func run(host: Node, things: Array = [], font_sizes: Array = [], frames: int = 3) -> void:

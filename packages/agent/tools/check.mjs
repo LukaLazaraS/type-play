@@ -9,6 +9,7 @@
 //    games: portrait ones a phone-shaped page, landscape ones a wide one, no touch screen.
 // Also the player's sliders (rules/BASE.md "Tunable numbers", tools/tuning-check.mjs): tuning.json is there and valid,
 // the game reads every name in it and none it lacks, and plays without errors with every number at its min and its max.
+// And its text: a symbol or emoji the browser's font hasn't got (★ ♥ ✓ →) shows as a box (tools/glyph-check.mjs).
 // Prints every error found and the screenshot paths. Exit code 1 if there were errors.
 // Every error is also appended to agent/learn/errors.jsonl, so repeated mistakes can be
 // turned into rules (rules/GOTCHAS.md).
@@ -21,6 +22,7 @@ import { analyse as colourOf } from './colours.mjs';
 import { limitThisProcess } from './cpu.mjs';
 import { cleanExit, crashAtClose, lambdaProblems } from './exit-check.mjs';
 import { tuningProbe, tuningProblems } from './tuning-check.mjs';
+import { glyphProblems } from './glyph-check.mjs';
 
 limitThisProcess(); // Godot and the hidden browser: 4 cores stay free on a PC (on the server its container caps them), low priority (tools/cpu.mjs)
 
@@ -86,6 +88,8 @@ errors.push(...lambdaProblems(project));
 const tuning = tuningProblems(project);
 const iconOnlyRun = process.argv.includes('--icon-only');
 errors.push(...(iconOnlyRun && !existsSync(join(project, 'tuning.json')) ? [] : tuning.problems));
+// Symbols written as text that a browser shows as boxes; an icon-only run changes no game file, so it can't mend one.
+if (!iconOnlyRun) errors.push(...glyphProblems(project));
 
 // Keeps Godot error lines plus the "at:" line that follows each one.
 function collectErrors(stage, output) {
