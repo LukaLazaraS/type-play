@@ -14,8 +14,9 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
   back; the player asked again hours later and it passed at $1.372. One wish cost $2.86 and two waits.
 - **Tonight:** Beaver Valley's second message (a goal for each day, 37 turns) cost $2.99 here, $2.55 at live prices, and passed its
   check, because it ran with `--budget 5`. Live it would have been stopped at $1.50 and rolled back whole.
-- **All of tonight's messages:** 9 of the 12 so far cost more than $1.50 at live prices ($1.55, $1.61, $1.86, $1.87, $2.48, $2.55, $2.58,
-  $2.62, $2.70), and all nine passed. They are bigger wishes than most players write.
+- **All of tonight's messages:** 10 of the 13 until noon cost more than $1.50 at live prices ($1.55, $1.61, $1.86, $1.87, $2.48, $2.55, $2.58,
+  $2.62, $2.70,
+  $2.71), and all ten passed. They are bigger wishes than most players write.
 - **The app promises more than the cap allows:** a Best change at high effort shows "22-31 credits"; 31 credits is $1.86, the cap
   is 25. The dearest of the 11 measured in beta 1 stand right under it (p90 24.6 credits, $1.48).
 - **Idea:** `BUDGET.edit.opus` 1.5 → 3 (one number in `run.mjs`). Not done tonight because it is money: a change that fails is
@@ -27,13 +28,16 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 ## 2. A lighter check between the first and the last one
 
 - **Evidence:** the agent waits for whole checks 38% of a live session (77 of 205 minutes in 19 sessions; Smart 55%, Best 31%; a
-  check takes 99 s there in the middle on Best, 43 s on Smart). Tonight it was 221 of 334 minutes, but here a third of a check is
+  check takes 99 s there in the middle on Best, 43 s on Smart). Tonight it was 258 of 382 minutes, but here a third of a check is
   waiting for the other sessions' browsers (85 of 282 s in one timed run), which the live server mostly doesn't have.
 - **Where the time goes** (Rock Haul, timed, without that wait): import, all 6 tests and the export 35 s; the phone page with its 5
   pictures 43 s; the computer page 23 s; the "slow phone, first visit" page 45 s; the busiest moment, with its own export, 35 s.
   The tests take 1-2 s each: running them side by side would gain nothing.
 - **Idea:** `check.mjs --look`: import, tests, export and the pictures, without the last two pages; for the rounds in which the
   agent moves a colour or a camera. The whole check still decides at the end (`tools/last-check.mjs` accepts nothing less).
+- **The agent works around it today:** Rock Haul 7 wrote another day into the game's save code three times and ran the whole check
+  each time, only to photograph that day, then put it back. 6 saved sessions changed the game like that; one forgotten line would ship.
+  `--look` with the `look("…")` moments of idea 3 takes such pictures from a test, the game untouched.
 - **Would save:** about 80 of 180 s a round here, with 1-5 such rounds a message; time, hardly any $. Not built: it needs a pair of
   runs that shows the agent still ends with the whole check. Tonight's `--test board` already takes the rounds that only need a test.
 
