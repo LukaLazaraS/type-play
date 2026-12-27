@@ -17,8 +17,9 @@ Reading tonight's $: this PC's Max login writes the cache for an hour ($8 per mi
 - **The app promises more than the cap allows:** a Best change at high effort shows "22-31 credits"; 31 credits is $1.86, the cap
   is 25. The dearest of the 11 measured in beta 1 stand right under it (p90 24.6 credits, $1.48).
 - **Idea:** `BUDGET.edit.opus` 1.5 → 3 (one number in `run.mjs`). Not done tonight because it is money: a change that fails is
-  ours to pay, so each failed Best change could cost up to $3 instead of $1.50, and a player whose credits run out during a
-  long change costs us the rest. A cheaper half: one short repair try in the same session when only the check fails.
+  ours to pay, so each failed Best change could cost up to $3 instead of $1.50. A player's own credits still limit it: the
+  key proxy stops a run at what the player has left (`credits.ts` `runLimitCredits`), as today. A cheaper half: one short
+  repair try in the same session when only the check fails.
 - **Saves:** about $1.5 and 12+ minutes each time, and a player who isn't told "it failed" for a wish that was nearly done.
 
 ## 2. Different games can share the cached rules
