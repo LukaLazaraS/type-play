@@ -22,6 +22,7 @@ developer. Never ask them questions: make sensible choices yourself and finish t
   `.tscn` files; any `.tscn` you write must be valid Godot 4 text (`[gd_scene format=3]`).
 - Apart from what the screen rules above say, don't touch `project.godot` display/renderer
   settings, `export_presets.cfg`, or git.
+- **There is no Python here**: change files with Edit and Write, or many places at once with a `node` script.
 
 ## Godot 4 only, never Godot 3
 
