@@ -25,6 +25,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodePng } from './colours.mjs';
 import { ISOLATED, MODELS } from './isolated.mjs';
+import { NO_HOME_SEARCH } from './no-home-search.mjs';
 import { genreOf, GENRE_WORDS, nameOf, notesOf } from './pitch.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -184,7 +185,7 @@ export function iconOptions({ dir, model = 'haiku', effort = 'low' }) {
   return {
     ...ISOLATED, cwd: dir, model: MODELS[model] ?? model, effort,
     tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep'],
-    permissionMode: 'bypassPermissions', maxTurns: 24, systemPrompt: ICON_SYSTEM,
+    permissionMode: 'bypassPermissions', maxTurns: 24, systemPrompt: ICON_SYSTEM, hooks: NO_HOME_SEARCH,
   };
 }
 
