@@ -55,6 +55,7 @@ import { askQuestions } from './tools/questions.mjs';
 import { finalCheck } from './tools/final-check.mjs';
 import { lastCheck } from './tools/last-check.mjs';
 import { NO_KILL } from './tools/no-kill.mjs';
+import { NO_HOME_SEARCH } from './tools/no-home-search.mjs';
 import { canStart, endInTime, fitsAgain } from './tools/time-left.mjs';
 // The models and the isolation every session and call here uses (the game agent sees only its own 7 tools).
 import { ISOLATED, MODELS } from './tools/isolated.mjs';
@@ -382,6 +383,8 @@ const screen = read(`SCREEN_${platform.toUpperCase()}.md`).trimEnd()
   + (isEdit && ['auto', 'phone', 'computer'].includes(platform) ? `\n${read('SCREEN_SWITCH.md').trimEnd()}\n${read('SCREEN_FILL.md').trimEnd()}` : '');
 const rules = [
   read('BASE.md').replace('{SCREEN}', () => screen).replace('{PLAYTEST}', playtest ? read('PLAYTEST.md') : ''),
+  // A developer PC only: a build searched the whole user folder for it (2026-12-27, tools/no-home-search.mjs)
+  ...(process.env.TYPEPLAY_SERVER === '1' ? [] : ['\nGodot, if you need to run it yourself, is `{GODOT}`. Never search the disk for it.\n']),
   read('GOTCHAS.md'),
   read('FAST.md'),
   genre !== 'none' && GENRES.includes(genre)
@@ -477,7 +480,8 @@ async function attempt(key, { request = prompt, extra = '', label = '', inTime =
       systemPrompt: slim ? sessionRules : { type: 'preset', preset: 'claude_code', append: sessionRules },
       ...ISOLATED,
       permissionMode: 'bypassPermissions',
-      hooks: NO_KILL, // on a developer PC: never end other work's processes
+      // On a developer PC: never end other work's processes, never search the whole user folder (Luka's phone is in it)
+      hooks: { PreToolUse: [...NO_KILL.PreToolUse, ...NO_HOME_SEARCH.PreToolUse] },
       // The SDK's own way to start Claude Code, with the process known to `step`.
       ...(inTime && deadline && { spawnClaudeCodeProcess: ({ command, args: a, cwd, env, signal }) => step.watch(spawn(command, a, { cwd, env, signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })) }),
       // --max-turns: the Builder's ports only. A maintenance change reworks a whole game: a new game's room, twice.
