@@ -10,6 +10,7 @@
 // Also the player's sliders (rules/BASE.md "Tunable numbers", tools/tuning-check.mjs): tuning.json is there and valid,
 // the game reads every name in it and none it lacks, and plays without errors with every number at its min and its max.
 // And its text: a symbol or emoji the browser's font hasn't got (★ ♥ ✓ →) shows as a box (tools/glyph-check.mjs).
+// And its menus: a card or shop item that acts on finger down is bought by a scroll (tools/tap-check.mjs).
 // Letters of other alphabets (Georgian, Arabic, Hindi, Thai, Chinese, Japanese, Korean) get their font packed first (tools/alphabets.mjs).
 // Prints every error found and the screenshot paths. Exit code 1 if there were errors.
 // Every error is also appended to agent/learn/errors.jsonl, so repeated mistakes can be
@@ -25,6 +26,7 @@ import { cleanExit, crashAtClose, lambdaProblems } from './exit-check.mjs';
 import { tuningProbe, tuningProblems } from './tuning-check.mjs';
 import { glyphProblems } from './glyph-check.mjs';
 import { packFonts } from './alphabets.mjs';
+import { tapProblems } from './tap-check.mjs';
 
 limitThisProcess(); // Godot and the hidden browser: 4 cores stay free on a PC (on the server its container caps them), low priority (tools/cpu.mjs)
 
@@ -92,6 +94,12 @@ const iconOnlyRun = process.argv.includes('--icon-only');
 errors.push(...(iconOnlyRun && !existsSync(join(project, 'tuning.json')) ? [] : tuning.problems));
 // Symbols written as text that a browser shows as boxes; an icon-only run changes no game file, so it can't mend one.
 if (!iconOnlyRun) errors.push(...glyphProblems(project));
+// Menus that act when the finger goes down (a scroll buys): what this change made fails, what the game had before is a note.
+if (!iconOnlyRun) {
+  const taps = tapProblems(project);
+  errors.push(...taps.problems);
+  notes.push(...taps.notes);
+}
 // The font for each other alphabet the game's text uses (lib/fonts/, before the import). A letter no font of ours has can't
 // be mended by the game agent, so it is a note.
 let fontLine = '';

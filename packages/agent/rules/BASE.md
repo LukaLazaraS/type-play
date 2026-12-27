@@ -46,6 +46,12 @@ so every game works with all of them:
 - **A tap is a click.** Godot sends a mouse click for every touch, so handle taps and clicks
   once, as `InputEventMouseButton` (or a button's `pressed`), never also as
   `InputEventScreenTouch`: that counts every tap twice. Nothing may need hover (phones have none).
+- **Menus act on release.** On titles, menus, shops, cards and dialogs a thing is picked when the finger lifts, only if
+  it went down on that same thing and moved less than 20 px: a drag scrolls, it never picks or buys. A `Button` with
+  its default `action_mode` does that; something you draw yourself remembers the down (show it pressed) and acts on the
+  up. A list longer than the screen is a `ScrollContainer` with `scroll_deadzone = 16`, every control in it
+  `mouse_filter = MOUSE_FILTER_PASS` (else its buttons swallow the drag). Play itself (hold, steer, aim, jump) acts on
+  finger down.
 - **Every action has keys**, through `InputMap` actions made at startup: arrows and WASD to
   move, Space for the main action, Enter to start, Escape or P to pause, other skills on J K L
   (and 1 2 3). On-screen controls press the same actions (`Input.action_press(action,
