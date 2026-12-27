@@ -54,7 +54,7 @@ try {
   // The font, its licence (also inside a cut font) and one autoload line, first; a second check writes nothing.
   const dir = game({ ...text('得分'), 'project.godot': `${before}\n[autoload]\n\nMusic="*res://music.gd"\n`, 'music.gd': 'extends Node\n' });
   packFonts(dir);
-  assert.deepEqual(readdirSync(join(dir, 'lib/fonts')).sort(), ['OFL.txt', 'alphabets.gd', 'sc.ttf']);
+  assert.deepEqual(readdirSync(join(dir, 'lib/fonts')).sort(), ['OFL.txt', 'alphabets.gd', 'sc.ttf', 'sc.ttf.import']);
   assert.match(settings(dir), /\[autoload\]\n\nTypePlayFonts="\*res:\/\/lib\/fonts\/alphabets\.gd"\nMusic="\*res:\/\/music\.gd"\n/);
   const font = readFileSync(join(dir, 'lib/fonts/sc.ttf'));
   assert.ok(font.length < 10_000, `two characters are a small font (${font.length} bytes)`);
@@ -63,11 +63,10 @@ try {
   packFonts(dir);
   assert.equal(statSync(join(dir, 'lib/fonts/sc.ttf')).mtimeMs, then);
   assert.equal(settings(dir), once);
-  // Another text, another font; back to English, everything out (Godot's .import notes too).
-  writeFileSync(join(dir, 'lib/fonts/sc.ttf.import'), '');
+  // Another text, another font; back to English, everything out (their .import notes too).
   write(dir, text('ქულა'));
   packFonts(dir);
-  assert.deepEqual(readdirSync(join(dir, 'lib/fonts')).sort(), ['OFL.txt', 'alphabets.gd', 'georgian.ttf']);
+  assert.deepEqual(readdirSync(join(dir, 'lib/fonts')).sort(), ['OFL.txt', 'alphabets.gd', 'georgian.ttf', 'georgian.ttf.import']);
   write(dir, text('Score'));
   packFonts(dir);
   assert.ok(!existsSync(join(dir, 'lib/fonts')));
@@ -91,7 +90,10 @@ try {
   else {
     const run = (dir) => {
       packFonts(dir);
-      spawnSync(godot, ['--headless', '--path', dir, '--import'], { windowsHide: true, encoding: 'utf8', timeout: 60_000 });
+      const im = spawnSync(godot, ['--headless', '--path', dir, '--import'], { windowsHide: true, encoding: 'utf8', timeout: 180_000 });
+      assert.equal(im.status, 0, `the import did not finish (${im.error?.code ?? im.signal ?? im.status}): ${im.stdout}${im.stderr}`);
+      // Not imported: Godot 4.7.2 can crash when it imports several fonts at once.
+      for (const f of readdirSync(join(dir, 'lib/fonts')).filter((f) => f.endsWith('.import'))) assert.match(readFileSync(join(dir, 'lib/fonts', f), 'utf8'), /^importer="keep"\r?$/m);
       const r = cleanExit(godot, dir, { frames: 5, timeoutMs: 60_000 });
       assert.deepEqual(r.problems, []);
       assert.ok(!/ERROR/.test(r.output), r.output);

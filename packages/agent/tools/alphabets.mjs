@@ -112,6 +112,10 @@ function fontsFor(chars) {
   return { fonts, without: [...left, ...other].map((c) => String.fromCodePoint(c)) };
 }
 
+/** Godot exports the font file as it is and never imports it: 4.7.2 crashes about once in seven imports when it imports
+ *  several fonts at once (measured 2026-12-27, also with untouched fonts), and the check would call that an error of the game. */
+const KEEP = '[remap]\n\nimporter="keep"\n';
+
 const helper = (fonts, own) => `# TypePlay's helper, written by the check (never change it): the letters Godot's built-in font hasn't got, from free fonts
 # (Noto Sans, SIL Open Font License, OFL.txt), so a browser shows them instead of boxes. Write any text as usual.
 extends Node
@@ -123,7 +127,9 @@ var _before: Array = []
 func _init() -> void:
 	var letters: Array[Font] = []
 	for path in LETTERS:
-		letters.append(load(path) as Font)
+		var font := FontFile.new()
+		font.data = FileAccess.get_file_as_bytes(path)
+		letters.append(font)
 	_add(ThemeDB.fallback_font, letters)
 	for path in OWN:
 		_add(load(path) as Font, letters)
@@ -162,7 +168,7 @@ export function packFonts(dir) {
   const { fonts, without } = fontsFor([...chars].filter((c) => c > 0x24f).sort((a, b) => a - b));
 
   const home = join(dir, 'lib', 'fonts');
-  const files = new Map(fonts.map((f) => [`${f.name}.ttf`, f.data]));
+  const files = new Map(fonts.flatMap((f) => [[`${f.name}.ttf`, f.data], [`${f.name}.ttf.import`, Buffer.from(KEEP)]]));
   if (fonts.length) {
     files.set('OFL.txt', readFileSync(join(STORE, 'OFL.txt')));
     files.set('alphabets.gd', Buffer.from(helper(fonts, ownFonts)));
